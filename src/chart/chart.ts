@@ -30,6 +30,8 @@ export interface ChartHost {
   marker: () => Point | null;
   random: () => boolean;
   setRandom: (on: boolean) => void;
+  /** Other real cities to go to. */
+  elsewhere: readonly { name: string; go: () => void }[];
 }
 
 type Purpose = 'look' | 'pick';
@@ -109,7 +111,7 @@ export class Chart {
     credit.textContent = host.credit;
     this.root.append(
       this.canvas,
-      box('head', this.title, this.randomly),
+      box('head', this.title, this.randomly, ...host.elsewhere.map(({ name, go }) => button(`Go to ${name}`, go))),
       box('side', button('×', () => host.close(), 'Close the map'), button('+', () => this.zoomBy(1 / STEP), 'Closer'), button('−', () => this.zoomBy(STEP), 'Farther away'), button('◎', () => this.centre(), 'Show my car')),
       this.card,
       box('foot', this.bar, credit),

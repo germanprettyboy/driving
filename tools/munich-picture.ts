@@ -1,4 +1,4 @@
-/** Draws a piece of Munich the way the game does: `node tools/munich-picture.ts <file.png> <x m> <y m> <width m> <height m> [shrink]`. */
+/** Draws a piece of Munich the way the game does: `node tools/munich-picture.ts <file.png> <x m> <y m> <width m> <height m> [shrink]`, another city with CITY=heidelberg. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -10,7 +10,8 @@ import { decodePng, encodePng } from './png.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const M = 20;
-export const index = JSON.parse(readFileSync(`${root}public/munich/index.json`, 'utf8')) as CityIndex;
+const city = process.env.CITY ?? 'munich';
+export const index = JSON.parse(readFileSync(`${root}public/${city}/index.json`, 'utf8')) as CityIndex;
 const catalog = JSON.parse(readFileSync(`${root}data/props.json`, 'utf8')) as Record<string, { sprite: string; canopy?: string; fixed?: boolean; flat?: boolean }>;
 const size = index.tile * M;
 
@@ -45,7 +46,7 @@ export function loadTile(column: number, row: number): Tile | null {
   const [px, py] = [Math.floor(column / across), Math.floor(row / across)];
   const name = `${px + index.left / index.pack}_${py + index.top / index.pack}`;
   if (!packs.has(name)) {
-    const file = `${root}public/munich/${name}.bin`;
+    const file = `${root}public/${city}/${name}.bin`;
     packs.set(name, existsSync(file) ? readPack(gunzipSync(readFileSync(file)), index, px * across, py * across, size) : []);
   }
   return packs.get(name)?.[(row - py * across) * across + column - px * across] ?? null;

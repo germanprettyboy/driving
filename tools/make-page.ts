@@ -1,16 +1,17 @@
 /**
  * Builds the game as a page that runs from any folder, with controls for a phone: `npm run page`, result in dist/page.
- * It holds the big city only, and of the thousands of pictures only those that are not in munich/art.bin.
+ * It holds the cities from map data only, and of the thousands of pictures only those that are not in munich/art.bin.
  */
 import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build, runnerImport } from 'vite';
+import { CITIES } from '../src/config.ts';
 import type { Garage } from '../src/physics/garage.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = `${root}dist/page`;
 const ABOUT = 'A retro top-down driving game in pixel art, playable on a phone with on-screen controls or on a computer with the keyboard. Drive a hundred cars through the '
-  + 'whole of Munich at true scale, made from open map data, with trams and everyday traffic, crash, drift and flee from the police.';
+  + 'whole of Munich or Heidelberg at true scale, made from open map data, with a map to zoom and to pick a start on, trams and everyday traffic, crash, drift and flee from the police.';
 
 const { module } = await runnerImport<{ GARAGE: Garage }>(`${root}src/data.ts`);
 const driving = new Set(module.GARAGE.fleet.flatMap(({ sprite }) => (sprite?.startsWith('props/') ? `/assets/${sprite}.png` : [])));
@@ -19,7 +20,7 @@ const isNeeded = (file: string): boolean => !file.includes('/assets/props/') || 
 // The few pictures that are needed go into the program, so that the page has fewer files.
 await build({ root, base: './', logLevel: 'error', build: { outDir: out, emptyOutDir: true, chunkSizeWarningLimit: 20000, assetsInlineLimit: isNeeded } });
 for (const file of readdirSync(`${out}/assets`)) if (/^map-.*\.js$/.test(file) || file.endsWith('.png')) rmSync(`${out}/assets/${file}`);
-rmSync(`${out}/munich/README.md`);
+for (const city of Object.keys(CITIES)) rmSync(`${out}/${city}/README.md`);
 
 const part = (name: string): string => readFileSync(`${root}tools/page/${name}`, 'utf8');
 let page = readFileSync(`${out}/index.html`, 'utf8');

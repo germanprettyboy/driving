@@ -10,6 +10,8 @@ export interface Setup {
   type: 'setup';
   /** Folder of the packs, with a slash at the end. */
   base: string;
+  /** File with the pictures. */
+  art: string;
   index: CityIndex;
   surfaces: Catalog['surfaces'];
   props: Catalog['props'];
@@ -101,7 +103,7 @@ const post = (answer: Answer, transfer: Transferable[]): void => (self as unknow
 self.addEventListener('message', ({ data }: MessageEvent<Setup | Order>) => {
   if (data.type === 'setup') {
     setup = data;
-    bundle = ArtBundle.load(`${data.base}art.bin`);
+    bundle = ArtBundle.load(data.art);
     ground = bundle.then(async (art) => {
       const names = art.names.filter((name) => name.startsWith('ground/'));
       return groundArt(new Map(await Promise.all(names.map(async (name) => [name.slice(7), await art.get(name)] as const))));

@@ -1,5 +1,6 @@
 import type { Gazetteer } from '../chart/atlas.ts';
-import type { Catalog, GameMap, Spawn } from '../map/types.ts';
+import { CITIES, CITY_ART } from '../config.ts';
+import type { Catalog, GameMap } from '../map/types.ts';
 import { ArtBundle } from './bundle.ts';
 import type { City } from './city.ts';
 import { cityMap } from './city.ts';
@@ -32,7 +33,7 @@ export class CityLink {
     this.city = map.city as City;
     this.base = setup.base;
     this.gazetteer = gazetteer;
-    this.art = ArtBundle.load(`${setup.base}art.bin`);
+    this.art = ArtBundle.load(setup.art);
     const count = Math.min(Math.max((navigator.hardwareConcurrency || 4) - 2, 2), 4);
     this.workers = Array.from({ length: count }, () => {
       const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -47,10 +48,12 @@ export class CityLink {
   }
 
   /** Reads the index and waits until the surroundings of the start are there. */
-  static async open(catalog: Catalog, spawn: Spawn, fleet: readonly TrafficCar[]): Promise<CityLink> {
-    const base = new URL(`${import.meta.env.BASE_URL}munich/`, location.href).href;
+  static async open(id: string, catalog: Catalog, fleet: readonly TrafficCar[]): Promise<CityLink> {
+    const { name: title, start: spawn } = CITIES[id];
+    const at = (path: string): string => new URL(`${import.meta.env.BASE_URL}${path}`, location.href).href;
+    const base = at(`${id}/`);
     const [index, gazetteer] = (await Promise.all(['index', 'map'].map(async (name) => (await fetch(`${base}${name}.json`)).json()))) as [CityIndex, Gazetteer];
-    const link = new CityLink(cityMap({ index, catalog, spawn, fleet }), { type: 'setup', base, index, surfaces: catalog.surfaces, props: catalog.props }, gazetteer);
+    const link = new CityLink(cityMap({ id, name: title, index, catalog, spawn, fleet }), { type: 'setup', base, art: at(CITY_ART), index, surfaces: catalog.surfaces, props: catalog.props }, gazetteer);
     await Promise.all(link.city.wanted(spawn.x, spawn.y, 7000).map(({ column, row }) => link.load(column, row)));
     return link;
   }

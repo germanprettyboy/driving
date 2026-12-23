@@ -10,8 +10,9 @@ import { CATALOG, GARAGE, trafficOf } from '../src/data.ts';
 import { NO_INPUT, type DriveInput } from '../src/physics/vehicle.ts';
 import { World } from '../src/sim/world.ts';
 
-/** Reads the packs of the city from disk, for tests without a browser. */
-const FOLDER = fileURLToPath(new URL('../public/munich/', import.meta.url));
+/** Reads the packs of a city from disk, for tests without a browser. `CITY=heidelberg` tries another one. */
+const ID = process.env.CITY ?? 'munich';
+const FOLDER = fileURLToPath(new URL(`../public/${ID}/`, import.meta.url));
 export const INDEX = JSON.parse(readFileSync(`${FOLDER}index.json`, 'utf8')) as CityIndex;
 const SIZE = INDEX.tile * M;
 export const STEP = 1 / 60;
@@ -50,7 +51,7 @@ export class CityLab {
   private readonly reach: number;
 
   constructor(x: number, y: number, angle: number, { police = null as PoliceRules | null, vehicle = 'aal', reach = 330 * M, seed = 1 } = {}) {
-    const map = cityMap({ index: INDEX, catalog: CATALOG, spawn: { vehicle, x, y, angle }, fleet: trafficOf() });
+    const map = cityMap({ id: ID, name: ID, index: INDEX, catalog: CATALOG, spawn: { vehicle, x, y, angle }, fleet: trafficOf() });
     this.city = map.city as City;
     this.reach = reach;
     this.supply(x, y);

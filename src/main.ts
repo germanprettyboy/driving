@@ -1,10 +1,11 @@
 import { CityLink } from './city/link.ts';
-import { CITY_START, START_MAP, TITLE } from './config.ts';
+import { CITIES, START_MAP, TITLE } from './config.ts';
 import { CATALOG, GARAGE, trafficOf } from './data.ts';
 import { Game } from './game.ts';
-import { CITY_MAP, openMap } from './map/catalogue.ts';
+import { openMap } from './map/catalogue.ts';
 import { GameRenderer } from './render/game-renderer.ts';
 import { isDrawn, SpriteLibrary } from './render/sprites.ts';
+import { loadSettings } from './settings.ts';
 
 declare global {
   interface Window {
@@ -17,10 +18,11 @@ async function start(): Promise<void> {
   document.title = TITLE;
   const host = document.querySelector<HTMLElement>('#game');
   if (!host) throw new Error('index.html has no #game element');
-  const wanted = new URLSearchParams(location.search).get('map') ?? START_MAP;
+  const known = [new URLSearchParams(location.search).get('map'), location.hash.slice(1), loadSettings().city];
+  const wanted = known[0] ?? known.slice(1).find((id) => id && id in CITIES) ?? START_MAP;
   const renderer = new GameRenderer();
-  if (wanted === CITY_MAP) {
-    const [link, sprites] = await Promise.all([CityLink.open(CATALOG, CITY_START, trafficOf(isDrawn)), SpriteLibrary.load(GARAGE, Promise.resolve(new Set())), renderer.start(host)]);
+  if (wanted in CITIES) {
+    const [link, sprites] = await Promise.all([CityLink.open(wanted, CATALOG, trafficOf(isDrawn)), SpriteLibrary.load(GARAGE, Promise.resolve(new Set())), renderer.start(host)]);
     sprites.city = await link.art;
     begin(new Game(renderer, link.map, sprites, link));
     return;

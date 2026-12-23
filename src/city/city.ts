@@ -33,6 +33,8 @@ interface Chunk {
 }
 
 export interface CityOptions {
+  id: string;
+  name: string;
   index: CityIndex;
   catalog: Catalog;
   spawn: Spawn;
@@ -246,8 +248,8 @@ export function cityMap(options: CityOptions): GameMap {
   const beyond = 40 * M;
   const wall = (x: number, y: number, w: number, h: number): Polygon => createPolygon([{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }]);
   return {
-    id: 'munich', name: 'Munich', width, height, baseSurface: 'grass', areas: [], roads: [], junctions: [], ramps: [], bridges: [], mountains: [], bays: [], ground: [], buildings: [],
-    barriers: [], props: [], playerSpawn: options.spawn, vehicleSpawns: [], surfaces: city.ground, markings: { paints: [], lines: [], stops: [] },
+    id: options.id, name: options.name, width, height, baseSurface: 'grass', areas: [], roads: [], junctions: [], ramps: [], bridges: [], mountains: [], bays: [], ground: [], buildings: [],
+    barriers: [], props: [], playerSpawn: { ...options.spawn }, vehicleSpawns: [], surfaces: city.ground, markings: { paints: [], lines: [], stops: [] },
     colliders: [wall(-beyond, -beyond, width + beyond * 2, beyond), wall(-beyond, height, width + beyond * 2, beyond), wall(-beyond, 0, beyond, height), wall(width, 0, beyond, height)],
     city,
   };

@@ -1,11 +1,19 @@
 /** Working title. Shown on the title screen and in the browser tab; change it only here. */
 export const TITLE = 'Fahrerflucht';
 
-/** Folder in maps/, or `munich` for the city, that opens when the address names no other. */
+/** Folder in maps/, or one of `CITIES`, that opens when neither the address nor the player names another. */
 export const START_MAP = 'munich';
 
-/** Where the player begins in the city, in px from its corner and radians: a broad street north of the old town, heading for it. */
-export const CITY_START = { vehicle: 'aal', x: 366306, y: 297587, angle: 1.874 };
+/**
+ * Real cities, made by tools/munich into public/<id>. `start` is where the player begins, in px from the corner of the area and radians:
+ * a broad street heading for the old town.
+ */
+export const CITIES: Readonly<Record<string, { name: string; start: { vehicle: string; x: number; y: number; angle: number } }>> = {
+  munich: { name: 'Munich', start: { vehicle: 'aal', x: 366306, y: 297587, angle: 1.874 } },
+  heidelberg: { name: 'Heidelberg', start: { vehicle: 'aal', x: 219468, y: 200511, angle: -0.217 } },
+};
+/** This file holds the pictures of the things in all cities. */
+export const CITY_ART = 'munich/art.bin';
 
 /** Whose data the city is made of. The licence (ODbL) asks for these names wherever the map is shown. */
 export const CITY_CREDIT = '(c) OpenStreetMap contributors, Overture Maps';

@@ -1,4 +1,4 @@
-import { CITY_CREDIT, STEP } from './config.ts';
+import { CITIES, CITY_CREDIT, STEP } from './config.ts';
 import { Chart } from './chart/chart.ts';
 import { CityPieces, SmallPieces } from './chart/pieces.ts';
 import type { CityLink } from './city/link.ts';
@@ -107,6 +107,7 @@ export class Game {
           if (police) police.enabled = !police.enabled;
         },
       },
+      ...(map.city && Object.keys(CITIES).length > 1 ? [{ label: () => `city: ${map.name}`, run: () => this.goToNext() }] : []),
       ...(this.world.traffic
         ? [{
             label: () => `traffic: ${this.world.traffic?.enabled ? 'on' : 'off'}`,
@@ -149,6 +150,7 @@ export class Game {
       marker: () => this.marker,
       random: () => this.settings.random,
       setRandom: (on) => this.setRandom(on),
+      elsewhere: map.city ? Object.entries(CITIES).filter(([id]) => id !== map.id).map(([id, { name }]) => ({ name, go: () => this.goTo(id) })) : [],
     }, link ? new CityPieces(link.base, link.city.index, link.gazetteer) : new SmallPieces(map));
     this.debug = new DebugOverlay(renderer, sprites);
     this.cars = new GarageScreen(sprites, GARAGE, (id) => {
@@ -288,6 +290,7 @@ export class Game {
     if (actions.has('god') && this.mode !== 'garage') this.toggleGod();
     if (this.mode === 'title') {
       if (actions.has('map')) return this.openMap();
+      if (actions.has('city')) return this.goToNext();
       if (actions.has('random')) return this.setRandom(!this.settings.random);
       if (!anyKey || actions.has('god')) return;
       this.title.root.visible = false;
@@ -401,6 +404,23 @@ export class Game {
     this.mode = 'title';
     this.title.root.visible = true;
     this.tellChoices();
+  }
+
+  /** Opens another city. The page starts afresh, with the city in its address in case the browser remembers nothing. */
+  private goTo(id: string): void {
+    this.settings.city = id;
+    saveSettings(this.settings);
+    const address = new URL(location.href);
+    address.search = '';
+    address.hash = id;
+    history.replaceState(null, '', address);
+    location.reload();
+  }
+
+  private goToNext(): void {
+    const ids = Object.keys(CITIES);
+    const next = ids[(ids.indexOf(this.world.map.id) + 1) % ids.length];
+    if (this.world.map.city && next !== this.world.map.id) this.goTo(next);
   }
 
   private toggleGod(): void {

@@ -12,6 +12,7 @@ const HELP: readonly [string, string][] = [
   ['M', 'map, pick where to start'],
   ['R', 'back to start'],
   ['G / X', 'god mode / random start'],
+  ['L', 'another city'],
   ['+ / -', 'wanted level'],
   ['N', 'sound on / off'],
   ['T', 'debug and tuning'],

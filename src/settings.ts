@@ -6,6 +6,8 @@ export interface Settings {
   god: boolean;
   /** Every new start is somewhere else. */
   random: boolean;
+  /** The real city that opens next time, see `CITIES`. */
+  city: string | null;
   /** A start picked on the map, for the map with this name. */
   start: { map: string; place: Omit<Spawn, 'vehicle'> } | null;
 }
@@ -14,11 +16,12 @@ const KEY = 'driving-settings';
 
 /** Browsers may refuse to remember anything, then every visit begins afresh. */
 export function loadSettings(): Settings {
-  const settings: Settings = { god: false, random: false, start: null };
+  const settings: Settings = { god: false, random: false, city: null, start: null };
   try {
-    const { god, random, start } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    const { god, random, city, start } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     settings.god = god === true;
     settings.random = random === true;
+    if (typeof city === 'string') settings.city = city;
     if (typeof start?.map === 'string' && [start.place?.x, start.place?.y, start.place?.angle].every(Number.isFinite)) settings.start = start;
   } catch {
     // As if nothing had been remembered.

@@ -315,6 +315,35 @@ try {
   const { tiles } = await city();
   expect(`tiles left behind are dropped (${tiles} kept)`, tiles < 30);
 
+  // The map: zoom, a marker, a start picked on it, god mode, and the other city.
+  const look = (): Promise<{ metres: number; marked: boolean; god: boolean; x: number; y: number }> => page.evaluate(() => {
+    if (!window.game) throw new Error('No game');
+    const { chart, world } = window.game;
+    return { metres: chart.metres, marked: window.game.marker !== null, god: world.driver.invincible, x: world.player.body.x, y: world.player.body.y };
+  });
+  await press(page, 'KeyG');
+  expect('G makes the driver invincible', (await look()).god);
+  await press(page, 'KeyG');
+  await press(page, 'KeyM');
+  expect('M opens the map', (await mode(page)) === 'map');
+  const { metres, x: fromX, y: fromY } = await look();
+  await page.mouse.move(640, 360);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 200);
+  expect('the wheel zooms out', await soon(page, async () => (await look()).metres > metres * 1.5));
+  await page.mouse.click(900, 250);
+  await page.getByRole('button', { name: 'Set marker' }).click();
+  expect('a marker can be set', (await look()).marked);
+  await page.mouse.click(400, 420);
+  await page.getByRole('button', { name: 'Drive from here' }).click();
+  expect('a click on the map puts the player there', await soon(page, async () => {
+    const { x, y } = await look();
+    return Math.hypot(x - fromX, y - fromY) > 2000 && (await city()).ready;
+  }));
+  await page.goto(`http://localhost:${port}/?map=heidelberg`);
+  await page.waitForFunction(() => window.game?.mode !== undefined, null, { timeout: 30000 });
+  await press(page, 'Enter');
+  expect('the second city opens and is drawn', (await city()).ready && await soon(page, async () => (await city()).drawn));
+
   expect('no errors or warnings in the console', errors.length === 0);
   for (const error of errors) console.log(`     ${error}`);
 } finally {

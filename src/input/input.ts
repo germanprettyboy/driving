@@ -4,7 +4,7 @@ import { readGamepad, type PadState } from './gamepad.ts';
 
 /** Things that happen once per key press. */
 export type Action =
-  | 'menu' | 'confirm' | 'up' | 'down' | 'debug' | 'reset' | 'mute' | 'enter' | 'map' | 'cars' | 'left' | 'right' | 'more' | 'less' | 'god' | 'random';
+  | 'menu' | 'confirm' | 'up' | 'down' | 'debug' | 'reset' | 'mute' | 'enter' | 'map' | 'cars' | 'left' | 'right' | 'more' | 'less' | 'god' | 'random' | 'city';
 
 /** Keys are physical positions, so WASD works on every keyboard layout. */
 const ACTION_KEYS: Record<string, Action> = {
@@ -23,6 +23,7 @@ const ACTION_KEYS: Record<string, Action> = {
   KeyM: 'map',
   KeyG: 'god',
   KeyX: 'random',
+  KeyL: 'city',
 };
 
 /** These go by what is printed on the key, because plus and minus lie elsewhere on every layout. The equals sign is an American plus without Shift. */
