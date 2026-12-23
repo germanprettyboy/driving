@@ -4,7 +4,7 @@ import { PIXELS_PER_METRE } from '../core/units.ts';
 import type { Vehicle } from '../physics/vehicle.ts';
 import { PixelText } from './pixel-text.ts';
 import type { SpriteLibrary } from './sprites.ts';
-import type { View } from './view.ts';
+import { insetsOf, type View } from './view.ts';
 
 const EDGE = 8;
 /** The rev counter is a flight of steps that rises to the right. */
@@ -37,8 +37,9 @@ export class Hud {
   }
 
   place(view: View): void {
-    const right = view.width - EDGE;
-    const bottom = view.height - EDGE;
+    const insets = insetsOf(view);
+    const right = view.width - EDGE - insets.right;
+    const bottom = view.height - EDGE - insets.bottom;
     this.notice.position.set(Math.round(view.width / 2), Math.round(view.height * 0.2));
     this.unit.position.set(right - 24, bottom - 10);
     this.speed.position.set(right - 28, bottom - 23);

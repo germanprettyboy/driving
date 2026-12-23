@@ -1,0 +1,14 @@
+html, body { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#pad { --hud: 72px; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); display: none; position: fixed; inset: 0; touch-action: none; -webkit-tap-highlight-color: transparent; font: 600 15px/1 ui-monospace, Menlo, monospace; }
+#pad.on { display: block; }
+#pad > div { display: none; position: absolute; pointer-events: none; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#pad[data-view=drive] .drive, #pad[data-view=menu] .menu, #pad[data-view=tap] .tap { display: block; }
+#pad button { position: absolute; margin: 0; padding: 0; pointer-events: auto; touch-action: none; color: #fff; font: inherit; background: #11141a80; border: 2px solid #fff6; border-radius: 6px; }
+#pad button.down { color: #11141a; background: #ffd23ecc; border-color: #ffd23e; }
+#wheel { position: absolute; bottom: 16px; left: 14px; width: min(38vw, 210px); height: 96px; pointer-events: auto; touch-action: none; background: #11141a66; border: 2px solid #fff6; border-radius: 6px; }
+#wheel::before { content: "◀"; color: #fffa; position: absolute; top: 40px; left: 12px; }
+#wheel::after { content: "▶"; color: #fffa; position: absolute; top: 40px; right: 12px; }
+#knob { position: absolute; top: 50%; left: 50%; width: 56px; height: 72px; margin: -36px 0 0 -28px; background: #ffd23ecc; border-radius: 6px; }
+.tap b { position: absolute; inset: 0; pointer-events: auto; }
+#turn { display: none; position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 64px); text-align: center; color: #ffd23e; pointer-events: none; font: 600 14px/1.4 ui-monospace, Menlo, monospace; }
+@media (orientation: portrait) { #pad.on ~ #turn { display: block; } }

@@ -30,6 +30,7 @@ npm run check:maps
 npm run city                           # builds maps/hopfenstadt from tools/city, stops if the map was edited in Tiled ("-- --force")
 npm run map:picture -- hopfenstadt     # draws a map, or "<map> <px per metre> <x y w h in metres> <file>" for a part of it
 npm run art                            # draws sprites, skips files changed by hand
+npm run page                           # the game as a page for any folder, with touch controls (tools/page), in dist/page; this is what the published page is made of
 npm run roofs:request                  # rewrites docs/art/roof-request from tools/roof-request/list.ts, stops at contradictions
 ```
 

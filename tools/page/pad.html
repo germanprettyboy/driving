@@ -1,0 +1,67 @@
+    <div id="pad" data-view="tap">
+      <div class="tap"><b data-k="0"></b></div>
+      <div class="drive">
+        <span id="wheel" aria-label="Steer"><span id="knob"></span></span>
+        <button data-k="7" style="right:14px;bottom:var(--hud);width:84px;height:112px">GAS</button>
+        <button data-k="6" style="right:108px;bottom:var(--hud);width:84px;height:60px">BRAKE</button>
+        <button data-k="5" style="right:108px;bottom:calc(var(--hud) + 68px);width:84px;height:44px">DRIFT</button>
+        <button data-k="9" style="left:14px;top:12px;width:70px;height:44px">MENU</button>
+        <button data-k="2" style="left:92px;top:12px;width:70px;height:44px">CARS</button>
+        <button data-c="-" style="left:170px;top:12px;width:44px;height:44px" aria-label="One star less">&#9734;&#8722;</button>
+        <button data-c="+" style="left:222px;top:12px;width:44px;height:44px" aria-label="One star more">&#9733;+</button>
+      </div>
+      <div class="menu">
+        <button data-k="14" style="left:14px;bottom:66px;width:56px;height:56px" aria-label="Left">&#9664;</button>
+        <button data-k="15" style="left:130px;bottom:66px;width:56px;height:56px" aria-label="Right">&#9654;</button>
+        <button data-k="12" style="left:72px;bottom:118px;width:56px;height:56px" aria-label="Up">&#9650;</button>
+        <button data-k="13" style="left:72px;bottom:14px;width:56px;height:56px" aria-label="Down">&#9660;</button>
+        <button data-k="0" style="right:14px;bottom:16px;width:96px;height:84px">OK</button>
+        <button data-k="9" style="right:14px;top:12px;width:80px;height:44px">BACK</button>
+      </div>
+    </div>
+    <div id="turn">Turn your phone sideways</div>
+    <script>
+    {
+      // On-screen controls: they pretend to be a gamepad, which the game already understands.
+      const pad = document.getElementById('pad'), wheel = document.getElementById('wheel'), knob = document.getElementById('knob');
+      const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), axes = [0, 0, 0, 0];
+      const real = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : () => [];
+      let used = matchMedia('(pointer: coarse)').matches;
+      const mine = { connected: true, mapping: 'standard', id: 'screen', index: 0, buttons, axes };
+      navigator.getGamepads = () => { let found = []; try { found = [...real()].filter(Boolean); } catch {} return found.length || !used ? found : [mine]; };
+      const show = () => pad.classList.toggle('on', used);
+      addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { used = true; show(); } }, true);
+      show();
+      const set = (k, on) => { buttons[k].pressed = on; buttons[k].value = on ? 1 : 0; };
+      const clear = () => { fingers.clear(); buttons.forEach((_, k) => set(k, false)); axes[0] = 0; knob.style.transform = ''; pad.querySelectorAll('.down').forEach((b) => b.classList.remove('down')); };
+      // Every finger belongs to what it first touched, until it is lifted.
+      const fingers = new Map();
+      const steer = (x) => { const r = wheel.getBoundingClientRect(), reach = r.width / 2 - 30, to = Math.max(-1, Math.min(1, (x - r.left - r.width / 2) / reach)); axes[0] = to; knob.style.transform = `translateX(${to * reach}px)`; };
+      const held = (b) => [...fingers.values()].includes(b);
+      const down = (id, target, x) => {
+        const b = target.closest?.('#wheel, [data-k], [data-c]'); if (!b) return;
+        fingers.set(id, b);
+        if (b === wheel) return steer(x);
+        b.classList.add('down');
+        if (b.dataset.k) set(+b.dataset.k, true); else dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.c }));
+      };
+      const up = (id) => {
+        const b = fingers.get(id); if (!fingers.delete(id) || held(b)) return;
+        if (b === wheel) { axes[0] = 0; knob.style.transform = ''; return; }
+        b.classList.remove('down');
+        // A quick tap must last a few pictures, or the game would miss it.
+        if (b.dataset.k) setTimeout(() => { if (![...fingers.values()].some((o) => o.dataset.k === b.dataset.k)) set(+b.dataset.k, false); }, 60);
+      };
+      const lifted = (e) => { const still = new Set([...e.touches].map((t) => t.identifier)); for (const id of [...fingers.keys()]) if (!still.has(id)) up(id); };
+      pad.addEventListener('touchstart', (e) => { lifted(e); for (const t of e.changedTouches) down(t.identifier, t.target, t.clientX); });
+      document.addEventListener('touchmove', (e) => { for (const t of e.changedTouches) if (fingers.get(t.identifier) === wheel) steer(t.clientX); });
+      for (const t of ['touchend', 'touchcancel']) document.addEventListener(t, lifted);
+      for (const t of ['touchstart', 'touchmove', 'contextmenu', 'gesturestart']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+      addEventListener('blur', clear);
+      setInterval(() => {
+        const ui = window.game?.renderer?.ui; if (ui) pad.style.setProperty('--hud', Math.ceil(66 * ui.scale / devicePixelRatio) + 'px');
+        const mode = window.game?.mode, view = mode === 'driving' ? 'drive' : mode === 'paused' || mode === 'garage' ? 'menu' : 'tap';
+        if (pad.dataset.view !== view) { clear(); pad.dataset.view = view; }
+      }, 50);
+    }
+    </script>

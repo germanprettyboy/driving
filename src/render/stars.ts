@@ -3,7 +3,7 @@ import type { Police } from '../ai/police.ts';
 import { MOST_STARS } from '../ai/wanted.ts';
 import { PixelText } from './pixel-text.ts';
 import type { SpriteLibrary } from './sprites.ts';
-import type { View } from './view.ts';
+import { insetsOf, type View } from './view.ts';
 
 const EDGE = 8;
 const SPACING = 15;
@@ -38,8 +38,10 @@ export class Stars {
   }
 
   place(view: View): void {
-    this.trap.position.set(view.width - EDGE - BAR.width, EDGE + 15);
-    this.stars.forEach((star, i) => star.position.set(view.width - EDGE - 12 - (MOST_STARS - 1 - i) * SPACING, EDGE));
+    const insets = insetsOf(view);
+    const [right, top] = [view.width - EDGE - insets.right, EDGE + insets.top];
+    this.trap.position.set(right - BAR.width, top + 15);
+    this.stars.forEach((star, i) => star.position.set(right - 12 - (MOST_STARS - 1 - i) * SPACING, top));
   }
 
   update(police: Police | null, dt: number): void {

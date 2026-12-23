@@ -18,7 +18,8 @@
     "city": "node tools/city/main.ts",
     "map:picture": "node tools/map-picture.ts",
     "roofs:request": "node tools/roof-request/main.ts",
-    "bench": "node tools/bench.ts"
+    "bench": "node tools/bench.ts",
+    "page": "node tools/make-page.ts"
   },
   "dependencies": {
     "pixi.js": "8.24.0"

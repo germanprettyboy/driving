@@ -5,7 +5,7 @@ import type { Vehicle } from '../physics/vehicle.ts';
 import type { SimEvent } from '../sim/world.ts';
 import { pixelTexture } from './pixel-texture.ts';
 import type { SpriteLibrary } from './sprites.ts';
-import type { View } from './view.ts';
+import { insetsOf, type View } from './view.ts';
 import { drawPlan, freshlyHit, PLAN_LENGTH } from './wreck-art.ts';
 
 /** Seconds that the plan stays after the last impact, the last of them fading. */
@@ -41,7 +41,8 @@ export class DamagePanel {
   }
 
   place(view: View): void {
-    this.root.position.set(EDGE, view.height - EDGE);
+    const { left, bottom, wheel } = insetsOf(view);
+    this.root.position.set(EDGE + left, view.height - EDGE - bottom - wheel);
   }
 
   hide(): void {

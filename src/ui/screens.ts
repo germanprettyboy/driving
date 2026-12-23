@@ -3,7 +3,7 @@ import { TITLE } from '../config.ts';
 import type { Action } from '../input/input.ts';
 import { PixelText } from '../render/pixel-text.ts';
 import type { SpriteLibrary } from '../render/sprites.ts';
-import type { View } from '../render/view.ts';
+import { insetsOf, type View } from '../render/view.ts';
 
 const HELP: readonly [string, string][] = [
   ['W A S D / arrows', 'drive'],
@@ -65,7 +65,7 @@ export class TitleScreen extends Sheet {
     const middle = Math.round(view.width / 2);
     this.title.position.set(middle, Math.round(view.height * 0.18));
     this.prompt.position.set(middle, Math.round(view.height * 0.42));
-    this.credit.position.set(middle, view.height - 12);
+    this.credit.position.set(middle, view.height - 12 - insetsOf(view).bottom);
     this.help.forEach(([keys, meaning], i) => {
       const y = Math.round(view.height * 0.53) + i * 13;
       keys.position.set(middle - 8, y);

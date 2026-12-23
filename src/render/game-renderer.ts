@@ -14,7 +14,7 @@ import { PixelStage } from './pixel-stage.ts';
 import { PoliceGear } from './police-gear.ts';
 import { Scenery } from './scenery.ts';
 import type { SpriteLibrary } from './sprites.ts';
-import { fitUi, fitView, type View } from './view.ts';
+import { fitUi, fitView, touchPad, type View } from './view.ts';
 
 /** Puts the world on screen. Reads the simulation, never changes it. */
 export class GameRenderer {
@@ -154,7 +154,7 @@ export class GameRenderer {
     this.windowWidth = width;
     this.windowHeight = height;
     this.renderer.resize(width, height);
-    this.view = fitView(width, height);
+    this.view = fitView(width, height, touchPad() !== null);
     this.ui = fitUi(this.view);
     this.stage.fit(this.view, width, height);
     this.hurt.fit(this.ui, width, height);
