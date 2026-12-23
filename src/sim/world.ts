@@ -112,9 +112,9 @@ export class World {
     this.player = add(map.playerSpawn);
     this.player.driven = true;
     for (const spawn of map.vehicleSpawns) add(spawn);
-    for (const { kind, x, y, angle } of map.props) {
+    for (const { kind, x, y, angle, raised } of map.props) {
       const spec = catalog.props[kind];
-      if (!spec.fixed && !spec.flat) this.addProp(kind, spec, x, y, angle);
+      if (!raised && !spec.fixed && !spec.flat) this.addProp(kind, spec, x, y, angle);
     }
     this.police = police ? new Police(this, catalog, police, specs) : null;
   }

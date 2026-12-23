@@ -61,5 +61,13 @@
   "police/rotor": "ead7766ce9c1bfb2",
   "ui/star": "8687faad7712c014",
   "effects/flat": "686e6a7e6e501afb",
-  "effects/shred": "c3bfef3cb5c86cad"
+  "effects/shred": "c3bfef3cb5c86cad",
+  "ground/wheat": "d91b634551ed3ae5",
+  "ground/field": "67edc92d13167367",
+  "ground/greens": "2ac3a5d19caa61b5",
+  "ground/meadow": "b7090499c2c0d6e5",
+  "ground/gravel": "3c985d0d6163290b",
+  "ground/snow": "988f129aeac769f7",
+  "ground/shallows": "6e5738903ce7bddf",
+  "ground/rock": "d77fb95fe837b751"
 }

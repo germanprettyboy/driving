@@ -1,9 +1,10 @@
 // Draws a whole map as one picture, a few pixels per metre. Usage: npm run map:picture -- <map> [pixels per metre] [x y width height in metres] [file]
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PIXELS_PER_METRE } from '../src/core/units.ts';
 import type { GameMap } from '../src/map/types.ts';
-import { loadProjectMap } from './project.ts';
+import { insidePolygon } from '../src/map/shape.ts';
+import { CATALOG, loadProjectMap } from './project.ts';
 import { decodePng, encodePng } from './png.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -17,7 +18,11 @@ interface Picture {
 const pictures = new Map<string, Picture>();
 function picture(path: string): Picture {
   let known = pictures.get(path);
-  if (!known) pictures.set(path, (known = decodePng(readFileSync(`${root}assets/${path}.png`)) as Picture));
+  if (!known) {
+    // Props and roofs lie in folders of their own, everything drawn by this project in `sprites`.
+    const file = [`${root}assets/${path}.png`, `${root}assets/sprites/${path}.png`].find((name) => existsSync(name)) as string;
+    pictures.set(path, (known = decodePng(readFileSync(file)) as Picture));
+  }
   return known;
 }
 
@@ -79,10 +84,36 @@ export function drawMap(map: GameMap, scale: number, [left, top, wide, high]: re
       }
     }
   }
-  for (const { style, picture: place } of map.buildings) {
-    if (place) stamp(`roofs/${style}`, place.x, place.y, place.turned !== place.mirrored ? -1 : 1, place.turned ? -1 : 1);
+  const inView = (x: number, y: number, by: number): boolean => x > offsetX - by && y > offsetY - by && x < offsetX + width * step + by && y < offsetY + height * step + by;
+  const known = new Map<string, number[]>();
+  /** Things smaller than a few pixels are a dot in their mean colour. */
+  const thing = (path: string, x: number, y: number): void => {
+    if (!inView(x, y, 400)) return;
+    const source = picture(path);
+    if (Math.max(source.width, source.height) > step * 2.5) {
+      stamp(path, x, y);
+      return;
+    }
+    let colour = known.get(path);
+    if (!colour) known.set(path, (colour = mean(source, source.width * 0.2, source.height * 0.2, source.width * 0.8, source.height * 0.8) ?? [90, 90, 90]));
+    put(Math.floor((x - offsetX) / step), Math.floor((y - offsetY) / step), colour);
+  };
+  for (const { kind, x, y } of map.props) if (!CATALOG.props[kind].canopy) thing(CATALOG.props[kind].sprite, x, y);
+  const fills: Record<string, number[]> = { tiles: [163, 74, 51], flat: [104, 109, 119], gravel: [156, 147, 127] };
+  for (const { style, parts: [points], picture: place } of map.buildings) {
+    if (place || !inView(points[0].x, points[0].y, 1200)) continue;
+    const [xs, ys] = [points.map((p) => (p.x - offsetX) / step), points.map((p) => (p.y - offsetY) / step)];
+    for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys); y++) {
+      for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x++) if (insidePolygon(offsetX + (x + 0.5) * step, offsetY + (y + 0.5) * step, points)) put(x, y, fills[style]);
+    }
   }
-  for (const { kind, x, y } of map.props) if (kind === 'tree') stamp('props/tree_1', x, y);
+  for (const { style, picture: place } of map.buildings) {
+    if (place && inView(place.x, place.y, 800)) stamp(`roofs/${style}`, place.x, place.y, place.turned !== place.mirrored ? -1 : 1, place.turned ? -1 : 1);
+  }
+  for (const { kind, x, y } of map.props) {
+    const { canopy } = CATALOG.props[kind];
+    if (canopy) thing(canopy, x, y);
+  }
   for (const { x, y } of [map.playerSpawn, ...map.vehicleSpawns]) {
     for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) put(Math.floor((x - offsetX) / step) + dx, Math.floor((y - offsetY) / step) + dy, [210, 40, 60]);
   }

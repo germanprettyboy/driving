@@ -95,6 +95,7 @@ export class GameRenderer {
     const halfWidth = (view.width * camera.zoom) / 2 + 10;
     const halfHeight = (view.height * camera.zoom) / 2 + 10;
     const area = [camera.x - halfWidth, camera.y - halfHeight, camera.x + halfWidth, camera.y + halfHeight] as const;
+    this.scenery?.look(focus.x, focus.y, dt);
     this.scenery?.cull(...area);
     this.actors?.update(world, blend, dt, ...area);
     this.gear?.update(world, blend);

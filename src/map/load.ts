@@ -11,6 +11,7 @@ import { bridgeWalls, findBridges, splitLine, type Bridge } from './bridges.ts';
 import { roundJunction } from './corners.ts';
 import { crossSection } from './cross-section.ts';
 import { openingAt } from './flare.ts';
+import { findTunnels, mountainWalls, type Mountain } from './mountains.ts';
 import { planGround } from './ground.ts';
 import { boundsOf, findJunctions } from './junctions.ts';
 import { findRamp, rampArea, type RampStart } from './ramps.ts';
@@ -60,6 +61,10 @@ interface TiledMap {
 }
 
 export const BARRIER_THICKNESS = 12;
+/** Barriers high above the road. */
+export const OVERHEAD = ['cable', 'beam'];
+/** What lies below a mountain, see data/surfaces.json. */
+const ROCK = 'rock';
 
 /** Zebra crossings keep this distance from traffic lights. */
 const ZEBRA_FROM_SIGNALS = 30 * PIXELS_PER_METRE;
@@ -71,7 +76,7 @@ const JUNCTION_REACH = 150;
 const DRAWN_ROOFS = ['flat', 'tiles', 'gravel'];
 /** Two equal roofs closer than this look like copies. */
 const NEIGHBOUR_DISTANCE = 15 * PIXELS_PER_METRE;
-const LAYERS = ['areas', 'roads', 'buildings', 'barriers', 'props', 'spawns', 'markings'] as const;
+const LAYERS = ['areas', 'relief', 'roads', 'buildings', 'barriers', 'props', 'spawns', 'markings'] as const;
 type LayerName = (typeof LAYERS)[number];
 
 /** Reads one map and collects every mistake in it, so that they can be fixed in one go. */
@@ -157,6 +162,15 @@ class MapReader {
       if (surface && points) areas.push({ surface, points });
     }
     return areas;
+  }
+
+  /** Outlines of mountains. */
+  mountains(): Point[][] {
+    return this.objects('relief').flatMap((object) => {
+      const kind = this.known(object, 'relief', ['mountain']);
+      const points = kind && this.outline(object, 'relief');
+      return points ? [points] : [];
+    });
   }
 
   roads(): { roads: Road[]; ramps: Ramp[] } {
@@ -312,7 +326,7 @@ class MapReader {
     const kinds = Object.keys(this.catalog.props);
     for (const object of this.objects('props')) {
       const kind = this.known(object, 'props', kinds);
-      if (kind) props.push({ kind, x: object.x, y: object.y, angle: this.angle(object) });
+      if (kind) props.push({ kind, x: object.x, y: object.y, angle: this.angle(object), ...(this.property(object, 'raised', false) ? { raised: true as const } : {}) });
     }
     return props;
   }
@@ -402,6 +416,7 @@ function checkLayout(map: GameMap, crossings: readonly MarkingObject[], { props,
   const byPlace = new SpatialGrid<number>(640);
   bounds.forEach((box, index) => byPlace.insert(index, box));
   const propsByPlace = new SpatialGrid<PropPlacement>(320);
+  const lost = new Set(map.props.filter(({ raised }) => raised));
   for (const prop of map.props) propsByPlace.insert(prop, { minX: prop.x, minY: prop.y, maxX: prop.x, maxY: prop.y });
   map.buildings.forEach((building, index) => {
     const own = bounds[index];
@@ -416,7 +431,7 @@ function checkLayout(map: GameMap, crossings: readonly MarkingObject[], { props,
       if (blocked) problems.push(`${label} stands on road ${road.id}`);
     }
     const regions = roofs.get(building.style)?.regions;
-    if (region && regions && !regions.includes(region)) problems.push(`${label} does not suit ${region} (only ${regions.join(', ')})`);
+    if (region && regions && !region.split(',').some((one) => regions.includes(one.trim()))) problems.push(`${label} does not suit ${region} (only ${regions.join(', ')})`);
     const near: number[] = [];
     byPlace.query(own.minX - NEIGHBOUR_DISTANCE, own.minY - NEIGHBOUR_DISTANCE, own.maxX + NEIGHBOUR_DISTANCE, own.maxY + NEIGHBOUR_DISTANCE, (i) => near.push(i));
     for (const i of near.filter((other) => other > index).sort((a, b) => a - b)) {
@@ -428,10 +443,12 @@ function checkLayout(map: GameMap, crossings: readonly MarkingObject[], { props,
     }
     propsByPlace.query(own.minX, own.minY, own.maxX, own.maxY, (prop) => {
       if (building.parts.some((part) => insidePolygon(prop.x, prop.y, part))) {
-        problems.push(`${label} stands on prop "${prop.kind}" at ${Math.round(prop.x)},${Math.round(prop.y)}`);
+        if (prop.raised) lost.delete(prop);
+        else problems.push(`${label} stands on prop "${prop.kind}" at ${Math.round(prop.x)},${Math.round(prop.y)}`);
       }
     });
   });
+  for (const { kind, x, y } of lost) problems.push(`Prop "${kind}" at ${Math.round(x)},${Math.round(y)} is raised but there is no roof below it`);
   const roadSurfaces = new Set(map.roads.map((road) => road.surface));
   for (const { kind, x, y } of map.props) {
     const spot = props[kind].fixed && roadSurfaces.has(map.surfaces.at(x, y)) ? nearestRoad(map.roads, x, y) : null;
@@ -475,12 +492,13 @@ function buildColliders(
   for (const { parts } of buildings) {
     for (const part of parts.flatMap((points) => convexParts(points))) colliders.push(createPolygon(part));
   }
-  for (const { points, level } of barriers) {
+  for (const { kind, points, level } of barriers) {
+    if (OVERHEAD.includes(kind)) continue;
     for (const part of thickLine(points, BARRIER_THICKNESS)) colliders.push(level ? { ...createPolygon(part), level } : createPolygon(part));
   }
-  for (const { kind, x, y } of props) {
+  for (const { kind, x, y, raised } of props) {
     const spec = catalog.props[kind];
-    if (spec.fixed) box(x - spec.length / 2, y - spec.width / 2, x + spec.length / 2, y + spec.width / 2);
+    if (spec.fixed && !raised) box(x - spec.length / 2, y - spec.width / 2, x + spec.length / 2, y + spec.width / 2);
   }
   return colliders;
 }
@@ -528,6 +546,8 @@ export function readMap(id: string, info: MapInfo, source: unknown, catalog: Cat
 
   const surfaces = new SurfaceGrid(width, height, info.baseSurface);
   for (const { points, surface } of areas) surfaces.paintPolygon(points, surface);
+  const mountains: Mountain[] = reader.mountains().map((points) => ({ points, tunnels: findTunnels(points, roads, problems) }));
+  for (const { points } of mountains) surfaces.paintPolygon(points, ROCK);
   const byId = new Map(roads.map((road) => [road.id, road]));
   const { junctions, bridges } = buildJunctions(roads, markings, problems);
   for (const road of roads) {
@@ -556,6 +576,7 @@ export function readMap(id: string, info: MapInfo, source: unknown, catalog: Cat
     junctions,
     ramps,
     bridges,
+    mountains,
     bays,
     ground,
     buildings,
@@ -563,7 +584,7 @@ export function readMap(id: string, info: MapInfo, source: unknown, catalog: Cat
     props,
     playerSpawn: player,
     vehicleSpawns: vehicles,
-    colliders: [...buildColliders(width, height, buildings, barriers, props, catalog), ...bridges.flatMap(bridgeWalls)],
+    colliders: [...buildColliders(width, height, buildings, barriers, props, catalog), ...bridges.flatMap(bridgeWalls), ...mountains.flatMap(mountainWalls)],
     surfaces,
     markings: planMarkings(layout, bays, bridges),
   };

@@ -1,9 +1,11 @@
 import { createRng, type Rng } from '../../src/core/rng.ts';
 import { PIXELS_PER_METRE as M } from '../../src/core/units.ts';
+import { SpatialGrid } from '../../src/physics/grid.ts';
 import { SurfaceGrid } from '../../src/map/surface-grid.ts';
 import type { RoofSpec } from '../../src/map/roofs.ts';
 import type { GameMap } from '../../src/map/types.ts';
-import type { Point } from '../../src/physics/polygon.ts';
+import { collide } from '../../src/physics/collide.ts';
+import { createPolygon, type Point, type Polygon } from '../../src/physics/polygon.ts';
 import { CATALOG } from '../project.ts';
 
 /** A rectangle in metres. */
@@ -14,7 +16,7 @@ export interface Box {
   y1: number;
 }
 
-export const LAYERS = ['areas', 'roads', 'markings', 'buildings', 'barriers', 'props', 'spawns'] as const;
+export const LAYERS = ['areas', 'relief', 'roads', 'markings', 'buildings', 'barriers', 'props', 'spawns'] as const;
 export type LayerName = (typeof LAYERS)[number];
 
 type Properties = Record<string, number | string | boolean>;
@@ -22,19 +24,18 @@ type Properties = Record<string, number | string | boolean>;
 /** One object of the Tiled map, already in pixels. */
 export interface MapObject {
   id: number;
-  name: string;
   type: string;
   x: number;
   y: number;
-  width: number;
-  height: number;
-  rotation: number;
-  visible: true;
+  width?: number;
+  height?: number;
+  rotation?: number;
   [more: string]: unknown;
 }
 
 export interface Placed extends Box {
   roof: string;
+  shape: Polygon;
 }
 
 const px = (metres: number): number => Math.round(metres * M);
@@ -44,6 +45,11 @@ export class Site {
   readonly random: Rng;
   readonly layers = new Map<LayerName, MapObject[]>(LAYERS.map((name) => [name, []]));
   readonly buildings: Placed[] = [];
+  private readonly byPlace = new SpatialGrid<Placed>(40);
+  /** Everything small that stands around, in px. */
+  private readonly things = new SpatialGrid<Box>(200);
+  /** How often each prop was used. */
+  readonly used = new Map<string, number>();
   readonly width: number;
   readonly height: number;
   private readonly taken: SurfaceGrid;
@@ -66,14 +72,15 @@ export class Site {
       name, type: typeof value === 'number' ? 'int' : typeof value === 'boolean' ? 'bool' : 'string', value,
     }));
     this.layers.get(layer)?.push({
-      id, name: '', type, x: px(x), y: px(y), width: 0, height: 0, rotation: 0, visible: true, ...more,
+      id, type, x: px(x), y: px(y), ...more,
       ...(listed.length > 0 ? { properties: listed } : {}),
     });
     return id;
   }
 
   point(layer: LayerName, type: string, x: number, y: number, rotation = 0, properties?: Properties): void {
-    this.add(layer, type, x, y, { point: true, rotation }, properties);
+    if (layer === 'props') this.used.set(type, (this.used.get(type) ?? 0) + 1);
+    this.add(layer, type, x, y, { point: true, ...(rotation !== 0 ? { rotation: Math.round(rotation * 10) / 10 } : {}) }, properties);
   }
 
   /** `turned` rectangles have their first side at the bottom. */
@@ -119,6 +126,12 @@ export class Site {
     return true;
   }
 
+  /** Whether every square metre of a box belongs to one of `kinds`. */
+  isFreeOf({ x0, y0, x1, y1 }: Box, kinds: readonly string[]): boolean {
+    for (let y = Math.floor(y0) + 0.5; y < y1; y++) for (let x = Math.floor(x0) + 0.5; x < x1; x++) if (!kinds.includes(this.at(x, y))) return false;
+    return true;
+  }
+
   /** Whether a house fits: off everything that is paved or planted, and `apart` metres from other houses. */
   hasRoom(box: Box, apart: number): boolean {
     const { x0, y0, x1, y1 } = box;
@@ -130,12 +143,87 @@ export class Site {
         if (what !== '' && what !== 'building') return false;
       }
     }
-    return !this.buildings.some((other) => other.x0 < x1 + apart && x0 < other.x1 + apart && other.y0 < y1 + apart && y0 < other.y1 + apart);
+    return !this.near(box, apart).some((other) => other.x0 < x1 + apart && x0 < other.x1 + apart && other.y0 < y1 + apart && y0 < other.y1 + apart);
+  }
+
+  private near({ x0, y0, x1, y1 }: Box, reach: number): Placed[] {
+    const found: Placed[] = [];
+    this.byPlace.query(x0 - reach, y0 - reach, x1 + reach, y1 + reach, (one) => found.push(one));
+    return found;
+  }
+
+  private remember(one: Placed): void {
+    this.buildings.push(one);
+    this.byPlace.insert(one, { minX: one.x0, minY: one.y0, maxX: one.x1, maxY: one.y1 });
+  }
+
+  /** A house with a drawn roof, which may stand at any angle. `corners` start at a long side. */
+  draw(style: 'tiles' | 'flat' | 'gravel', corners: readonly Point[], height: number): void {
+    this.path('buildings', style, corners, true, { height });
+    const [xs, ys] = [corners.map((p) => p.x), corners.map((p) => p.y)];
+    this.remember({
+      roof: style, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), shape: createPolygon(corners.map((p) => ({ x: p.x * M, y: p.y * M }))),
+    });
+    this.takePolygon(corners, 'building');
+  }
+
+  /** Whether a slanted outline keeps clear of all houses. */
+  hitsHouse(corners: readonly Point[]): boolean {
+    const shape = createPolygon(corners.map(({ x, y }) => ({ x: x * M, y: y * M })));
+    return this.near({ x0: shape.minX / M, y0: shape.minY / M, x1: shape.maxX / M, y1: shape.maxY / M }, 0.2).some((other) => collide(shape, other.shape) !== null);
+  }
+
+  /** Whether everything inside an outline is free. */
+  isOpen(corners: readonly Point[], step = 1): boolean {
+    const [a, b, , d] = corners;
+    const [u, v] = [Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step), Math.ceil(Math.hypot(d.x - a.x, d.y - a.y) / step)];
+    for (let i = 0; i <= u; i++) {
+      for (let k = 0; k <= v; k++) {
+        const [x, y] = [a.x + ((b.x - a.x) * i) / u + ((d.x - a.x) * k) / v, a.y + ((b.y - a.y) * i) / u + ((d.y - a.y) * k) / v];
+        if (x < 1 || y < 1 || x > this.width - 1 || y > this.height - 1 || this.at(x, y) !== '') return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Puts something small down if there is room: its ground must be free or one of `on`, and other things keep `gap` metres.
+   * Things that lie flat may lie anywhere on their ground. Returns whether it was placed.
+   */
+  put(kind: string, x: number, y: number, rotation = 0, { on = [''], gap = 0.25, spread = 0 }: { on?: readonly string[]; gap?: number; spread?: number } = {}): boolean {
+    const spec = CATALOG.props[kind];
+    if (!spec) throw new Error(`There is no prop "${kind}"`);
+    // What is fixed always stands straight, whatever its rotation says.
+    const turn = spec.fixed ? 0 : (rotation * Math.PI) / 180;
+    const [c, s] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+    const [w, d] = [(spec.length * c + spec.width * s) / M / 2 + spread, (spec.length * s + spec.width * c) / M / 2 + spread];
+    const box = { x0: x - w, y0: y - d, x1: x + w, y1: y + d };
+    if (box.x0 < 0.5 || box.y0 < 0.5 || box.x1 > this.width - 0.5 || box.y1 > this.height - 0.5) return false;
+    for (let py = Math.floor(box.y0) + 0.5; py < box.y1 + 0.5; py++) {
+      for (let px = Math.floor(box.x0) + 0.5; px < box.x1 + 0.5; px++) if (!on.includes(this.at(px, py))) return false;
+    }
+    if (!this.clearOfThings(box, gap)) return false;
+    this.point('props', kind, x, y, spec.fixed ? 0 : rotation);
+    if (!spec.flat || gap > 0) this.occupy(box);
+    return true;
+  }
+
+  /** Whether nothing small stands within `gap` metres of a box. */
+  clearOfThings({ x0, y0, x1, y1 }: Box, gap: number): boolean {
+    let free = true;
+    this.things.query((x0 - gap) * M, (y0 - gap) * M, (x1 + gap) * M, (y1 + gap) * M, (other) => {
+      if (other.x0 < x1 + gap && x0 < other.x1 + gap && other.y0 < y1 + gap && y0 < other.y1 + gap) free = false;
+    });
+    return free;
+  }
+
+  occupy(box: Box): void {
+    this.things.insert(box, { minX: box.x0 * M, minY: box.y0 * M, maxX: box.x1 * M, maxY: box.y1 * M });
   }
 
   /** Whether the same roof stands closer than this many metres. */
   hasTwin(roof: string, { x0, y0, x1, y1 }: Box, distance: number): boolean {
-    return this.buildings.some((other) => {
+    return this.near({ x0, y0, x1, y1 }, distance).some((other) => {
       if (other.roof !== roof) return false;
       const dx = Math.max(other.x0 - x1, x0 - other.x1, 0);
       const dy = Math.max(other.y0 - y1, y0 - other.y1, 0);
@@ -149,7 +237,10 @@ export class Site {
     const [x, y] = [Math.ceil((left + w / 2) * M - 1e-6) / M, Math.ceil((top + d / 2) * M - 1e-6) / M];
     const box = { x0: x - w / 2, y0: y - d / 2, x1: x + w / 2, y1: y + d / 2 };
     this.point('buildings', roof.id, x, y, turned ? 180 : 0, mirrored ? { mirrored } : undefined);
-    this.buildings.push({ roof: roof.id, ...box });
+    this.remember({
+      roof: roof.id, ...box,
+      shape: createPolygon([[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]].map(([px, py]) => ({ x: px * M, y: py * M }))),
+    });
     this.take(box, 'building');
     return box;
   }

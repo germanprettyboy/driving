@@ -22,8 +22,8 @@ const WAYS_APART = 60;
 /** No car gets through water or anything as slippery. */
 const LEAST_GRIP = 0.3;
 
-function costOf({ grip, soft, rough }: SurfaceSpec): number {
-  if (grip < LEAST_GRIP) return 0;
+function costOf({ grip, soft, rough, solid }: SurfaceSpec): number {
+  if (solid || grip < LEAST_GRIP) return 0;
   return Math.round(ROAD_COST * (1 + soft * 12 + (1 - grip) * 1.2 + rough * 0.8));
 }
 
@@ -58,9 +58,10 @@ export class Terrain {
       for (let column = 0; column < this.columns; column++) {
         const name = map.surfaces.at((column + 0.5) * CELL, (row + 0.5) * CELL);
         this.costs[row * this.columns + column] = bySurface.get(name) ?? ROAD_COST;
+        if (surfaces[name]?.solid) this.tall[row * this.columns + column] = 1;
       }
     }
-    for (const { kind, x, y } of map.props) if (!props[kind].fixed && !props[kind].flat) this.addCost(this.cellAt(x, y), LOOSE);
+    for (const { kind, x, y, raised } of map.props) if (!raised && !props[kind].fixed && !props[kind].flat) this.addCost(this.cellAt(x, y), LOOSE);
     for (const shape of parked) this.near(shape, CLEARANCE, (cell) => this.addCost(cell, PARKED));
     const beside: number[] = [];
     for (const shape of map.colliders) {

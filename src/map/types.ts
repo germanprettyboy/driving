@@ -5,6 +5,7 @@ import type { Point, Polygon } from '../physics/polygon.ts';
 import type { Bridge } from './bridges.ts';
 import type { CrossSection } from './cross-section.ts';
 import type { Flare } from './flare.ts';
+import type { Mountain } from './mountains.ts';
 import type { GroundShape } from './ground.ts';
 import type { RoadPath } from './road-path.ts';
 import type { SurfaceGrid } from './surface-grid.ts';
@@ -18,6 +19,8 @@ export interface SurfaceSpec {
   /** How much it shakes a car, 0 to 1. */
   rough: number;
   dust: string | null;
+  /** Rises above everything: nobody drives on it or sees across. */
+  solid?: boolean;
 }
 
 export const ROAD_TAGS = [
@@ -89,7 +92,7 @@ export interface Catalog {
 export interface MapInfo {
   name: string;
   baseSurface: string;
-  /** Kind of place, such as munich. Only roofs that suit it may be used. */
+  /** Kinds of place, such as munich, separated by commas. Only roofs that suit one of them may be used. */
   region?: string;
 }
 
@@ -233,6 +236,7 @@ export interface Building {
 }
 
 export interface Barrier {
+  /** A `cable` or `beam` hangs above the road and stops nobody. */
   kind: string;
   points: Point[];
   /** On a bridge (1) or below one (-1, out of sight): in the way only there. */
@@ -244,6 +248,8 @@ export interface PropPlacement {
   x: number;
   y: number;
   angle: number;
+  /** Stands on a roof, where nobody can hit it. */
+  raised?: true;
 }
 
 export interface Spawn {
@@ -264,6 +270,7 @@ export interface GameMap {
   junctions: Junction[];
   ramps: Ramp[];
   bridges: Bridge[];
+  mountains: Mountain[];
   bays: Bays[];
   /** All roads and pavements, from the bottom up. */
   ground: GroundShape[];
