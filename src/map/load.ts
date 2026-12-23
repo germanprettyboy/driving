@@ -1,10 +1,10 @@
 import { PIXELS_PER_METRE } from '../core/units.ts';
-import { Layout, nearestRoad } from '../markings/layout.ts';
+import { Layout } from '../markings/layout.ts';
 import { planMarkings } from '../markings/plan.ts';
 import { ALL_MARKING_KINDS, isKind } from '../markings/spec.ts';
 import { DEFAULT_CAR } from '../physics/cars.ts';
 import { collide } from '../physics/collide.ts';
-import type { Bounds } from '../physics/grid.ts';
+import { SpatialGrid, type Bounds } from '../physics/grid.ts';
 import { createPolygon, type Point, type Polygon } from '../physics/polygon.ts';
 import { assignControl, findArms, roadEnds } from './arms.ts';
 import { roundJunction } from './corners.ts';
@@ -13,6 +13,7 @@ import { openingAt } from './flare.ts';
 import { planGround } from './ground.ts';
 import { boundsOf, findJunctions } from './junctions.ts';
 import { findRamp, rampArea, type RampStart } from './ramps.ts';
+import { indexRoads, nearestRoad } from './road-index.ts';
 import { RoadPath } from './road-path.ts';
 import { convexParts, distanceToSegment, insidePolygon, roundCorners, thickLine } from './shape.ts';
 import { placeRoof, roofHeight } from './roofs.ts';
@@ -77,6 +78,7 @@ class MapReader {
   readonly problems: string[] = [];
   private readonly source: TiledMap;
   private readonly catalog: Catalog;
+  private readonly names = new Map<LayerName, ReadonlySet<string>>();
 
   constructor(source: TiledMap, catalog: Catalog) {
     this.source = source;
@@ -98,10 +100,11 @@ class MapReader {
   }
 
   /** Checks a class name against the catalog. */
-  known(object: TiledObject, layer: LayerName, names: Iterable<string>): string | null {
+  known(object: TiledObject, layer: LayerName, valid: readonly string[]): string | null {
     const kind = this.kind(object);
-    const valid = [...names];
-    if (valid.includes(kind)) return kind;
+    let names = this.names.get(layer);
+    if (!names) this.names.set(layer, (names = new Set(valid)));
+    if (names.has(kind)) return kind;
     this.problems.push(
       `${layer} object ${object.id}: ${kind ? `unknown class "${kind}"` : 'class is empty'} (valid: ${valid.join(', ')})`,
     );
@@ -263,8 +266,9 @@ class MapReader {
 
   buildings(): Building[] {
     const buildings: Building[] = [];
+    const styles = [...DRAWN_ROOFS, ...this.catalog.roofs.keys()];
     for (const object of this.objects('buildings')) {
-      const style = this.known(object, 'buildings', [...DRAWN_ROOFS, ...this.catalog.roofs.keys()]);
+      const style = this.known(object, 'buildings', styles);
       const roof = style && this.catalog.roofs.get(style);
       if (!style) continue;
       if (!roof) {
@@ -303,8 +307,9 @@ class MapReader {
 
   props(): PropPlacement[] {
     const props: PropPlacement[] = [];
+    const kinds = Object.keys(this.catalog.props);
     for (const object of this.objects('props')) {
-      const kind = this.known(object, 'props', Object.keys(this.catalog.props));
+      const kind = this.known(object, 'props', kinds);
       if (kind) props.push({ kind, x: object.x, y: object.y, angle: this.angle(object) });
     }
     return props;
@@ -388,35 +393,41 @@ function checkLayout(map: GameMap, crossings: readonly MarkingObject[], { props,
   for (const road of map.roads) {
     if (road.points.some(outside)) problems.push(`Road ${road.id} leaves the map`);
   }
+  const roads = indexRoads(map.roads);
+  const widest = Math.max(0, ...map.roads.map((road) => road.width / 2));
   const bounds = map.buildings.map(({ parts }) => boundsOf(parts.flat()));
-  const roadParts = map.roads.map((road) => ({ road, pieces: segments(road).map(([a, b]) => ({ a, b, box: boundsOf([a, b]) })) }));
+  const byPlace = new SpatialGrid<number>(640);
+  bounds.forEach((box, index) => byPlace.insert(index, box));
+  const propsByPlace = new SpatialGrid<PropPlacement>(320);
+  for (const prop of map.props) propsByPlace.insert(prop, { minX: prop.x, minY: prop.y, maxX: prop.x, maxY: prop.y });
   map.buildings.forEach((building, index) => {
     const own = bounds[index];
     const { x, y } = building.picture ?? building.parts[0][0];
     const label = `Building ${index + 1} (${building.style}) near ${Math.round(x)},${Math.round(y)}`;
     const corners = building.parts.flat();
     if (corners.some(outside)) problems.push(`${label} leaves the map`);
-    for (const { road, pieces } of roadParts) {
-      const blocked = pieces.some(({ a, b, box }) => gapBetween(own, box) < road.width / 2 && (
+    for (const road of roads.near(own.minX, own.minY, own.maxX, own.maxY, widest)) {
+      const blocked = segments(road).some(([a, b]) => gapBetween(own, boundsOf([a, b])) < road.width / 2 && (
         corners.some((p) => distanceToSegment(p.x, p.y, a, b) < road.width / 2) ||
         building.parts.some((part) => insidePolygon((a.x + b.x) / 2, (a.y + b.y) / 2, part))));
       if (blocked) problems.push(`${label} stands on road ${road.id}`);
     }
     const regions = roofs.get(building.style)?.regions;
     if (region && regions && !regions.includes(region)) problems.push(`${label} does not suit ${region} (only ${regions.join(', ')})`);
-    for (let i = index + 1; i < map.buildings.length; i++) {
+    const near: number[] = [];
+    byPlace.query(own.minX - NEIGHBOUR_DISTANCE, own.minY - NEIGHBOUR_DISTANCE, own.maxX + NEIGHBOUR_DISTANCE, own.maxY + NEIGHBOUR_DISTANCE, (i) => near.push(i));
+    for (const i of near.filter((other) => other > index).sort((a, b) => a - b)) {
       const gap = gapBetween(own, bounds[i]);
       if (gap >= NEIGHBOUR_DISTANCE) continue;
       const other = map.buildings[i];
       if (gap === 0 && overlap(building, other)) problems.push(`${label} overlaps ${other.style}`);
       else if (building.picture && building.style === other.style && gap < NEIGHBOUR_DISTANCE) problems.push(`${label} has the same roof as its neighbour`);
     }
-    for (const prop of map.props) {
-      if (prop.x < own.minX || prop.x > own.maxX || prop.y < own.minY || prop.y > own.maxY) continue;
+    propsByPlace.query(own.minX, own.minY, own.maxX, own.maxY, (prop) => {
       if (building.parts.some((part) => insidePolygon(prop.x, prop.y, part))) {
         problems.push(`${label} stands on prop "${prop.kind}" at ${Math.round(prop.x)},${Math.round(prop.y)}`);
       }
-    }
+    });
   });
   const roadSurfaces = new Set(map.roads.map((road) => road.surface));
   for (const { kind, x, y } of map.props) {
