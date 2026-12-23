@@ -1,8 +1,11 @@
 /** Working title. Shown on the title screen and in the browser tab; change it only here. */
 export const TITLE = 'Fahrerflucht';
 
-/** Folder in maps/ that opens when the address names no other. */
-export const START_MAP = 'hopfenstadt';
+/** Folder in maps/, or `munich` for the city, that opens when the address names no other. */
+export const START_MAP = 'munich';
+
+/** Where the player begins in the city, in px from its corner and radians: a broad street north of the old town, heading for it. */
+export const CITY_START = { vehicle: 'aal', x: 366306, y: 297587, angle: 1.874 };
 
 /** Length of one simulation step in seconds. */
 export const STEP = 1 / 60;

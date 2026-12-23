@@ -12,7 +12,7 @@ import type { VehicleSpec } from '../physics/vehicle-spec.ts';
 import { createVehicle, driveVehicle, NO_INPUT, settleVehicle, type DriveInput, type Ground, type Vehicle } from '../physics/vehicle.ts';
 import { Driver } from './driver.ts';
 import { EdgeLines } from './edge-lines.ts';
-import { Levels } from './levels.ts';
+import { BridgeLevels, type Levels } from './levels.ts';
 
 export interface Prop {
   body: Body;
@@ -81,7 +81,7 @@ export class World {
   readonly driver = new Driver();
   /** Null where a world has none, such as in most tests. */
   readonly police: Police | null;
-  /** Goes up whenever a vehicle appears or disappears. */
+  /** Goes up whenever a vehicle or a loose thing appears or disappears. */
   fleetVersion = 0;
   readonly random: Rng;
   /** Filled during steps, emptied by whoever presents them. */
@@ -102,12 +102,10 @@ export class World {
     this.specs = specs;
     this.random = createRng(seed);
     this.physics = new Physics(map.colliders);
-    this.levels = new Levels(map.bridges);
+    this.levels = map.city?.levels ?? new BridgeLevels(map.bridges);
     this.edgeLines = new EdgeLines(map);
     const add = (spawn: { vehicle: string; x: number; y: number; angle: number }): Vehicle => {
-      const spec = specs.get(spawn.vehicle);
-      if (!spec) throw new Error(`Unknown vehicle "${spawn.vehicle}"`);
-      return this.addVehicle(spec, spawn.x, spawn.y, spawn.angle);
+      return this.addVehicle(this.specOf(spawn.vehicle), spawn.x, spawn.y, spawn.angle);
     };
     this.player = add(map.playerSpawn);
     this.player.driven = true;
@@ -116,6 +114,7 @@ export class World {
       const spec = catalog.props[kind];
       if (!raised && !spec.fixed && !spec.flat) this.addProp(kind, spec, x, y, angle);
     }
+    map.city?.enter(this);
     this.police = police ? new Police(this, catalog, police, specs) : null;
   }
 
@@ -134,6 +133,26 @@ export class World {
     this.bodies.splice(this.bodies.indexOf(vehicle.body), 1);
     this.byBody.delete(vehicle.body);
     this.fleetVersion++;
+  }
+
+  /** Takes away many things at once. */
+  removeBodies(gone: ReadonlySet<Body>): void {
+    const keep = <T>(list: T[], bodyOf: (item: T) => Body): void => {
+      let count = 0;
+      for (const item of list) if (!gone.has(bodyOf(item))) list[count++] = item;
+      list.length = count;
+    };
+    keep(this.bodies, (body) => body);
+    keep(this.props, ({ body }) => body);
+    keep(this.vehicles, ({ body }) => body);
+    for (const body of gone) this.byBody.delete(body);
+    this.fleetVersion++;
+  }
+
+  specOf(id: string): VehicleSpec {
+    const spec = this.specs.get(id);
+    if (!spec) throw new Error(`Unknown vehicle "${id}"`);
+    return spec;
   }
 
   /** Swaps the player's car for another one that carries on at the same place and speed. */
@@ -193,6 +212,7 @@ export class World {
   step(input: DriveInput, dt: number): void {
     this.time += dt;
     this.driver.update(dt);
+    this.map.city?.update(this);
     this.police?.update(dt);
     const own = this.driver.dead ? NO_INPUT : input;
     for (const vehicle of this.vehicles) {
@@ -229,7 +249,7 @@ export class World {
   /** Each axle feels the ground under both of its wheels. */
   private groundUnder(body: Body): Ground {
     const below = this.levels.below(body);
-    const [frontLeft, frontRight, rearLeft, rearRight] = this.wheelsOf(body).map(({ x, y }) => (below ? this.catalog.surfaces[below.surface] : this.surfaceAt(x, y)));
+    const [frontLeft, frontRight, rearLeft, rearRight] = this.wheelsOf(body).map(({ x, y }) => (below ? this.catalog.surfaces[below] : this.surfaceAt(x, y)));
     const mean = (a: SurfaceSpec, b: SurfaceSpec): Ground['front'] => ({ grip: (a.grip + b.grip) / 2, soft: (a.soft + b.soft) / 2 });
     return { front: mean(frontRight, frontLeft), rear: mean(rearRight, rearLeft) };
   }
@@ -243,13 +263,15 @@ export class World {
     }));
   }
 
-  private addProp(kind: string, spec: PropSpec, x: number, y: number, angle: number): void {
+  addProp(kind: string, spec: PropSpec, x: number, y: number, angle: number): Body {
     const { length, width, mass, anchor } = spec;
     const body = createBody({ id: this.nextId++, x, y, angle, length, width, mass, anchor });
     body.resting = true;
     this.levels.update(body, true);
     this.bodies.push(body);
     this.props.push({ body, kind, spec });
+    this.fleetVersion++;
+    return body;
   }
 
   /** Parked cars resist sideways pushes more than pushes along their wheels. */

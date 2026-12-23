@@ -1,7 +1,6 @@
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import { APPROACH, BANK, spanOf, type Bridge } from '../map/bridges.ts';
 import { boundsOf } from '../map/junctions.ts';
-import type { Road } from '../map/types.ts';
 import type { Body } from '../physics/body.ts';
 import { SpatialGrid } from '../physics/grid.ts';
 
@@ -10,11 +9,19 @@ const EARLY = BANK * 2;
 /** Something this close beside a span may already reach below it. */
 const NEAR = 15 * M;
 
+/** Tells on which level things are. */
+export interface Levels {
+  /** Works out where a body is. `fresh` things were put there and did not drive in. */
+  update(body: Body, fresh?: boolean): void;
+  /** Name of the ground under the wheels of something below a bridge or in a tunnel, null where it is the ground of the map. */
+  below(body: Body): string | null;
+}
+
 /**
  * Tells what is up on a bridge from what passes below. The ground of the game has no height, so the way in decides: who comes along
  * the road above is up, everybody else is below, until they have left the span.
  */
-export class Levels {
+export class BridgeLevels implements Levels {
   private readonly places = new SpatialGrid<Bridge>(1280);
 
   constructor(bridges: readonly Bridge[]) {
@@ -42,14 +49,14 @@ export class Levels {
     body.span = span;
   }
 
-  /** The road under the wheels of something below a bridge, null everywhere else. */
-  below({ x, y, up, span }: Body): Road | null {
+  /** The ground under the wheels of something below a bridge, null everywhere else. */
+  below({ x, y, up, span }: Body): string | null {
     if (up || !span) return null;
-    let road: Road | null = null;
+    let ground: string | null = null;
     this.places.query(x, y, x, y, ({ over, under, from, to, half }) => {
       const { s, offset } = over.path.project(x, y);
-      if (s > from && s < to && Math.abs(offset) < half) road = under;
+      if (s > from && s < to && Math.abs(offset) < half) ground = under.surface;
     });
-    return road;
+    return ground;
   }
 }

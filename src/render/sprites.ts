@@ -1,7 +1,9 @@
 import { Rectangle, Texture, type TextureSource } from 'pixi.js';
+import type { ArtBundle } from '../city/bundle.ts';
 import type { Garage } from '../physics/garage.ts';
 import type { Point } from '../physics/polygon.ts';
 import { blankCar, brakeLights, exhaustTips, turnRight, type Pixels } from './car-art.ts';
+import { pixelTexture } from './pixel-texture.ts';
 import font from '../../assets/sprites/ui/font.json';
 
 /** `sprites` is drawn by tools/make-sprites.ts, the other folders hold finished art. Cars may be missing. */
@@ -56,6 +58,8 @@ function sharpen(source: TextureSource): void {
 export class SpriteLibrary {
   private readonly textures = new Map<string, Texture>();
   private readonly glyphs = new Map<string, Texture>();
+  /** Pictures of the things in a city that loads piece by piece. */
+  city: ArtBundle | null = null;
   private readonly standIns = new Set<string>();
   private readonly tips = new Map<string, Point[]>();
   private readonly drawn = new Map<string, { car: Pixels; lights: Pixels }>();
@@ -109,6 +113,18 @@ export class SpriteLibrary {
     const texture = this.textures.get(name);
     if (!texture) throw new Error(`Sprite ${name}.png is missing in assets`);
     return texture;
+  }
+
+  /** Hands over a texture as soon as it is there: at once, or when it was fetched from the pictures of the city. */
+  lend(name: string, use: (texture: Texture) => void): void {
+    const found = this.textures.get(name);
+    if (found) return use(found);
+    if (!this.city) throw new Error(`Sprite ${name}.png is missing in assets`);
+    this.city.get(name).then(({ width, height, pixels }) => {
+      let texture = this.textures.get(name);
+      if (!texture) this.textures.set(name, texture = pixelTexture({ width, height, rgba: new Uint8ClampedArray(pixels.buffer) }));
+      use(texture);
+    }, (error: unknown) => console.error(error));
   }
 
   glyph(character: string): Texture | undefined {

@@ -2,6 +2,7 @@ import type { RoofSpec } from './roofs.ts';
 import type { MarkingPlan } from '../markings/plan.ts';
 import type { MarkingSpec } from '../markings/spec.ts';
 import type { Point, Polygon } from '../physics/polygon.ts';
+import type { City } from '../city/city.ts';
 import type { Bridge } from './bridges.ts';
 import type { CrossSection } from './cross-section.ts';
 import type { Flare } from './flare.ts';
@@ -281,6 +282,8 @@ export interface GameMap {
   vehicleSpawns: Spawn[];
   /** Fixed convex shapes that stop vehicles. */
   colliders: Polygon[];
-  surfaces: SurfaceGrid;
+  surfaces: Pick<SurfaceGrid, 'at'>;
   markings: MarkingPlan;
+  /** Only where the map is a city that loads piece by piece while one drives. Then most lists above stay empty. */
+  city?: City;
 }

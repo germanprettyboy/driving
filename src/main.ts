@@ -1,7 +1,8 @@
-import { START_MAP, TITLE } from './config.ts';
-import { CATALOG, GARAGE } from './data.ts';
+import { CityLink } from './city/link.ts';
+import { CITY_START, START_MAP, TITLE } from './config.ts';
+import { CATALOG, GARAGE, PARKED } from './data.ts';
 import { Game } from './game.ts';
-import { openMap } from './map/catalogue.ts';
+import { CITY_MAP, openMap } from './map/catalogue.ts';
 import { GameRenderer } from './render/game-renderer.ts';
 import { SpriteLibrary } from './render/sprites.ts';
 
@@ -18,6 +19,12 @@ async function start(): Promise<void> {
   if (!host) throw new Error('index.html has no #game element');
   const wanted = new URLSearchParams(location.search).get('map') ?? START_MAP;
   const renderer = new GameRenderer();
+  if (wanted === CITY_MAP) {
+    const [link, sprites] = await Promise.all([CityLink.open(CATALOG, CITY_START, PARKED), SpriteLibrary.load(GARAGE, Promise.resolve(new Set())), renderer.start(host)]);
+    sprites.city = await link.art;
+    begin(new Game(renderer, link.map, sprites, link));
+    return;
+  }
   const opening = openMap(wanted, CATALOG);
   const props = opening.then(({ map }) => new Set(map?.props.flatMap(({ kind }) => {
     const { sprite, canopy } = CATALOG.props[kind];
@@ -30,7 +37,10 @@ async function start(): Promise<void> {
   ]);
   if (problems.length > 0) console.warn(`Map "${wanted}" has problems:\n- ${problems.join('\n- ')}`);
   if (!map) throw new Error(`Map "${wanted}" cannot be used:\n${problems.join('\n')}`);
-  const game = new Game(renderer, map, sprites);
+  begin(new Game(renderer, map, sprites));
+}
+
+function begin(game: Game): void {
   window.game = game;
   document.querySelector('.loading')?.remove();
   game.run();

@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PIXELS_PER_METRE } from '../src/core/units.ts';
+import type { SurfaceGrid } from '../src/map/surface-grid.ts';
 import type { GameMap } from '../src/map/types.ts';
 import { insidePolygon } from '../src/map/shape.ts';
 import { CATALOG, loadProjectMap } from './project.ts';
@@ -51,7 +52,7 @@ export function drawMap(map: GameMap, scale: number, [left, top, wide, high]: re
   const put = (x: number, y: number, colour: readonly number[]): void => {
     if (x >= 0 && y >= 0 && x < width && y < height) rgba.set(colour, (y * width + x) * 4);
   };
-  const colours = new Map(map.surfaces.names.map((name) => {
+  const colours = new Map((map.surfaces as SurfaceGrid).names.map((name) => {
     const texture = picture(`sprites/ground/${name}`);
     return [name, mean(texture, 0, 0, texture.width, texture.height) ?? [0, 0, 0]];
   }));

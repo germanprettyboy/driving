@@ -10,6 +10,9 @@ export interface MapEntry {
   name: string;
 }
 
+/** The city that is not a file but loads piece by piece, see `city/link.ts`. */
+export const CITY_MAP = 'munich';
+
 export const MAPS: readonly MapEntry[] = Object.entries(infos).map(([path, info]) => ({
   id: path.split('/')[2],
   name: info.name,

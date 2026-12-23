@@ -6,22 +6,16 @@ import { PIXELS_PER_METRE as M } from '../../src/core/units.ts';
 import { readMap } from '../../src/map/load.ts';
 import type { GameMap, MapInfo } from '../../src/map/types.ts';
 import { CATALOG, ROOT } from '../project.ts';
-import { decorate, placeRest } from './decor.ts';
-import { buildHouses, ringShape } from './districts.ts';
-import { placeLandmarks } from './landmarks.ts';
-import { fenceWater, layGround, planFields, plantIslands, plantLand, raiseMountains, spanBay } from './nature.ts';
-import { PLACES } from './places.ts';
-import { LAYERS, Site } from './site.ts';
-import { HEIGHT, MIDDLE_RING, OLD_RING, STREETS, WIDTH } from './streets.ts';
-import { furnishStreets, parkCars } from './roadside.ts';
-import { furnishPlaces } from './themes.ts';
-import { ISLAND_SHAPE, PROMENADE, SHALLOWS, WATERS } from './water.ts';
+import { litter, parkCars, placeLamps, plantIslands, plantTrees, plantWoods } from './details.ts';
+import { buildBlock, type District, DISTRICTS, districtOf } from './districts.ts';
+import { placeCarPark, placeLandmarks, SQUARES } from './landmarks.ts';
+import { digRiver, fenceRiver } from './river.ts';
+import { type Block, LAYERS, Site } from './site.ts';
+import { BOULEVARD, EAST_BANK, HARBOUR, HEIGHT, NORTH, STREETS, WEST_BANK, WIDTH } from './streets.ts';
 
 const FOLDER = `${ROOT}maps/hopfenstadt/`;
-const INFO: MapInfo = { name: 'Hopfenstadt', baseSurface: 'grass' };
-const COLOURS = {
-  areas: '#7a7a7a', relief: '#776655', roads: '#ffcc33', markings: '#ffffff', buildings: '#cc5544', barriers: '#8888ff', props: '#55cc55', spawns: '#33ccff',
-};
+const INFO: MapInfo = { name: 'Hopfenstadt', baseSurface: 'grass', region: 'munich' };
+const COLOURS = { areas: '#7a7a7a', roads: '#ffcc33', markings: '#ffffff', buildings: '#cc5544', barriers: '#8888ff', props: '#55cc55', spawns: '#33ccff' };
 
 const site = new Site(WIDTH, HEIGHT, 1972);
 
@@ -42,48 +36,64 @@ function load(): GameMap {
   return map;
 }
 
-// The land.
-const fields = planFields(site);
-site.path('areas', 'paving', [{ x: 2500, y: 1850 }, { x: 1700, y: 1204 }, { x: 1880, y: 1135 }, { x: 3120, y: 1135 }, { x: 3300, y: 1204 }], true);
-site.path('areas', 'cobble', ringShape(OLD_RING), true);
-site.rectangle('areas', 'concrete', { x0: 2505, y0: 645, x1: 3380, y1: 1000 });
-site.rectangle('areas', 'concrete', { x0: 2505, y0: 1000, x1: 3300, y1: 1128 });
-site.rectangle('areas', 'concrete', { x0: 3384, y0: 1000, x1: 4150, y1: 2200 });
-site.rectangle('areas', 'concrete', { x0: 3500, y0: 2400, x1: 3696, y1: 2800 });
-site.rectangle('areas', 'paving', { x0: PROMENADE, y0: 0, x1: 5456, y1: 2560 });
-layGround(site);
-for (const water of WATERS) {
-  site.path('areas', 'water', water, true);
-  site.takePolygon(water, 'water');
+function placeMarkings(): void {
+  for (const x of [880, 1310, 1770, 2320]) {
+    site.point('markings', 'bus_stop', x, BOULEVARD + 16, 0, { length: 30 });
+    site.point('markings', 'bus_stop', x - 60, BOULEVARD - 16, 0, { length: 30 });
+  }
+  site.point('markings', 'taxi_rank', 1450, BOULEVARD + 16, 0, { length: 24 });
+  for (const x of [1190, 1310]) site.point('markings', 'dashed_crossing', x, BOULEVARD);
+  for (const [x, y] of [[350, 285], [2550, 285], [720, 600], [2560, 612]]) site.point('markings', 'zebra', x, y);
 }
-site.path('areas', 'grass', ISLAND_SHAPE, true);
-site.takePolygon(ISLAND_SHAPE, '');
-site.path('areas', 'shallows', SHALLOWS, true);
-raiseMountains(site);
-for (const { kind, points, closed, more } of STREETS) site.path('roads', kind, points, closed, more);
-// The car starts on the northern avenue, looking at the old town.
-site.point('spawns', 'player', 2491, 1240, 90, { vehicle: 'aal' });
 
-// Everything the game derives from the streets is taken now: kerbs, bays, signs.
+function outskirts(block: Block): void {
+  const isBank = block.x0 > WEST_BANK && block.x1 < EAST_BANK && block.y1 > NORTH;
+  if (isBank) plantTrees(site, block, 45);
+  else plantWoods(site, block, 60);
+}
+
+function fillBlock(block: Block, district: District): void {
+  // A car park first, houses around it.
+  if (site.random() < district.parking && block.x1 - block.x0 > 60 && block.y1 - block.y0 > 44) {
+    const bays = Math.min(12 + Math.floor(site.random() * 10), Math.floor((block.x1 - block.x0 - 44) / 2.5));
+    const [x, y] = [(block.x0 + block.x1 - bays * 2.5) / 2, (block.y0 + block.y1) / 2 - 9];
+    placeCarPark(site, { x0: Math.round(x), y0: Math.round(y), bays, rows: block.y1 - block.y0 > 80 ? 2 : 1, full: 0.45 });
+  }
+  buildBlock(site, block, district);
+}
+
+digRiver(site);
+for (const { kind, points, more } of STREETS) site.path('roads', kind, points, false, more);
+placeMarkings();
+// The car starts on the boulevard, in the middle lane, looking at the towers.
+site.point('spawns', 'player', 880, BOULEVARD + 7.25, 0, { vehicle: 'aal' });
+
 const streets = load();
 site.takeGround(streets);
-for (const { x, y } of streets.props) site.occupy({ x0: x / M - 0.5, y0: y / M - 0.5, x1: x / M + 0.5, y1: y / M + 0.5 });
-fenceWater(site, streets);
-spanBay(site);
-for (const [name, box] of Object.entries(PLACES)) site.takeFree(box, name);
+const blocks = site.blocks(60).map((block) => ({ block, name: districtOf(block) }));
+// Beyond the harbour street the land is open; factories take a strip of it.
+for (const [x0, x1] of [[612, 1220], [1232, 1880], [2000, 2390]]) {
+  blocks.unshift({ block: { x0, y0: HARBOUR + 7, x1, y1: HEIGHT - 4, area: (x1 - x0) * 44 }, name: 'industry' });
+}
+for (const { block, name } of blocks) {
+  if (!name) continue;
+  const { ground } = DISTRICTS[name];
+  // Under the pavement, which is drawn over it.
+  if (ground !== INFO.baseSurface) site.rectangle('areas', ground, { x0: block.x0 - 2.5, y0: block.y0 - 2.5, x1: block.x1 + 2.5, y1: block.y1 + 2.5 });
+}
 const misfits = placeLandmarks(site);
 if (misfits.length > 0) throw new Error(misfits.join('\n'));
-for (const field of fields) site.takeFree(field, field.crop);
-buildHouses(site, streets);
-furnishPlaces(site);
-furnishStreets(site, streets);
-decorate(site, fields);
+for (const { block, name } of blocks) if (name) fillBlock(block, DISTRICTS[name]);
+const bridges = fenceRiver(site, streets);
+for (const { block, name } of blocks) {
+  if (name === 'industry') litter(site, block, 9);
+  if (name) plantTrees(site, block, DISTRICTS[name].trees);
+  else outskirts(block);
+}
+for (const square of SQUARES) plantTrees(site, square, square.trees, (what) => what === 'square');
 plantIslands(site, streets);
-plantLand(site);
-parkCars(site, streets, 0.3);
-
-const rest = placeRest(site);
-if (rest.length > 0) console.log(`No place for: ${rest.join(' ')}`);
+placeLamps(site, streets);
+parkCars(site, streets, 0.32);
 
 const city = load();
 const hash = (layers: unknown): string => createHash('sha256').update(JSON.stringify(layers)).digest('hex').slice(0, 16);
@@ -102,10 +112,7 @@ mkdirSync(FOLDER, { recursive: true });
 writeFileSync(`${FOLDER}map.json`, `${JSON.stringify(INFO, null, 2)}\n`);
 writeFileSync(file, `${JSON.stringify({ ...head, properties }).slice(0, -1)},"layers":[\n${listed.join(',\n')}\n ]}\n`);
 
+const count = (kind: string): number => city.props.filter((prop) => prop.kind === kind).length;
 const kilometres = city.roads.reduce((sum, road) => sum + road.path.length, 0) / M / 1000;
-const unused = Object.keys(CATALOG.props).filter((kind) => !kind.startsWith('sign_') && !site.used.has(kind));
-const roofs = new Set(city.buildings.map(({ style }) => style));
-console.log(`${WIDTH} x ${HEIGHT} m, ${kilometres.toFixed(1)} km of road, ${city.junctions.length} junctions, ${city.bridges.length} overpasses, ring of ${MIDDLE_RING.x * 2} m`);
-console.log(`${city.buildings.length} buildings (${roofs.size} kinds), ${city.props.length} props (${site.used.size} kinds), ${city.vehicleSpawns.length} parked cars`);
-const missing = [...CATALOG.roofs.keys()].filter((id) => !roofs.has(id));
-if (unused.length + missing.length > 0) console.log(`Not used: ${[...missing, ...unused].join(' ')}`);
+console.log(`${WIDTH} x ${HEIGHT} m, ${kilometres.toFixed(1)} km of road, ${city.junctions.length} junctions, ${bridges} bridges`);
+console.log(`${city.buildings.length} buildings (${new Set(city.buildings.map(({ style }) => style)).size} kinds), ${count('tree')} trees, ${count('lamp')} lamps, ${city.vehicleSpawns.length} parked cars`);

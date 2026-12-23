@@ -280,6 +280,15 @@ export class Physics {
     return contacts.map(report);
   }
 
+  /** For cities that come and go in pieces. */
+  addFixed(shape: Polygon): void {
+    this.fixed.insert(shape, shape);
+  }
+
+  removeFixed(shape: Polygon): void {
+    this.fixed.remove(shape);
+  }
+
   /** Visits fixed shapes near a rectangle, for debug drawing and spawn checks. */
   queryFixed(minX: number, minY: number, maxX: number, maxY: number, visit: (shape: Polygon) => void): void {
     this.fixed.query(minX, minY, maxX, maxY, visit);

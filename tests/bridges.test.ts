@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Senses } from '../src/ai/senses.ts';
 import { Streets } from '../src/ai/streets.ts';
-import { Terrain } from '../src/ai/terrain.ts';
+import { MapTerrain } from '../src/ai/terrain.ts';
 import { TravelMap } from '../src/ai/travel-map.ts';
 import { STEP } from '../src/config.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
@@ -121,7 +121,7 @@ describe('bridges', () => {
   });
 
   it('can be found by the police, above as well as below', () => {
-    const terrain = new Terrain(map, CATALOG, []);
+    const terrain = new MapTerrain(map, CATALOG, []);
     const travel = new TravelMap(terrain);
     travel.begin({ x: 4500, y: 1080 }, 1e6);
     travel.advance(1e7);

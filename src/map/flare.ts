@@ -25,8 +25,11 @@ export interface Flare {
   opening: number;
 }
 
+/** What one needs to know of a road to find its lanes. */
+type Laned = Pick<Road, 'path' | 'flares'>;
+
 /** Share of the full opening at a place, and the flare it belongs to. */
-export function flareAt(road: Road, s: number): { flare: Flare; share: number } | null {
+export function flareAt(road: Laned, s: number): { flare: Flare; share: number } | null {
   const { length, closed } = road.path;
   for (const flare of road.flares) {
     let distance = (s - flare.s) * flare.away;
@@ -43,7 +46,7 @@ export function openingAt(road: Road, s: number): number {
 }
 
 /** How far something with this offset has moved sideways at a place. */
-export function shiftAt(road: Road, s: number, offset: number): number {
+export function shiftAt(road: Laned, s: number, offset: number): number {
   const here = flareAt(road, s);
   if (!here) return 0;
   return here.flare.opening * here.share * (Math.abs(offset) < CENTRE ? here.flare.away : Math.sign(offset));
@@ -90,6 +93,6 @@ export function fullStrip(road: Road, from: number, to: number, half: number): P
 }
 
 /** Point on the road that moves with its lane. */
-export function besideLane(road: Road, s: number, offset: number): Point {
+export function besideLane(road: Laned, s: number, offset: number): Point {
   return road.path.beside(s, offset + shiftAt(road, s, offset));
 }

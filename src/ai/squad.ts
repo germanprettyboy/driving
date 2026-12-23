@@ -9,7 +9,7 @@ import { Pilot, WAIT, type Corner, type Errand } from './pilot.ts';
 import type { Quarry } from './quarry.ts';
 import type { LevelRules } from './rules.ts';
 import { roomTo } from './senses.ts';
-import type { Gate, StreetPoint, Streets } from './streets.ts';
+import type { Gate, StreetPoint, StreetGuide } from './streets.ts';
 import type { Terrain } from './terrain.ts';
 import type { TravelMap } from './travel-map.ts';
 
@@ -93,7 +93,7 @@ const CRUISE = 22;
 const CAREFUL = 11;
 const BOLD = 26;
 /** Whoever comes to a junction with one of these has to let others go first. */
-const YIELD: ReadonlySet<Gate['control']> = new Set(['stop', 'give_way', 'none']);
+const YIELD: ReadonlySet<Gate['control']> = new Set(['stop', 'give_way', 'none', 'signals']);
 /** Without siren: slow enough to look, and how many seconds away others must be. Nobody waits forever. */
 const GLANCE = 5.5;
 const GAP_SECONDS = 5;
@@ -112,7 +112,7 @@ export function createUnit(vehicle: Vehicle, role: Role, random: Rng, skill = 0.
 export class Squad {
   readonly units: Unit[] = [];
   private readonly terrain: Terrain;
-  private readonly streets: Streets;
+  private readonly streets: StreetGuide;
   private readonly chase: TravelMap;
   private readonly ambush: TravelMap;
   private readonly quarry: Quarry;
@@ -122,7 +122,7 @@ export class Squad {
   private pitIn = 0;
   private player: Vehicle | null = null;
 
-  constructor(terrain: Terrain, streets: Streets, chase: TravelMap, ambush: TravelMap, quarry: Quarry, random: Rng) {
+  constructor(terrain: Terrain, streets: StreetGuide, chase: TravelMap, ambush: TravelMap, quarry: Quarry, random: Rng) {
     this.terrain = terrain;
     this.streets = streets;
     this.chase = chase;
@@ -604,6 +604,7 @@ export class Squad {
     if (route.length < 14) {
       const spot = route.at(-1)?.spot ?? this.streets.at(body.x, body.y, Math.cos(body.angle), Math.sin(body.angle), 8 * M);
       if (!spot) {
+        if (this.streets.spots.length === 0) return WAIT;
         const near = this.streets.spots.reduce((a, b) => (Math.hypot(a.x - body.x, a.y - body.y) < Math.hypot(b.x - body.x, b.y - body.y) ? a : b));
         return { way: [near], pace: 8, arrive: 5, prey: null, press: false };
       }
@@ -631,11 +632,11 @@ export class Squad {
     }
     const standing = toLine < 3.5 && Math.hypot(body.vx, body.vy) < 0.8 * M;
     unit.waited = standing ? unit.waited + THINK / 60 : 0;
-    const busy = toLine < 30 && unit.waited < MOST_PATIENT && this.isBusy(unit, gate, unit.route[at + 1]);
+    const busy = gate.red ? gate.red() : toLine < 30 && unit.waited < MOST_PATIENT && this.isBusy(unit, gate, unit.route[at + 1]);
     if (busy || (gate.control === 'stop' && unit.waited < 0.9)) return toLine < 1.5 ? WAIT : { ...errand, way: way.slice(0, at + 1), arrive: 0 };
     if (toLine < 2) gate.passed = true;
-    // Slow enough to look to both sides, and to stop if somebody comes.
-    way[at].pace = GLANCE;
+    // Slow enough to look to both sides, and to stop if somebody comes. Green lights save the trouble.
+    if (!gate.red) way[at].pace = GLANCE;
     return errand;
   }
 

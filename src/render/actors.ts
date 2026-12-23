@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { lerp, lerpAngle } from '../core/math.ts';
 import { spanOf, type Bridge } from '../map/bridges.ts';
 import type { Body } from '../physics/body.ts';
@@ -54,7 +54,7 @@ interface Actor {
 export class Actors {
   /** What passes below bridges, and the decks that hide it. */
   private readonly below = new Container();
-  private readonly decks = new Container();
+  private readonly decks: Container;
   private readonly shadows = new Container();
   private readonly props = new Container();
   private readonly vehicles = new Container();
@@ -62,24 +62,28 @@ export class Actors {
   private fleetVersion = -1;
   private readonly sprites: SpriteLibrary;
 
-  constructor(parent: Container, world: World, sprites: SpriteLibrary) {
+  /** `decks` wipes away what is below bridges; without it the bridges of the map do. */
+  constructor(parent: Container, world: World, sprites: SpriteLibrary, decks: Container | null = null) {
     this.sprites = sprites;
+    this.decks = decks ?? new Container();
     parent.addChild(this.below, this.decks, this.shadows, this.props, this.vehicles);
     for (const bridge of world.map.bridges) this.addDeck(bridge);
-    for (const prop of world.props) this.addProp(prop);
-    this.syncVehicles(world);
+    this.sync(world);
   }
 
   /** Places sprites between the last two simulation steps. */
   update(world: World, blend: number, dt: number, minX: number, minY: number, maxX: number, maxY: number): void {
-    if (world.fleetVersion !== this.fleetVersion) this.syncVehicles(world);
+    if (world.fleetVersion !== this.fleetVersion) this.sync(world);
+    const ground = world.map.city?.ground;
+    const inside = ground?.isInTube(world.player.body) ?? false;
     this.decks.visible = this.below.children.length > 0;
     for (const actor of this.actors) {
       const { body, shadow, shadowOffset, view, brake, vehicle } = actor;
       const x = lerp(body.previousX, body.x, blend);
       const y = lerp(body.previousY, body.y, blend);
       const reach = body.halfLength + body.halfWidth + 20;
-      const visible = x + reach > minX && x - reach < maxX && y + reach > minY && y - reach < maxY;
+      let visible = x + reach > minX && x - reach < maxX && y + reach > minY && y - reach < maxY;
+      if (visible && ground) visible = ground.isInTube(body) === inside;
       const below = body.span && !body.up;
       if (visible !== actor.shown || (visible && below !== actor.below)) this.show(actor, visible, below);
       if (!visible) continue;
@@ -189,21 +193,29 @@ export class Actors {
     }
   }
 
-  private syncVehicles({ vehicles, fleetVersion }: World): void {
+  /** Adds what is new and drops what is gone. */
+  private sync({ vehicles, props, fleetVersion }: World): void {
     this.fleetVersion = fleetVersion;
+    const things = new Map(props.map((prop) => [prop.body, prop]));
     const present = new Set(vehicles);
-    this.actors = this.actors.filter(({ vehicle, view, shadow, own }) => {
-      if (!vehicle || present.delete(vehicle)) return true;
+    this.actors = this.actors.filter(({ body, vehicle, view, shadow, own }) => {
+      if (vehicle ? present.delete(vehicle) : things.delete(body)) return true;
       view.destroy({ children: true });
       shadow.destroy();
       own?.forEach((texture) => texture.destroy(true));
       return false;
     });
+    for (const prop of things.values()) this.addProp(prop);
     for (const vehicle of present) this.addVehicle(vehicle);
   }
 
   private addProp({ body, spec }: Prop): void {
-    this.actors.push(this.actor(body, this.part(spec.sprite), spec.sprite, 5));
+    const view = new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
+    const actor = this.actor(body, view, null, 5);
+    this.sprites.lend(spec.sprite, (texture) => {
+      if (!view.destroyed) view.texture = actor.shadow.texture = texture;
+    });
+    this.actors.push(actor);
   }
 
   private addVehicle(vehicle: Vehicle): void {
@@ -234,8 +246,8 @@ export class Actors {
     return new Sprite({ texture: this.sprites.get(name), anchor: 0.5 });
   }
 
-  private actor(body: Body, view: Container, silhouette: string, shadowOffset: number): Actor {
-    const shadow = this.part(silhouette);
+  private actor(body: Body, view: Container, silhouette: string | null, shadowOffset: number): Actor {
+    const shadow = silhouette ? this.part(silhouette) : new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
     shadow.tint = 0x000000;
     shadow.alpha = SHADOW_ALPHA;
     return { body, shadow, shadowOffset, view, shown: false, below: false, car: null, brake: null, vehicle: null, flames: [], burning: Infinity, shifts: 0, version: 0, own: null, beacon: null, flats: [] };

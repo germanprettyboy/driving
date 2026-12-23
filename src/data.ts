@@ -25,6 +25,9 @@ export const CATALOG: Catalog = {
   markings,
 };
 
+/** Cars that people leave at the kerb: nobody parks a racing car there. */
+export const PARKED = GARAGE.cars.filter(({ group }) => !['Hypercar', 'Supercar', 'Rally and track'].includes(group)).map(({ id }) => id);
+
 if (import.meta.hot) {
   // Edited tuning values reach the running game without a restart.
   import.meta.hot.accept('../data/vehicles.json', (module) => {

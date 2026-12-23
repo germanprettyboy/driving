@@ -18,5 +18,11 @@
   "snow":     { "texture": "snow",     "grip": 0.35, "soft": 0.08, "rough": 0.4, "dust": "#f4f8fc" },
   "shallows": { "texture": "shallows", "grip": 0.42, "soft": 0.22, "rough": 0.4, "dust": "#bfe0dc" },
   "rock":     { "texture": "rock",     "grip": 0.5, "soft": 0.05, "rough": 0.9, "dust": null, "solid": true },
+  "cycle":    { "texture": "pavement", "grip": 0.98, "soft": 0, "rough": 0.05, "dust": null },
+  "track":    { "texture": "asphalt",  "grip": 0.95, "soft": 0, "rough": 0.05, "dust": null },
+  "court":    { "texture": "asphalt",  "grip": 0.95, "soft": 0, "rough": 0.05, "dust": null },
+  "pitch":    { "texture": "grass",    "grip": 0.58, "soft": 0.06, "rough": 0.5, "dust": "#8fae5a" },
+  "forest":   { "texture": "dirt",     "grip": 0.55, "soft": 0.08, "rough": 0.8, "dust": "#8b7a4c" },
+  "deck":     { "texture": "concrete", "grip": 1, "soft": 0, "rough": 0.05, "dust": null },
   "water":    { "texture": "water",    "grip": 0.2, "soft": 0.4, "rough": 0.2, "dust": null }
 }

@@ -1,0 +1,95 @@
+import type { Catalog, GameMap, Spawn } from '../map/types.ts';
+import { ArtBundle } from './bundle.ts';
+import type { City } from './city.ts';
+import { cityMap } from './city.ts';
+import type { CityIndex } from './tile.ts';
+import type { Answer, BlockPictures, Order, Setup } from './worker.ts';
+
+/** Orders for tiles that may wait for an answer at the same time. */
+const TILES_AT_ONCE = 3;
+
+type OrderBody = Order extends infer O ? (O extends Order ? Omit<O, 'id'> : never) : never;
+
+/** Lets workers read and draw the city, so that the game never waits for them. */
+export class CityLink {
+  readonly city: City;
+  readonly map: GameMap;
+  /** Pictures for the things that the game draws itself. */
+  readonly art: Promise<ArtBundle>;
+  private readonly workers: Worker[];
+  private readonly waiting = new Map<number, (answer: Answer) => void>();
+  private readonly ordered = new Set<string>();
+  private nextId = 1;
+
+  private constructor(map: GameMap, setup: Setup) {
+    this.map = map;
+    this.city = map.city as City;
+    this.art = ArtBundle.load(`${setup.base}art.bin`);
+    const count = Math.min(Math.max((navigator.hardwareConcurrency || 4) - 2, 2), 4);
+    this.workers = Array.from({ length: count }, () => {
+      const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      worker.addEventListener('message', ({ data }: MessageEvent<Answer>) => {
+        const answer = this.waiting.get(data.id);
+        this.waiting.delete(data.id);
+        answer?.(data);
+      });
+      worker.postMessage(setup);
+      return worker;
+    });
+  }
+
+  /** Reads the index and waits until the surroundings of the start are there. */
+  static async open(catalog: Catalog, spawn: Spawn, parked: readonly string[]): Promise<CityLink> {
+    const base = new URL(`${import.meta.env.BASE_URL}munich/`, location.href).href;
+    const index = (await (await fetch(`${base}index.json`)).json()) as CityIndex;
+    const link = new CityLink(cityMap({ index, catalog, spawn, parked }), { type: 'setup', base, index, surfaces: catalog.surfaces, props: catalog.props });
+    await Promise.all(link.city.wanted(spawn.x, spawn.y, 7000).map(({ column, row }) => link.load(column, row)));
+    return link;
+  }
+
+  /** Orders tiles ahead of the player and drops those left behind. */
+  follow(x: number, y: number, vx: number, vy: number): void {
+    this.city.forget(x, y);
+    // Two seconds ahead.
+    for (const { column, row } of this.city.wanted(x + vx * 2, y + vy * 2)) {
+      if (this.ordered.size >= TILES_AT_ONCE) return;
+      if (!this.ordered.has(`${column} ${row}`)) this.load(column, row).catch((error: unknown) => console.error(error));
+    }
+  }
+
+  async draw(column: number, row: number, inside: boolean): Promise<BlockPictures> {
+    const { block } = await this.order({ type: 'draw', column, row, inside }, column / 20, row / 20);
+    if (!block) throw new Error('The worker drew nothing');
+    return block;
+  }
+
+  /** How many orders are not answered yet. */
+  get busy(): number {
+    return this.waiting.size;
+  }
+
+  get hands(): number {
+    return this.workers.length;
+  }
+
+  private async load(column: number, row: number): Promise<void> {
+    const key = `${column} ${row}`;
+    this.ordered.add(key);
+    try {
+      const { tile } = await this.order({ type: 'build', column, row }, column, row);
+      if (tile) this.city.add(tile);
+    } finally {
+      this.ordered.delete(key);
+    }
+  }
+
+  /** Each tile belongs to one worker, so that only that one has to read it. */
+  private order(order: OrderBody, tileColumn: number, tileRow: number): Promise<Answer> {
+    const id = this.nextId++;
+    const worker = this.workers[(Math.floor(tileColumn) + Math.floor(tileRow) * 2) % this.workers.length];
+    return new Promise((resolve, reject) => {
+      this.waiting.set(id, (answer) => (answer.error ? reject(new Error(answer.error)) : resolve(answer)));
+      worker.postMessage({ ...order, id });
+    });
+  }
+}

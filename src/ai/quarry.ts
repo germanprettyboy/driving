@@ -1,6 +1,6 @@
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { Body } from '../physics/body.ts';
-import { STRAIGHT_ON, type StreetPoint, type Streets } from './streets.ts';
+import { STRAIGHT_ON, type StreetPoint, type StreetGuide } from './streets.ts';
 
 /** Seconds for which one still guesses right where somebody went who has just turned a corner. */
 const HUNCH = 1.2;
@@ -62,7 +62,7 @@ export class Quarry implements Sight {
     this.path = [];
   }
 
-  update({ x, y, vx, vy, angle, up, span }: Body, seen: boolean, reaction: number, streets: Streets, dt: number): void {
+  update({ x, y, vx, vy, angle, up, span }: Body, seen: boolean, reaction: number, streets: StreetGuide, dt: number): void {
     this.past.push({ x, y, vx, vy, angle, up, span });
     if (this.past.length > MEMORY) this.past.shift();
     this.age = seen ? 0 : this.age + dt;

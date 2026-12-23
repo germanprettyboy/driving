@@ -27,6 +27,7 @@ export class TravelMap {
 
   constructor(terrain: Terrain) {
     this.terrain = terrain;
+    terrain.onMove.push((columns, rows) => this.shift(columns, rows));
     this.ground = this.groundOfDraft = terrain.costs;
     this.costs = new Int32Array(terrain.costs.length).fill(UNKNOWN);
     this.draft = new Int32Array(terrain.costs.length).fill(UNKNOWN);
@@ -174,6 +175,20 @@ export class TravelMap {
     }
     for (const { to } of tunnels.get(cell) ?? []) if (this.costs[to] < least) [best, least] = [to, this.costs[to]];
     return best;
+  }
+
+  /** The ground moved below the map: every known cost goes with its place, and an unfinished map starts anew. */
+  private shift(columns: number, rows: number): void {
+    const { draft, costs, terrain } = this;
+    draft.fill(UNKNOWN);
+    const width = terrain.columns - Math.abs(columns);
+    for (let row = Math.max(-rows, 0); row < Math.min(terrain.rows - rows, terrain.rows) && width > 0; row++) {
+      const from = (row + rows) * terrain.columns + Math.max(columns, 0);
+      draft.set(costs.subarray(from, from + width), row * terrain.columns + Math.max(-columns, 0));
+    }
+    [this.costs, this.draft] = [draft, costs];
+    this.busy = false;
+    this.buckets = [];
   }
 
   private finish(): void {

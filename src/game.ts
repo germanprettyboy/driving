@@ -1,4 +1,5 @@
 import { STEP } from './config.ts';
+import type { CityLink } from './city/link.ts';
 import { FixedClock } from './core/clock.ts';
 import { CATALOG, GARAGE, POLICE } from './data.ts';
 import { DebugOverlay } from './debug/debug-overlay.ts';
@@ -45,14 +46,17 @@ export class Game {
   private readonly cars: GarageScreen;
   private readonly debug: DebugOverlay;
   private readonly tuning: TuningPanel;
+  /** Brings the city, if the map is one. */
+  private readonly link: CityLink | null;
   private lastFrame = 0;
   /** Seconds since the driver died or was captured. */
   private gone = 0;
 
-  constructor(renderer: GameRenderer, map: GameMap, sprites: SpriteLibrary) {
+  constructor(renderer: GameRenderer, map: GameMap, sprites: SpriteLibrary, link: CityLink | null = null) {
     this.renderer = renderer;
+    this.link = link;
     this.world = new World(map, CATALOG, GARAGE.specs, POLICE);
-    renderer.show(this.world, CATALOG, sprites);
+    renderer.show(this.world, CATALOG, sprites, link);
     this.hud = new Hud(sprites);
     this.panel = new DamagePanel(sprites);
     this.stars = new Stars(sprites);
@@ -145,7 +149,11 @@ export class Game {
     this.handleActions();
     const started = performance.now();
     const driving = this.mode === 'driving';
-    if (driving) {
+    const { body } = this.world.player;
+    this.link?.follow(body.x, body.y, body.vx, body.vy);
+    // After a jump across the city the world stands still until the place is there.
+    const isThere = this.link?.city.isReady(body.x, body.y) ?? true;
+    if (driving && isThere) {
       const controls = this.input.drive();
       for (let steps = this.clock.advance(dt); steps > 0; steps--) this.world.step(controls, STEP);
     }

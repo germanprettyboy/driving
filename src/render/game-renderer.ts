@@ -4,7 +4,9 @@ import { PIXELS_PER_METRE } from '../core/units.ts';
 import type { Catalog } from '../map/types.ts';
 import type { World } from '../sim/world.ts';
 import { Actors } from './actors.ts';
+import type { CityLink } from '../city/link.ts';
 import { Camera, type Focus } from './camera.ts';
+import { CityScenery } from './city-scenery.ts';
 import { Effects } from './effects.ts';
 import { HurtLayer } from './hurt-layer.ts';
 import { PixelStage } from './pixel-stage.ts';
@@ -34,6 +36,7 @@ export class GameRenderer {
   private readonly screen = new Container();
   private readonly nothing = new Container();
   private scenery: Scenery | null = null;
+  city: CityScenery | null = null;
   private actors: Actors | null = null;
   private effects: Effects | null = null;
   private gear: PoliceGear | null = null;
@@ -58,11 +61,13 @@ export class GameRenderer {
     this.fit();
   }
 
-  show(world: World, catalog: Catalog, sprites: SpriteLibrary): void {
-    this.scenery = new Scenery(world.map, catalog, sprites, this.stage);
+  /** `link` draws the city if the map is one. */
+  show(world: World, catalog: Catalog, sprites: SpriteLibrary, link: CityLink | null = null): void {
+    if (link) this.city = new CityScenery(link, this.stage);
+    else this.scenery = new Scenery(world.map, catalog, sprites, this.stage);
     // Under the cars and above the roofs.
     this.gear = new PoliceGear(this.stage.actors.world, this.stage.sky.world, sprites);
-    this.actors = new Actors(this.stage.actors.world, world, sprites);
+    this.actors = new Actors(this.stage.actors.world, world, sprites, this.city?.decks);
     // After the actors, so that smoke and sparks cover the cars.
     this.effects = new Effects(this.stage.ground.world, this.stage.actors.world, sprites);
     this.camera.jumpTo(this.focusOn(world, 1));
@@ -95,6 +100,10 @@ export class GameRenderer {
     const halfWidth = (view.width * camera.zoom) / 2 + 10;
     const halfHeight = (view.height * camera.zoom) / 2 + 10;
     const area = [camera.x - halfWidth, camera.y - halfHeight, camera.x + halfWidth, camera.y + halfHeight] as const;
+    if (this.city) {
+      this.city.inside = world.map.city?.ground.isInTube(world.player.body) ?? false;
+      this.city.update(...area, focus.vx, focus.vy);
+    }
     this.scenery?.look(focus.x, focus.y, dt);
     this.scenery?.cull(...area);
     this.actors?.update(world, blend, dt, ...area);
