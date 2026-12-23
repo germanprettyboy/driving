@@ -2,11 +2,15 @@
 
 A retro top-down driving game for the browser. Drive, steal cars, cause trouble, get away.
 
-**Status:** milestone 1 of 7, plus crash damage, injuries and police. A hundred cars in a city of 3000 x 800 metres. No other traffic and nobody on
-foot yet.
+**Status:** milestone 1 of 7, plus crash damage, injuries, police, everyday traffic and trams. A hundred cars. Nobody on foot yet.
 
-The city, Hopfenstadt, has three very long roads with six lanes each: an Autobahn of 4.5 km around three sides, a southern ring road
-of 2.2 km without a bend that closes the loop to almost 7 km, and a boulevard of 2.6 km through the middle.
+**The city is Munich at its real size:** 34 x 30 km, everything inside the motorway ring and what lies around it, north up. Every street with its real course and
+lanes, 430,000 houses, parks, lakes, the river, railway yards, bridges to drive over and under, tunnels to drive into, 190 km of tram track. It loads piece by
+piece while you drive. Names of streets and shops are left out.
+
+Map data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [Overture Maps Foundation](https://overturemaps.org). The files in
+`public/munich` are a database made from it and stay under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), see
+[public/munich/README.md](public/munich/README.md).
 
 ## Start
 
@@ -58,10 +62,19 @@ grip, bent wheels, weak brakes, at worst a dead engine. Up to about 28 km/h agai
 - **Red vessels** grow from the corners while the driver is hurt. Eight quiet seconds and the pain fades, but not all of it comes back.
 - **Death** is five seconds of nothing, then a new start. The menu entry "blood" turns the red off, "repair and heal" makes everything good again.
 
+## Traffic and trams
+
+- **Drivers** keep right, keep their distance, sort themselves into lanes, indicate, give way and stop at red lights. Those who are hit stop with hazard lights on, then drive on if
+  the car still can. They make room for sirens and use the horn when somebody is in their way. Up to 44 at a time, fewer in side streets.
+- **What drives:** the cars with a finished picture in eight colours, vans, post, minibuses, buses, coaches, trucks, tankers, rubbish trucks, ambulances. `data/traffic.json`
+  holds their share and data sheets.
+- **Trams** follow the real tracks in both directions and stop at the real stops. They ring and brake for anything on the track, but 30 tonnes need a long way: whoever stays
+  there gets shoved aside. In bends they are slow and squeal.
+- The menu entry "traffic" switches both off and on.
+
 ## Police
 
-Two patrols drive around town, by the rules: right lane, speed limit, give way, stop signs. Traffic lights are off for now, so the signs beside them
-count. Racing past a patrol, hitting cars or street furniture and ramming the police bring stars; if no patrol sees it, somebody calls after a few seconds.
+Two patrols drive around town, by the rules: right lane, speed limit, give way, stop signs. Racing past a patrol, hitting cars or street furniture and ramming the police bring stars; if no patrol sees it, somebody calls after a few seconds.
 
 | Stars | Cars | What they do |
 | --- | --- | --- |
@@ -85,9 +98,11 @@ brings them back.
 ## Adding a map
 
 Create `maps/<id>/map.json` and `maps/<id>/map.tmj` (made with Tiled), then run `npm run check:maps`. No code is needed.
-[docs/maps.md](docs/maps.md) describes the format. `maps/hopfenstadt` is the start map. Open the others with `?map=<id>` at the end of the
-address: `testyard` is a small course for driving, `roadyard` shows every road class and marking, `roofyard` the 40 city roofs,
+[docs/maps.md](docs/maps.md) describes the format. Open such a map with `?map=<id>` at the end of the
+address: `hopfenstadt` is a small made-up city of 3000 x 800 m, `testyard` is a small course for driving, `roadyard` shows every road class and marking, `roofyard` the 40 city roofs,
 `propyard` the first set of props and trees, `propyard_plants`, `propyard_vehicles`, `propyard_town` and `propyard_works` the second.
+
+The start map `munich` is no Tiled map. [tools/munich/README.md](tools/munich/README.md) tells how it is made from map data.
 
 `npm run city` builds Hopfenstadt from the plan in `tools/city`: `streets.ts` holds the streets, `landmarks.ts` the buildings with a fixed
 place, `districts.ts` what fills the blocks. It stops if the map was changed in Tiled since; `npm run city -- --force` overwrites those changes.
@@ -114,8 +129,8 @@ alone. Finished art in `assets/cars`, `assets/props` and `assets/roofs` is never
 | `npm test` | tests for physics, damage, police, maps, camera and more; `UPDATE_PICTURES=1 npm test` renews the reference pictures of road markings |
 | `npm run build` | type check and production build into `dist` |
 | `npm run test:browser` | plays the build in Chrome without a window; `-- webkit` uses Safari's engine |
-| `npm run bench` | measures the frame rate of the build in a Chrome window; `-- 12 roadyard` for 12 seconds on another map, `-- 12 hopfenstadt straight` along its longest road at 300 km/h, `-- 12 hopfenstadt pursuit` with five stars |
+| `npm run bench` | measures the frame rate of the build in a Chrome window; `-- 12 roadyard` for 12 seconds on another map, `-- 12 munich straight` along a motorway into town at 300 km/h, `-- 12 munich pursuit` with five stars |
 | `npm run check:maps` | checks all maps |
-| `npm run city` | builds the city from its plan |
+| `npm run city` | builds Hopfenstadt from its plan |
 | `npm run map:picture -- hopfenstadt` | draws a whole map into `test-results` |
 | `npm run art` | regenerates sprites |

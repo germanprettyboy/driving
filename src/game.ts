@@ -1,4 +1,4 @@
-import { STEP } from './config.ts';
+import { CITY_CREDIT, STEP } from './config.ts';
 import type { CityLink } from './city/link.ts';
 import { FixedClock } from './core/clock.ts';
 import { CATALOG, GARAGE, POLICE } from './data.ts';
@@ -60,7 +60,7 @@ export class Game {
     this.hud = new Hud(sprites);
     this.panel = new DamagePanel(sprites);
     this.stars = new Stars(sprites);
-    this.title = new TitleScreen(sprites);
+    this.title = new TitleScreen(sprites, map.city ? CITY_CREDIT : '');
     this.captured = new CapturedScreen(sprites);
     this.menu = new PauseMenu(sprites, [
       { label: () => 'resume', run: () => this.resume() },

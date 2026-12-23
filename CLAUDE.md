@@ -5,12 +5,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## State of the project
 
 **Milestone 1 (driving) is built and waits for the owner's verdict.** Do not start milestone 2 (walking, stealing cars) before the owner says that the
-driving feels good. The owner ordered crash damage with injuries and the police ahead of it; both are built. Traffic and people on foot still wait. Milestones and rules are in `docs/brief.md`; agreed changes in `docs/plan.md` take precedence.
+driving feels good. The owner ordered crash damage with injuries, the police, the real city, trams and everyday traffic ahead of it; all are built. People on foot still wait. Milestones and rules are in `docs/brief.md`; agreed changes in `docs/plan.md` take precedence.
 
 Per milestone: ask when a choice changes how the game plays, decide technical details yourself, commit in small steps, then
 stop and report how to start it, what to try, what is missing and what could not be verified.
 
-The game must stay original: no names, art, maps, wording or HUD design from existing games.
+The game must stay original: no names, art, maps, wording or HUD design from existing games. The city is real and comes from open map data (ODbL): the credit on the title
+screen, in `README.md` and in `public/munich/README.md` must stay, and names of streets or shops must not enter the repository.
 
 ## Commands
 
@@ -23,7 +24,7 @@ npm run typecheck
 npm run build                          # needed before the next two
 npm run test:browser                   # plays the build in headless Chrome; "-- webkit" for Safari's engine
 npm run bench                          # frame rate in a real Chrome window, "-- 20 roadyard" for 20 seconds on that map,
-                                       # "-- 12 hopfenstadt straight" at 300 km/h along its longest road, "-- 12 hopfenstadt pursuit" with five stars
+                                       # "-- 12 munich straight" at 300 km/h along a motorway, "-- 12 munich pursuit" with five stars
 UPDATE_PICTURES=1 npm test             # renews tests/reference after an intended change of road markings; look at them
 npm run check:maps
 npm run city                           # builds maps/hopfenstadt from tools/city, stops if the map was edited in Tiled ("-- --force")
@@ -31,6 +32,8 @@ npm run map:picture -- hopfenstadt     # draws a map, or "<map> <px per metre> <
 npm run art                            # draws sprites, skips files changed by hand
 npm run roofs:request                  # rewrites docs/art/roof-request from tools/roof-request/list.ts, stops at contradictions
 ```
+
+Without Chrome or a screen, `CHROME=/path/to/chromium` lets `test:browser` and `bench` draw in software; frame rates then mean nothing. `tools/munich/README.md` tells how the city is made.
 
 Tests, map check and both browser engines may run at the same time; `bench` needs the computer to itself. There is no linter. A milestone is done only after tests, build, browser check and bench have passed.
 
@@ -78,7 +81,18 @@ grip grid and the reference pictures share. Buildings are finished roofs (points
 solid ground plan in `Building.parts`. A picture may reach beyond it: cars pass under the canopy of `fuel_station`. Picture and (from milestone 3) traffic lanes share the same road lines. Loading collects problems instead of
 throwing. `map/catalogue.ts` finds maps through Vite, so a new map must never need code.
 
-**The city** (`maps/hopfenstadt`, start map, 3000 x 800 m) is generated, seeded and the same on every run: `tools/city/main.ts` lays the streets,
+**The city** (`public/munich`, start map, 34 x 30 km) is far too large to load. `tools/munich` cuts map data into tiles of 500 m, 16 to a pack; positions are px from the north-west
+corner. `city/worker.ts` reads (`tile.ts`), clears (`settleTile`), prepares (`build.ts`) and draws (`draw.ts`) tiles in the background, `CityLink` orders what lies ahead and drops what is
+left behind, `City` puts chunks of 100 m into the `World` and takes them out again: **bodies, props and vehicles come and go all the time**, `World.fleetVersion` tells the picture.
+`GameMap.city` is set there, while roads, buildings and ground of the map are empty; `CityGround`, `CityTerrain` and `CityWays` answer the questions that those answer elsewhere. The simulation
+waits while `City.isReady` is false. `CityScenery` keeps pictures of 500 px (ground, roofs, shade, and decks, which hide what drives below a bridge).
+`body.up` is on a bridge, `body.under` in a tunnel; they change only where a road leads up or down. `tests/city-lab.ts` runs all this from disk.
+
+**Traffic** (`city/traffic.ts`): each `Motorist` drives a real car along a `Route` (lane, bends, `Crossing`s) with distance keeping after the usual car-following formula. `Traffic.follow` decides at
+junctions (`mustWait`: whose lines cross, and who gets there when), `look` finds what is ahead. Vans, trucks and buses are props with a data sheet from `data/traffic.json` (`fleet.ts`).
+**Trams** (`city/trams.ts`) are three `railed` bodies that are placed on the track every step; crashes push others, hardly them. Judge changes over several places, single minutes differ a lot.
+
+**The small city** (`maps/hopfenstadt`, 3000 x 800 m) is generated, seeded and the same on every run: `tools/city/main.ts` lays the streets,
 loads them once to learn what the game derives (kerbs, bays, signs), then fills the free ground kept in `Site`. Change the plan, not the map file.
 
 **Size of maps** must not cost frame time. `Scenery` and `Actors` keep only what is near in the PixiJS tree (hidden children are not free), resting

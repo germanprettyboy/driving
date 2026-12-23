@@ -1,7 +1,7 @@
 # Munich at full scale
 
 The owner was not happy with the level of detail of a made-up city and asked for real street networks, then for all of Munich at
-full scale without cutting anything off. This replaces the "Greater Hopfenstadt" design (rings, bay, mountains). The old Hopfenstadt
+full scale without cutting anything off. This replaced an earlier design with rings, a bay and mountains, which is in the Git history. The old Hopfenstadt
 stays as a small map.
 
 ## What the player gets

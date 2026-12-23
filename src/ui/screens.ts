@@ -47,11 +47,13 @@ export class TitleScreen extends Sheet {
   private readonly title: PixelText;
   private readonly prompt: PixelText;
   private readonly help: [PixelText, PixelText][];
+  private readonly credit: PixelText;
 
-  constructor(sprites: SpriteLibrary) {
+  constructor(sprites: SpriteLibrary, credit: string) {
     super();
     this.title = this.addText(new PixelText(sprites, { size: 5, align: 'centre', colour: '#ffd23e' })).set(TITLE);
     this.prompt = this.addText(new PixelText(sprites, { size: 2, align: 'centre' })).set('press any key');
+    this.credit = this.addText(new PixelText(sprites, { align: 'centre', colour: '#8f929c' })).set(credit);
     this.help = HELP.map(([keys, meaning]) => [
       this.addText(new PixelText(sprites, { align: 'right', colour: '#ffd23e' })).set(keys),
       this.addText(new PixelText(sprites)).set(meaning),
@@ -63,8 +65,9 @@ export class TitleScreen extends Sheet {
     const middle = Math.round(view.width / 2);
     this.title.position.set(middle, Math.round(view.height * 0.18));
     this.prompt.position.set(middle, Math.round(view.height * 0.42));
+    this.credit.position.set(middle, view.height - 12);
     this.help.forEach(([keys, meaning], i) => {
-      const y = Math.round(view.height * 0.6) + i * 13;
+      const y = Math.round(view.height * 0.53) + i * 13;
       keys.position.set(middle - 8, y);
       meaning.position.set(middle + 8, y);
     });

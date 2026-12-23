@@ -2,15 +2,17 @@
 // Usage: npm run build && npm run bench [-- seconds [map [straight | pursuit]]]
 // "straight" races along the longest road at 300 km/h instead of weaving around the start.
 // "pursuit" weaves around with five stars and a driver who cannot die.
-import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { launchChrome } from './chrome.ts';
 
 const seconds = Number(process.argv[2] ?? 12);
 const map = process.argv[3] ?? '';
 const straight = process.argv[4] === 'straight';
 const pursuit = process.argv[4] === 'pursuit';
+/** A place on a motorway north of the city, in px. */
+const MOTORWAY = [414300, 120740];
 const server = await preview({ preview: { port: 5198, strictPort: true }, logLevel: 'error' });
-const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--start-maximized'] });
+const browser = await launchChrome({ headless: false, args: ['--start-maximized'] });
 try {
   const page = await browser.newPage({ viewport: null });
   const errors: string[] = [];
@@ -23,7 +25,36 @@ try {
   await page.bringToFront();
   const loading = await page.evaluate(() => performance.now());
   await page.keyboard.press('Enter');
-  if (straight) {
+  const inCity = await page.evaluate(() => Boolean(window.game?.world.map.city));
+  if (straight && inCity) {
+    // Along a motorway into town: what counts is whether tiles and pictures arrive in time.
+    await page.evaluate(async ([x, y]) => {
+      const world = window.game?.world;
+      const city = world?.map.city;
+      if (!world || !city) return;
+      const { body } = world.player;
+      Object.assign(body, { x, y, vx: 0, vy: 0 });
+      while (!city.isReady(x, y)) await new Promise((resolve) => setTimeout(resolve, 50));
+      const spot = city.ways.at(x, y, 100, 30, 1200);
+      const guide = world.traffic?.motorists[0]?.route;
+      if (!spot || !guide) throw new Error('No motorway here');
+      const Way = guide.constructor as new (...values: unknown[]) => NonNullable<typeof guide>;
+      const route = new Way(city.ways, () => 0, { road: spot.road, s: spot.s, direction: spot.direction }, 0, 1);
+      let [i, s, last] = [0, 0, performance.now()];
+      const carry = (now: number): void => {
+        s += ((now - last) / 1000) * 1667;
+        last = now;
+        route.grow(s + 6000);
+        while (i < route.points.length - 2 && route.points[i + 1].s < s) i++;
+        const [a, b] = [route.points[i], route.points[i + 1]];
+        const angle = Math.atan2(b.y - a.y, b.x - a.x);
+        const t = Math.min((s - a.s) / (b.s - a.s), 1);
+        Object.assign(body, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, angle, vx: Math.cos(angle) * 1667, vy: Math.sin(angle) * 1667, spin: 0 });
+        requestAnimationFrame(carry);
+      };
+      requestAnimationFrame(carry);
+    }, MOTORWAY);
+  } else if (straight) {
     // The car is carried, because the point is what the picture has to load on the way.
     await page.evaluate(() => {
       const world = window.game?.world;

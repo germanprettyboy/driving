@@ -1,14 +1,15 @@
 // Plays the built game for a few seconds without a window and checks that it reacts.
 // Usage: npm run build && npm run test:browser [-- webkit]
 import { readdirSync } from 'node:fs';
-import { chromium, webkit, type Page } from 'playwright';
+import { webkit, type Page } from 'playwright';
 import { preview } from 'vite';
+import { launchChrome } from './chrome.ts';
 import { decodePng } from './png.ts';
 
 const useWebkit = process.argv[2] === 'webkit';
 const port = useWebkit ? 5197 : 5196;
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'error' });
-const browser = useWebkit ? await webkit.launch() : await chromium.launch({ channel: 'chrome' });
+const browser = useWebkit ? await webkit.launch() : await launchChrome();
 let failed = 0;
 
 function expect(what: string, ok: boolean): void {
@@ -62,7 +63,7 @@ try {
   page.on('console', (message) => {
     if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
   });
-  await page.goto(`http://localhost:${port}/`);
+  await page.goto(`http://localhost:${port}/?map=hopfenstadt`);
   await page.waitForFunction(() => window.game?.mode !== undefined, null, { timeout: 15000 });
   await frames(page, 3);
   expect('starts on the title screen', (await mode(page)) === 'title');
@@ -280,6 +281,39 @@ try {
   for (const style of await roofs()) shown.add(style);
   const known = readdirSync('assets/roofs').filter((file) => file.endsWith('.png')).length;
   expect(`every finished roof stands in the road yard or the roof yard (${shown.size} of ${known})`, shown.size === known);
+
+  // The big city, which loads while one drives.
+  await page.goto(`http://localhost:${port}/`);
+  await page.waitForFunction(() => window.game?.mode !== undefined, null, { timeout: 30000 });
+  await press(page, 'Enter');
+  const city = (): Promise<{ ready: boolean; drawn: boolean; tiles: number; cars: number; moving: number; trams: number; inside: boolean }> => page.evaluate(() => {
+    const { world, renderer } = window.game ?? {};
+    if (!world?.map.city || !renderer?.city) throw new Error('No city');
+    const { body } = world.player;
+    const { x, y } = renderer.camera;
+    const motorists = world.traffic?.motorists ?? [];
+    return {
+      ready: world.map.city.isReady(body.x, body.y), drawn: renderer.city.isComplete(x - 640, y - 360, x + 640, y + 360), tiles: world.map.city.ground.tiles.size,
+      cars: motorists.length, moving: motorists.filter(({ speed }) => speed > 2).length, trams: world.trams?.trams.length ?? 0, inside: renderer.city.inside,
+    };
+  });
+  const place = (x: number, y: number): Promise<void> => page.evaluate(([px, py]) => {
+    const game = window.game;
+    if (!game) return;
+    const { body } = game.world.player;
+    Object.assign(body, { x: px, y: py, previousX: px, previousY: py, vx: 0, vy: 0, spin: 0, up: false, span: false, under: false });
+    game.renderer.camera.jumpTo(body);
+  }, [x, y]);
+  expect('the big city opens and is drawn', (await city()).ready && await soon(page, async () => (await city()).drawn));
+  const parked = await car(page);
+  expect('one can drive there', await hold(page, ['KeyW'], async () => { const { x, y } = await car(page); return Math.hypot(x - parked.x, y - parked.y) > 60; }));
+  expect('other people drive around', await soon(page, async () => (await city()).moving >= 5));
+  await place(343571, 259174);
+  expect('a place five kilometres away loads', await soon(page, async () => (await city()).ready) && await soon(page, async () => (await city()).drawn));
+  expect('trams come by there', await soon(page, async () => (await city()).trams > 0));
+  const { tiles } = await city();
+  expect(`tiles left behind are dropped (${tiles} kept)`, tiles < 30);
+
   expect('no errors or warnings in the console', errors.length === 0);
   for (const error of errors) console.log(`     ${error}`);
 } finally {

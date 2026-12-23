@@ -7,6 +7,9 @@ export const START_MAP = 'munich';
 /** Where the player begins in the city, in px from its corner and radians: a broad street north of the old town, heading for it. */
 export const CITY_START = { vehicle: 'aal', x: 366306, y: 297587, angle: 1.874 };
 
+/** Whose data the city is made of. The licence (ODbL) asks for these names wherever the map is shown. */
+export const CITY_CREDIT = 'map data (c) OpenStreetMap contributors, Overture Maps Foundation';
+
 /** Length of one simulation step in seconds. */
 export const STEP = 1 / 60;
 
