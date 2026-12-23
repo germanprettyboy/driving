@@ -148,6 +148,10 @@ export class Effects {
   /** Bare rims scratch the road, throw sparks and lose the rest of the rubber. */
   private grind(vehicle: Vehicle, world: World, sparksNow: boolean): void {
     const { body, damage } = vehicle;
+    if (body.span && !body.up) {
+      this.rims.delete(vehicle);
+      return;
+    }
     const speed = Math.hypot(body.vx, body.vy);
     const hard = world.surfaceAt(body.x, body.y).dust === null;
     const before = this.rims.get(vehicle);
@@ -206,6 +210,11 @@ export class Effects {
   /** `place` is where the axle sits, as share of half the length. */
   private trackTyres(vehicle: Vehicle, axle: Axle, place: number, world: World, puffNow: boolean): void {
     const { body } = vehicle;
+    // Nothing shows through a bridge.
+    if (body.span && !body.up) {
+      this.wheels.delete(axle);
+      return;
+    }
     const { skid } = axle;
     const dust = world.surfaceAt(body.x, body.y).dust;
     const speed = Math.hypot(body.vx, body.vy);

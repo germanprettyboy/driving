@@ -7,6 +7,7 @@ import { collide } from '../physics/collide.ts';
 import { SpatialGrid, type Bounds } from '../physics/grid.ts';
 import { createPolygon, type Point, type Polygon } from '../physics/polygon.ts';
 import { assignControl, findArms, roadEnds } from './arms.ts';
+import { bridgeWalls, findBridges, splitLine, type Bridge } from './bridges.ts';
 import { roundJunction } from './corners.ts';
 import { crossSection } from './cross-section.ts';
 import { openingAt } from './flare.ts';
@@ -223,6 +224,7 @@ class MapReader {
       speed: this.property(object, 'speed', spec.speed),
       width: section.half * 2,
       pavement: this.property(object, 'pavement', spec.pavement),
+      bridge: this.property(object, 'bridge', false),
       markings: this.property(object, 'markings', true),
     };
   }
@@ -344,11 +346,12 @@ function segments(road: Road): [Point, Point][] {
 }
 
 /** Adds arms and right of way to the places where roads meet. */
-function buildJunctions(roads: Road[], markings: MarkingObject[], problems: string[]): Junction[] {
+function buildJunctions(roads: Road[], markings: MarkingObject[], problems: string[]): { junctions: Junction[]; bridges: Bridge[] } {
   const byId = new Map(roads.map((road) => [road.id, road]));
   const orders = markings.filter(({ kind }) => isKind('junction', kind));
   const used = new Set<MarkingObject>();
-  const junctions = findJunctions(roads).map((found) => {
+  const { junctions: places, bridges } = findBridges(findJunctions(roads), byId, problems);
+  const junctions = places.map((found) => {
     const junction: Junction = { ...found, arms: findArms(found, byId) };
     const order = orders.find((o) => Math.hypot(o.x - found.x, o.y - found.y) < JUNCTION_REACH);
     if (order) used.add(order);
@@ -359,7 +362,7 @@ function buildJunctions(roads: Road[], markings: MarkingObject[], problems: stri
   for (const order of orders) {
     if (!used.has(order)) problems.push(`markings object ${order.id}: no junction near "${order.kind}"`);
   }
-  return junctions;
+  return { junctions, bridges };
 }
 
 /** Why a zebra crossing may not be here. German rules allow them only on small, slow streets. */
@@ -472,8 +475,8 @@ function buildColliders(
   for (const { parts } of buildings) {
     for (const part of parts.flatMap((points) => convexParts(points))) colliders.push(createPolygon(part));
   }
-  for (const { points } of barriers) {
-    for (const part of thickLine(points, BARRIER_THICKNESS)) colliders.push(createPolygon(part));
+  for (const { points, level } of barriers) {
+    for (const part of thickLine(points, BARRIER_THICKNESS)) colliders.push(level ? { ...createPolygon(part), level } : createPolygon(part));
   }
   for (const { kind, x, y } of props) {
     const spec = catalog.props[kind];
@@ -519,9 +522,6 @@ export function readMap(id: string, info: MapInfo, source: unknown, catalog: Cat
   const markings = reader.markings();
   const buildings = reader.buildings();
   const barriers = reader.barriers();
-  for (const { spec, path } of roads) {
-    if (spec.centre === 'median') barriers.push({ kind: 'rail', points: path.line(0, path.length, 0) });
-  }
   const props = reader.props();
   const { player, vehicles } = reader.spawns();
   if (!player) return { map: null, problems };
@@ -529,14 +529,20 @@ export function readMap(id: string, info: MapInfo, source: unknown, catalog: Cat
   const surfaces = new SurfaceGrid(width, height, info.baseSurface);
   for (const { points, surface } of areas) surfaces.paintPolygon(points, surface);
   const byId = new Map(roads.map((road) => [road.id, road]));
-  const junctions = buildJunctions(roads, markings, problems);
+  const { junctions, bridges } = buildJunctions(roads, markings, problems);
+  for (const road of roads) {
+    if (road.spec.centre !== 'median') continue;
+    for (const { points, inside } of splitLine(road.path.line(0, road.path.length, 0), bridges.filter(({ over, under }) => over === road || under === road))) {
+      barriers.push({ kind: 'rail', points, ...(inside && { level: inside.over === road ? 1 : -1 }) });
+    }
+  }
   planTurnLanes(junctions, byId, catalog.markings);
   for (const road of roads) road.ends = roadEnds(road, junctions, byId);
   const corners = junctions.flatMap((junction) => roundJunction(junction, byId));
   const layout = new Layout({ roads, junctions, ramps, objects: markings, corners }, catalog.markings);
   const bays = layout.bays();
   props.push(...planSigns(layout, buildings, props));
-  const ground = planGround({ roads, corners, bays, ramps, layout });
+  const ground = planGround({ roads, corners, bays, ramps, bridges, layout });
   for (const { surface, polygons } of ground) for (const polygon of polygons) surfaces.paintPolygon(polygon, surface);
 
   const map: GameMap = {
@@ -549,6 +555,7 @@ export function readMap(id: string, info: MapInfo, source: unknown, catalog: Cat
     roads,
     junctions,
     ramps,
+    bridges,
     bays,
     ground,
     buildings,
@@ -556,9 +563,9 @@ export function readMap(id: string, info: MapInfo, source: unknown, catalog: Cat
     props,
     playerSpawn: player,
     vehicleSpawns: vehicles,
-    colliders: buildColliders(width, height, buildings, barriers, props, catalog),
+    colliders: [...buildColliders(width, height, buildings, barriers, props, catalog), ...bridges.flatMap(bridgeWalls)],
     surfaces,
-    markings: planMarkings(layout, bays),
+    markings: planMarkings(layout, bays, bridges),
   };
   problems.push(...checkLayout(map, markings, catalog, info.region));
   return { map, problems };

@@ -1,5 +1,6 @@
-import { Container, Sprite, type Texture } from 'pixi.js';
+import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { lerp, lerpAngle } from '../core/math.ts';
+import { spanOf, type Bridge } from '../map/bridges.ts';
 import type { Body } from '../physics/body.ts';
 import { isIntact, shiftAt } from '../physics/damage.ts';
 import type { Vehicle } from '../physics/vehicle.ts';
@@ -9,6 +10,8 @@ import type { SpriteLibrary } from './sprites.ts';
 import { bendCar, bendLights } from './wreck-art.ts';
 
 const SHADOW_ALPHA = 0.32;
+/** Share of a car that a bridge hides. */
+const DECK_HIDES = 0.86;
 /** Pixels the body of a car leans out for each m/s², seen from above. */
 const LEAN = 0.075;
 
@@ -27,6 +30,8 @@ interface Actor {
   view: Container;
   /** Whether it is part of the picture at the moment. */
   shown: boolean;
+  /** Whether a bridge is above it. */
+  below: boolean;
   car: Sprite | null;
   brake: Sprite | null;
   vehicle: Vehicle | null;
@@ -47,6 +52,9 @@ interface Actor {
 
 /** Shows vehicles and loose objects. */
 export class Actors {
+  /** What passes below bridges, and the decks that hide it. */
+  private readonly below = new Container();
+  private readonly decks = new Container();
   private readonly shadows = new Container();
   private readonly props = new Container();
   private readonly vehicles = new Container();
@@ -56,7 +64,8 @@ export class Actors {
 
   constructor(parent: Container, world: World, sprites: SpriteLibrary) {
     this.sprites = sprites;
-    parent.addChild(this.shadows, this.props, this.vehicles);
+    parent.addChild(this.below, this.decks, this.shadows, this.props, this.vehicles);
+    for (const bridge of world.map.bridges) this.addDeck(bridge);
     for (const prop of world.props) this.addProp(prop);
     this.syncVehicles(world);
   }
@@ -64,13 +73,15 @@ export class Actors {
   /** Places sprites between the last two simulation steps. */
   update(world: World, blend: number, dt: number, minX: number, minY: number, maxX: number, maxY: number): void {
     if (world.fleetVersion !== this.fleetVersion) this.syncVehicles(world);
+    this.decks.visible = this.below.children.length > 0;
     for (const actor of this.actors) {
       const { body, shadow, shadowOffset, view, brake, vehicle } = actor;
       const x = lerp(body.previousX, body.x, blend);
       const y = lerp(body.previousY, body.y, blend);
       const reach = body.halfLength + body.halfWidth + 20;
       const visible = x + reach > minX && x - reach < maxX && y + reach > minY && y - reach < maxY;
-      if (visible !== actor.shown) this.show(actor, visible);
+      const below = body.span && !body.up;
+      if (visible !== actor.shown || (visible && below !== actor.below)) this.show(actor, visible, below);
       if (!visible) continue;
       if (vehicle) {
         if (vehicle.damage.version !== actor.version) this.bend(actor, vehicle);
@@ -93,16 +104,25 @@ export class Actors {
   }
 
   /** Whatever is out of sight leaves the picture, so that a full city costs no more than an empty one. */
-  private show(actor: Actor, visible: boolean): void {
+  private show(actor: Actor, visible: boolean, below: boolean): void {
     actor.shown = visible;
-    const layer = actor.vehicle ? this.vehicles : this.props;
+    actor.below = below;
     if (visible) {
-      this.shadows.addChild(actor.shadow);
-      layer.addChild(actor.view);
+      (below ? this.below : this.shadows).addChild(actor.shadow);
+      (below ? this.below : actor.vehicle ? this.vehicles : this.props).addChild(actor.view);
     } else {
-      this.shadows.removeChild(actor.shadow);
-      layer.removeChild(actor.view);
+      actor.shadow.removeFromParent();
+      actor.view.removeFromParent();
     }
+  }
+
+  /** The deck itself is part of the ground. Here it only wipes away what is below it, but for a hint of where the cars are. */
+  private addDeck(bridge: Bridge): void {
+    const deck = new Graphics();
+    for (const quad of spanOf(bridge)) deck.poly(quad);
+    deck.fill({ color: 0xffffff, alpha: DECK_HIDES });
+    deck.blendMode = 'erase';
+    this.decks.addChild(deck);
   }
 
   /** Redraws a car after a crash or a repair. */
@@ -218,6 +238,6 @@ export class Actors {
     const shadow = this.part(silhouette);
     shadow.tint = 0x000000;
     shadow.alpha = SHADOW_ALPHA;
-    return { body, shadow, shadowOffset, view, shown: false, car: null, brake: null, vehicle: null, flames: [], burning: Infinity, shifts: 0, version: 0, own: null, beacon: null, flats: [] };
+    return { body, shadow, shadowOffset, view, shown: false, below: false, car: null, brake: null, vehicle: null, flames: [], burning: Infinity, shifts: 0, version: 0, own: null, beacon: null, flats: [] };
   }
 }

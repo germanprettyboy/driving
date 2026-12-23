@@ -99,11 +99,13 @@ export class RoadsidePainter {
     }
     for (const [id, { from, to }] of ends) {
       const road = this.layout.road(id);
+      this.painter.road = id;
       for (const track of road.section.tracks) {
         const count = Math.max(1, Math.ceil((to - from) / M));
         this.track(Array.from({ length: count + 1 }, (_, i) => besideLane(road, from + ((to - from) * i) / count, track)));
       }
     }
+    this.painter.road = undefined;
   }
 
   /** Both directions between two arms. Trams keep to the right as well. */

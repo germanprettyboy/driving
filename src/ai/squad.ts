@@ -282,7 +282,8 @@ export class Squad {
     const [dx, dy] = [body.x - quarry.x, body.y - quarry.y];
     const ahead = (dx * quarry.vx + dy * quarry.vy) / (quarry.speed * M) / M;
     if (ahead < 4) return false;
-    const eta = this.ambush.from(body.x, body.y) / METRE / CRUISE;
+    const place = this.terrain.standing(body);
+    const eta = this.ambush.from(place.x, place.y) / METRE / CRUISE;
     return eta < ambushIn + (role === 'meet' ? 2 : 0) || (ahead > 12 && away < 70);
   }
 
@@ -323,7 +324,8 @@ export class Squad {
   /** Drives to a goal the way people do: along the streets, in the right lane, with care at junctions. */
   private approach(unit: Unit, pace: number, arrive: number, prey: Body | null, map = this.chase): Errand {
     const { body } = unit.vehicle;
-    const way = map.way(body.x, body.y, REACH);
+    const place = this.terrain.standing(body);
+    const way = map.way(place.x, place.y, REACH);
     if (way.length === 0) return { ...WAIT, way: [{ x: this.quarry.x, y: this.quarry.y }], pace: 8 };
     const lane = this.streets.inLane(body, way, lerp(CAREFUL, BOLD, unit.nerve));
     return { way: lane.length > 0 ? lane : way, pace, arrive, prey, press: false };
@@ -412,7 +414,8 @@ export class Squad {
     }
     const { goal } = ambush;
     if (!goal || Math.hypot(goal.x - body.x, goal.y - body.y) < 12 * M) return { ...WAIT, pace: 0 };
-    return this.approach(unit, rules.pace, rules.headOn ? 10 : 2, prey, ambush.from(body.x, body.y) < Infinity ? ambush : this.chase);
+    const place = this.terrain.standing(body);
+    return this.approach(unit, rules.pace, rules.headOn ? 10 : 2, prey, ambush.from(place.x, place.y) < Infinity ? ambush : this.chase);
   }
 
   /** Seconds until a car of this speed could touch the player, who goes on as before. */
@@ -580,7 +583,8 @@ export class Squad {
 
   private search(unit: Unit, rules: LevelRules): Errand {
     const { body } = unit.vehicle;
-    const cost = this.chase.from(body.x, body.y);
+    const place = this.terrain.standing(body);
+    const cost = this.chase.from(place.x, place.y);
     // First to where the player was last seen, then through the streets around it.
     if (unit.route.length === 0 && cost > 25 * METRE && cost < Infinity && unit.since < 14) {
       return this.approach(unit, Math.min(rules.pace, 34), 12, null);

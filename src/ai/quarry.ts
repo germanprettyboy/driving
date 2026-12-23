@@ -23,6 +23,9 @@ interface Sight {
   vx: number;
   vy: number;
   angle: number;
+  /** Where it is on a bridge, see `Body`. */
+  up: boolean;
+  span: boolean;
 }
 
 /** What the police know about whom they hunt. It is late by a reaction time and may be out of date. */
@@ -32,6 +35,8 @@ export class Quarry implements Sight {
   vx = 0;
   vy = 0;
   angle = 0;
+  up = false;
+  span = false;
   /** In m/s. */
   speed = 0;
   /** Seconds since anybody saw it. */
@@ -57,8 +62,8 @@ export class Quarry implements Sight {
     this.path = [];
   }
 
-  update({ x, y, vx, vy, angle }: Body, seen: boolean, reaction: number, streets: Streets, dt: number): void {
-    this.past.push({ x, y, vx, vy, angle });
+  update({ x, y, vx, vy, angle, up, span }: Body, seen: boolean, reaction: number, streets: Streets, dt: number): void {
+    this.past.push({ x, y, vx, vy, angle, up, span });
     if (this.past.length > MEMORY) this.past.shift();
     this.age = seen ? 0 : this.age + dt;
     if (this.age <= HUNCH) {

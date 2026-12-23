@@ -12,6 +12,7 @@ import type { VehicleSpec } from '../physics/vehicle-spec.ts';
 import { createVehicle, driveVehicle, NO_INPUT, settleVehicle, type DriveInput, type Ground, type Vehicle } from '../physics/vehicle.ts';
 import { Driver } from './driver.ts';
 import { EdgeLines } from './edge-lines.ts';
+import { Levels } from './levels.ts';
 
 export interface Prop {
   body: Body;
@@ -72,6 +73,7 @@ const SEAT = { x: -0.05, y: -0.42 };
 export class World {
   readonly map: GameMap;
   readonly physics: Physics;
+  readonly levels: Levels;
   readonly bodies: Body[] = [];
   readonly vehicles: Vehicle[] = [];
   readonly props: Prop[] = [];
@@ -100,6 +102,7 @@ export class World {
     this.specs = specs;
     this.random = createRng(seed);
     this.physics = new Physics(map.colliders);
+    this.levels = new Levels(map.bridges);
     this.edgeLines = new EdgeLines(map);
     const add = (spawn: { vehicle: string; x: number; y: number; angle: number }): Vehicle => {
       const spec = specs.get(spawn.vehicle);
@@ -118,6 +121,7 @@ export class World {
 
   addVehicle(spec: VehicleSpec, x: number, y: number, angle: number): Vehicle {
     const vehicle = createVehicle(this.nextId++, spec, x, y, angle);
+    this.levels.update(vehicle.body, true);
     this.vehicles.push(vehicle);
     this.bodies.push(vehicle.body);
     this.byBody.set(vehicle.body, vehicle);
@@ -134,11 +138,11 @@ export class World {
 
   /** Swaps the player's car for another one that carries on at the same place and speed. */
   changeCar(spec: VehicleSpec): void {
-    const { x, y, angle, vx, vy, spin } = this.player.body;
+    const { x, y, angle, vx, vy, spin, up, span } = this.player.body;
     this.removeVehicle(this.player);
     this.player = this.addVehicle(spec, x, y, angle);
     this.player.driven = true;
-    Object.assign(this.player.body, { vx, vy, spin });
+    Object.assign(this.player.body, { vx, vy, spin, up, span });
     settleVehicle(this.player);
   }
 
@@ -197,6 +201,7 @@ export class World {
       else this.coast(vehicle, dt);
     }
     for (const { body } of this.props) applyGroundDrag(body, dt);
+    for (const body of this.bodies) if (!body.resting) this.levels.update(body);
     for (const impact of this.physics.step(this.bodies, dt)) {
       const { a, b, speed } = impact;
       const jolt = Math.max(impact.impulse * a.inverseMass, b ? impact.impulse * b.inverseMass : 0);
@@ -223,7 +228,8 @@ export class World {
 
   /** Each axle feels the ground under both of its wheels. */
   private groundUnder(body: Body): Ground {
-    const [frontLeft, frontRight, rearLeft, rearRight] = this.wheelsOf(body).map(({ x, y }) => this.surfaceAt(x, y));
+    const below = this.levels.below(body);
+    const [frontLeft, frontRight, rearLeft, rearRight] = this.wheelsOf(body).map(({ x, y }) => (below ? this.catalog.surfaces[below.surface] : this.surfaceAt(x, y)));
     const mean = (a: SurfaceSpec, b: SurfaceSpec): Ground['front'] => ({ grip: (a.grip + b.grip) / 2, soft: (a.soft + b.soft) / 2 });
     return { front: mean(frontRight, frontLeft), rear: mean(rearRight, rearLeft) };
   }
@@ -241,6 +247,7 @@ export class World {
     const { length, width, mass, anchor } = spec;
     const body = createBody({ id: this.nextId++, x, y, angle, length, width, mass, anchor });
     body.resting = true;
+    this.levels.update(body, true);
     this.bodies.push(body);
     this.props.push({ body, kind, spec });
   }

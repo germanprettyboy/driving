@@ -1,4 +1,6 @@
+import type { Bridge } from '../map/bridges.ts';
 import type { Catalog, GameMap, SurfaceSpec } from '../map/types.ts';
+import type { Body } from '../physics/body.ts';
 import type { Point, Polygon } from '../physics/polygon.ts';
 
 /** Edge of a cell in px, 2.5 m. */
@@ -14,6 +16,9 @@ const PARKED = 45;
 const MOST = 250;
 /** How much worse pavements, lawns and yards are for them. */
 const OFF_STREET = 3.5;
+/** From the side of a bridge to where the way below it begins, and how far apart such ways lie, in px. */
+const BELOW = 75;
+const WAYS_APART = 60;
 /** No car gets through water or anything as slippery. */
 const LEAST_GRIP = 0.3;
 
@@ -37,6 +42,9 @@ export class Terrain {
   readonly costs: Uint8Array;
   /** The same for drivers who leave the street only if there is no other way. */
   readonly streetCosts: Uint8Array;
+  /** Ways below bridges. They lead from cell to cell without touching those in between, which belong to the road above. */
+  readonly tunnels = new Map<number, { to: number; cost: number }[]>();
+  private readonly mouths: { bridge: Bridge; ends: [Point, Point] }[] = [];
   /** 1 where a building blocks the view. */
   private readonly tall: Uint8Array;
 
@@ -56,6 +64,7 @@ export class Terrain {
     for (const shape of parked) this.near(shape, CLEARANCE, (cell) => this.addCost(cell, PARKED));
     const beside: number[] = [];
     for (const shape of map.colliders) {
+      if (shape.level === -1) continue;
       this.near(shape, CLEARANCE + CELL, (cell, away) => {
         if (away < CLEARANCE) this.costs[cell] = 0;
         else beside.push(cell);
@@ -70,6 +79,48 @@ export class Terrain {
       const { x, y } = this.middleOf(cell);
       return streets.has(map.surfaces.at(x, y)) ? cost : Math.min(cost * OFF_STREET, MOST);
     });
+    for (const bridge of map.bridges) this.dig(bridge);
+  }
+
+  /** Links both sides of a bridge along the road below. */
+  private dig(bridge: Bridge): void {
+    const { over, under, x, y, half, from, to } = bridge;
+    const { s } = under.path.project(x, y);
+    const [a, b] = [over.path.at((from + to) / 2), under.path.at(s)];
+    const sine = Math.abs(a.dx * b.dy - a.dy * b.dx);
+    const way = (offset: number): [Point, Point] => {
+      // Slanted bridges begin sooner on one side of the road below than on the other.
+      const shift = offset * (a.dx * b.dx + a.dy * b.dy) / (a.dx * b.dy - a.dy * b.dx);
+      const reach = (half + BELOW) / sine;
+      return [under.path.beside(s + shift - reach, offset), under.path.beside(s + shift + reach, offset)];
+    };
+    const wide = under.section.half - 30;
+    const { medianHalf } = under.section;
+    for (let offset = -wide; offset <= wide; offset += WAYS_APART) {
+      if (medianHalf > 0 && Math.abs(offset) < medianHalf + 30) continue;
+      const [p, q] = way(offset);
+      const [first, last] = [this.openNear(p.x, p.y), this.openNear(q.x, q.y)];
+      if (first < 0 || last < 0 || first === last) continue;
+      const cost = Math.round((Math.hypot(q.x - p.x, q.y - p.y) / CELL) * ROAD_COST * 10);
+      for (const [here, there] of [[first, last], [last, first]]) {
+        const known = this.tunnels.get(here);
+        if (known) known.push({ to: there, cost });
+        else this.tunnels.set(here, [{ to: there, cost }]);
+      }
+    }
+    this.mouths.push({ bridge, ends: way(medianHalf > 0 ? (medianHalf + under.section.half) / 2 : 0) });
+  }
+
+  /** Where a car is as far as ways are concerned: cars below a bridge are already at the end that they are heading for. */
+  standing({ x, y, vx, vy, up, span }: Pick<Body, 'x' | 'y' | 'vx' | 'vy' | 'up' | 'span'>): Point {
+    if (up || !span) return { x, y };
+    for (const { bridge: { over, from, to, half }, ends } of this.mouths) {
+      const { s, offset } = over.path.project(x, y);
+      if (s < from || s > to || Math.abs(offset) > half + CLEARANCE) continue;
+      const ahead = (end: Point): number => (end.x - x) * vx + (end.y - y) * vy - Math.hypot(end.x - x, end.y - y) * 0.1;
+      return ahead(ends[0]) > ahead(ends[1]) ? ends[0] : ends[1];
+    }
+    return { x, y };
   }
 
   cellAt(x: number, y: number): number {

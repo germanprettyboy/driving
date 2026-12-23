@@ -11,7 +11,7 @@
  "tileheight": 20,
  "compressionlevel": -1,
  "nextlayerid": 8,
- "nextobjectid": 349,
+ "nextobjectid": 350,
  "tilesets": [],
  "layers": [
   {
@@ -850,6 +850,51 @@
       {
        "x": 850,
        "y": 1200
+      }
+     ]
+    },
+    {
+     "id": 349,
+     "name": "over the Autobahn",
+     "type": "rural",
+     "x": 10400,
+     "y": 4200,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 1400,
+       "y": 0
+      },
+      {
+       "x": 1400,
+       "y": 3600
+      },
+      {
+       "x": -4400,
+       "y": 3600
+      },
+      {
+       "x": -4400,
+       "y": 2300
+      }
+     ],
+     "properties": [
+      {
+       "name": "bridge",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "corner",
+       "type": "int",
+       "value": 190
       }
      ]
     }

@@ -25,6 +25,9 @@ export interface Body {
   /** Impact speed that rips the body out of the ground; 0 means it is loose. */
   anchor: number;
   resting: boolean;
+  /** Whether it is up on a bridge or on the way there, and whether something may be above or below it right now. See `Levels`. */
+  up: boolean;
+  span: boolean;
   /** Corners seen from the middle of the body, x forward and y to the right. */
   outline: readonly Point[];
   /** The same corners where they are right now. */
@@ -70,6 +73,8 @@ export function createBody(options: BodyOptions): Body {
     spinDrag: options.spinDrag ?? 14,
     anchor,
     resting: false,
+    up: false,
+    span: false,
     outline,
     shape: createPolygon(outline),
   };
@@ -109,12 +114,22 @@ export function reshapeBody(body: Body, outline: readonly Point[]): void {
   updateShape(body);
 }
 
+/** Whether one of two bodies is on a bridge and the other one below it. */
+export function onOtherLevel(a: Body, b: Body): boolean {
+  return a.up !== b.up && (a.span || b.span);
+}
+
+/** Whether something fixed belongs to the other level of a bridge. */
+export function passes({ up }: Body, { level }: Polygon): boolean {
+  return level !== undefined && (level > 0) !== up;
+}
+
 export function placeBody(body: Body, x: number, y: number, angle: number): void {
   body.x = body.previousX = x;
   body.y = body.previousY = y;
   body.angle = body.previousAngle = angle;
   body.vx = body.vy = body.spin = 0;
   // The solver looks for resting bodies where they came to rest.
-  body.resting = false;
+  body.resting = body.up = body.span = false;
   updateShape(body);
 }

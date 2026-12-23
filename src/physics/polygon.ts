@@ -9,6 +9,8 @@ export interface Polygon {
   minY: number;
   maxX: number;
   maxY: number;
+  /** At bridges: 1 stops only what is up on the deck, -1 only what is below. Everywhere else it is missing. */
+  level?: 1 | -1;
 }
 
 export interface Point {

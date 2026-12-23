@@ -2,6 +2,7 @@ import type { RoofSpec } from './roofs.ts';
 import type { MarkingPlan } from '../markings/plan.ts';
 import type { MarkingSpec } from '../markings/spec.ts';
 import type { Point, Polygon } from '../physics/polygon.ts';
+import type { Bridge } from './bridges.ts';
 import type { CrossSection } from './cross-section.ts';
 import type { Flare } from './flare.ts';
 import type { GroundShape } from './ground.ts';
@@ -128,6 +129,8 @@ export interface Road {
   /** Width between the pavements, parking bays included. */
   width: number;
   pavement: number;
+  /** Leads over every Autobahn that it crosses. An Autobahn with it leads over all roads. */
+  bridge: boolean;
   /** False switches off everything painted on this road. */
   markings: boolean;
 }
@@ -232,6 +235,8 @@ export interface Building {
 export interface Barrier {
   kind: string;
   points: Point[];
+  /** On a bridge (1) or below one (-1, out of sight): in the way only there. */
+  level?: 1 | -1;
 }
 
 export interface PropPlacement {
@@ -258,6 +263,7 @@ export interface GameMap {
   roads: Road[];
   junctions: Junction[];
   ramps: Ramp[];
+  bridges: Bridge[];
   bays: Bays[];
   /** All roads and pavements, from the bottom up. */
   ground: GroundShape[];

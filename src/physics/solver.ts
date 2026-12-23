@@ -1,5 +1,5 @@
 import { clamp } from '../core/math.ts';
-import { releaseBody, updateShape, type Body } from './body.ts';
+import { onOtherLevel, passes, releaseBody, updateShape, type Body } from './body.ts';
 import { collide, type Manifold } from './collide.ts';
 import { SpatialGrid } from './grid.ts';
 import type { Polygon } from './polygon.ts';
@@ -300,18 +300,20 @@ export class Physics {
     for (const body of active) {
       const { minX, minY, maxX, maxY } = body.shape;
       this.fixed.query(minX, minY, maxX, maxY, (shape) => {
+        if (passes(body, shape)) return;
         const manifold = collide(body.shape, shape);
         if (manifold) contacts.push(prepare(body, null, shape, manifold));
       });
       this.moving.query(minX, minY, maxX, maxY, (other) => {
         if (other === body) return;
         // Two active bodies find each other twice; keep one of the two hits.
-        if (active.has(other) && other.id < body.id) return;
+        if ((active.has(other) && other.id < body.id) || onOtherLevel(body, other)) return;
         const manifold = collide(body.shape, other.shape);
         if (manifold) contacts.push(prepare(body, other, other.shape, manifold));
       });
       const woken: Body[] = [];
       this.idle.query(minX, minY, maxX, maxY, (other) => {
+        if (onOtherLevel(body, other)) return;
         const manifold = collide(body.shape, other.shape);
         if (!manifold) return;
         // A hard hit tears anchored things loose, which gives them their mass.

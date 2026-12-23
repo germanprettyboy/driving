@@ -319,7 +319,8 @@ export class Police {
       const moved = (map: TravelMap, to: { x: number; y: number }): number => (map.goal ? Math.hypot(map.goal.x - to.x, map.goal.y - to.y) : Infinity);
       const seconds = clamp(70 / Math.max(quarry.speed, 1), AMBUSH_SECONDS, 9);
       const point = quarry.ahead(seconds);
-      if (moved(chase, quarry) > 1.5 * M && (this.step % 2 === 0 || moved(ambush, point) < 6 * M)) chase.begin(quarry, MAP_REACH, quarry.offStreet > 1);
+      const place = this.terrain.standing(quarry);
+      if (moved(chase, place) > 1.5 * M && (this.step % 2 === 0 || moved(ambush, point) < 6 * M)) chase.begin(place, MAP_REACH, quarry.offStreet > 1);
       else if (quarry.speed > 6 && moved(ambush, point) > 6 * M) {
         this.ambushIn = seconds;
         ambush.begin(point, MAP_REACH, quarry.offStreet > 1);

@@ -60,7 +60,7 @@ export class TravelMap {
   advance(count: number): void {
     if (!this.busy) return;
     const { draft, buckets, groundOfDraft: costs } = this;
-    const { columns, rows } = this.terrain;
+    const { columns, rows, tunnels } = this.terrain;
     while (count > 0) {
       const list = buckets[this.bucket];
       if (!list || list.length === 0) {
@@ -76,6 +76,12 @@ export class TravelMap {
       // It was reached on a cheaper way in the meantime.
       if (Math.floor(cost / BUCKET) < this.bucket) continue;
       count--;
+      for (const { to, cost: more } of tunnels.get(cell) ?? []) {
+        const total = cost + more;
+        if (total >= draft[to]) continue;
+        draft[to] = total;
+        (buckets[Math.floor(total / BUCKET)] ??= []).push(to);
+      }
       const column = cell % columns;
       const row = (cell - column) / columns;
       for (let dy = -1; dy <= 1; dy++) {
@@ -110,8 +116,16 @@ export class TravelMap {
     let cell = terrain.openNear(x, y);
     if (!goal || cell < 0 || costs[cell] === UNKNOWN) return [];
     const cells = [cell];
+    // Ends of ways below bridges, which nobody may cut short.
+    const fixed: number[] = [];
     for (let left = reach / CELL; left > 0 && costs[cell] > 0; left--) {
-      cell = this.down(cell);
+      const next = this.down(cell);
+      const [dx, dy] = [Math.abs((next % terrain.columns) - (cell % terrain.columns)), Math.abs(Math.floor(next / terrain.columns) - Math.floor(cell / terrain.columns))];
+      if (Math.max(dx, dy) > 1) {
+        fixed.push(cells.length - 1);
+        left -= Math.max(dx, dy);
+      }
+      cell = next;
       cells.push(cell);
     }
     const arrives = costs[cell] === 0;
@@ -123,7 +137,8 @@ export class TravelMap {
     let at = 0;
     while (at < places.length - 1) {
       let next = at + 1;
-      for (let probe = Math.min(at + 48, places.length - 1); probe > at + 1; probe = at + ((probe - at) >> 1)) {
+      const stop = fixed.find((place) => place >= at) ?? places.length - 1;
+      for (let probe = Math.min(at + 48, stop); probe > at + 1; probe = at + ((probe - at) >> 1)) {
         const known = costs[cells[at]] - costs[cells[probe]];
         if (this.straight(from, places[probe]) <= known * SHORTCUT + 60) {
           next = probe;
@@ -143,7 +158,7 @@ export class TravelMap {
   }
 
   private down(cell: number): number {
-    const { columns, rows, costs: open } = this.terrain;
+    const { columns, rows, costs: open, tunnels } = this.terrain;
     const column = cell % columns;
     const row = (cell - column) / columns;
     let [best, least] = [cell, this.costs[cell]];
@@ -157,6 +172,7 @@ export class TravelMap {
         [best, least] = [next, this.costs[next]];
       }
     }
+    for (const { to } of tunnels.get(cell) ?? []) if (this.costs[to] < least) [best, least] = [to, this.costs[to]];
     return best;
   }
 

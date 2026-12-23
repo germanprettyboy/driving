@@ -1,5 +1,6 @@
 import { Container, FillPattern, Graphics, Sprite } from 'pixi.js';
 import { createRng } from '../core/rng.ts';
+import { BANK, type Bridge } from '../map/bridges.ts';
 import { boundsOf } from '../map/junctions.ts';
 import { BARRIER_THICKNESS } from '../map/load.ts';
 import { convexHull, convexParts, thickLine } from '../map/shape.ts';
@@ -14,6 +15,7 @@ import type { SpriteLibrary } from './sprites.ts';
 const SHADOW_X = 0.42;
 const SHADOW_Y = 0.55;
 const TREE_HEIGHT = 24;
+const DECK_HEIGHT = 90;
 const PIECES_TOGETHER = 24;
 
 
@@ -82,7 +84,8 @@ export class Scenery {
       if (flat) this.addSprite(this.standing, sprite, x, y).rotation = angle;
     }
 
-    for (const { kind, points } of map.barriers) {
+    for (const { kind, points, level } of map.barriers) {
+      if (level === -1) continue;
       const view = new Graphics();
       const colours = kind === 'rail' ? ['#565b66', '#c9ced6'] : ['#6b675f', '#b4aea2'];
       for (const box of thickLine(points, BARRIER_THICKNESS)) view.poly(box).fill(colours[0]);
@@ -90,6 +93,7 @@ export class Scenery {
       this.standing.add(view, points, BARRIER_THICKNESS);
     }
 
+    for (const bridge of map.bridges) this.addBridgeShade(bridge);
     map.buildings.forEach((building, index) => this.addBuilding(building, index));
     for (const { kind, x, y } of map.props) {
       const { fixed, sprite, canopy } = catalog.props[kind];
@@ -159,6 +163,28 @@ export class Scenery {
       addRoofBoxes(view, points, seed);
     }
     this.roofs.add(view, points, 5);
+  }
+
+  /** The banks grow towards the span, and their shade with them. */
+  private addBridgeShade({ over, from, to, half }: Bridge): void {
+    const view = new Graphics();
+    const all: Point[] = [];
+    const height = (s: number): number => DECK_HEIGHT * Math.min(Math.max(1 - Math.max(from - s, s - to) / BANK, 0), 1);
+    const step = BANK / 8;
+    for (const side of [1, -1]) {
+      const { dx, dy } = over.path.at((from + to) / 2);
+      // Only on the side turned away from the sun.
+      if ((-dy * SHADOW_X + dx * SHADOW_Y) * side <= 0.05) continue;
+      const rows: [Point, Point][] = [];
+      for (let s = from - BANK; s < to + BANK + step; s += step) {
+        const edge = over.path.beside(Math.min(s, to + BANK), side * half);
+        const high = height(s);
+        rows.push([edge, { x: edge.x + high * SHADOW_X, y: edge.y + high * SHADOW_Y }]);
+      }
+      for (let i = 0; i + 1 < rows.length; i++) view.poly([rows[i][0], rows[i + 1][0], rows[i + 1][1], rows[i][1]]);
+      all.push(...rows.flat());
+    }
+    if (all.length > 0) this.shade.add(view.fill('#000000'), all, 0);
   }
 
   /** The area between every convex part of the ground plan and its copy moved away from the sun. */
