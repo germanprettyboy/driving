@@ -1,10 +1,10 @@
 import { CityLink } from './city/link.ts';
 import { CITY_START, START_MAP, TITLE } from './config.ts';
-import { CATALOG, GARAGE, PARKED } from './data.ts';
+import { CATALOG, GARAGE, trafficOf } from './data.ts';
 import { Game } from './game.ts';
 import { CITY_MAP, openMap } from './map/catalogue.ts';
 import { GameRenderer } from './render/game-renderer.ts';
-import { SpriteLibrary } from './render/sprites.ts';
+import { isDrawn, SpriteLibrary } from './render/sprites.ts';
 
 declare global {
   interface Window {
@@ -20,7 +20,7 @@ async function start(): Promise<void> {
   const wanted = new URLSearchParams(location.search).get('map') ?? START_MAP;
   const renderer = new GameRenderer();
   if (wanted === CITY_MAP) {
-    const [link, sprites] = await Promise.all([CityLink.open(CATALOG, CITY_START, PARKED), SpriteLibrary.load(GARAGE, Promise.resolve(new Set())), renderer.start(host)]);
+    const [link, sprites] = await Promise.all([CityLink.open(CATALOG, CITY_START, trafficOf(isDrawn)), SpriteLibrary.load(GARAGE, Promise.resolve(new Set())), renderer.start(host)]);
     sprites.city = await link.art;
     begin(new Game(renderer, link.map, sprites, link));
     return;

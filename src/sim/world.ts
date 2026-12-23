@@ -139,7 +139,7 @@ export class World {
     map.city?.enter(this);
     this.police = police ? new Police(this, catalog, police, specs) : null;
     if (map.city) {
-      this.traffic = new Traffic(this, map.city, map.city.parked);
+      this.traffic = new Traffic(this, map.city);
       this.trams = new Trams(this, map.city);
     }
   }

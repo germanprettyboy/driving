@@ -34,6 +34,8 @@ export interface Car {
   outline: Point[] | null;
   /** Where blue lights sit on the roof, in px in front of the middle; null for cars without. */
   beacon: number | null;
+  /** Picture that already faces right, for vehicles that are not in assets/cars. */
+  sprite?: string;
 }
 
 type Row = Record<string, unknown>;

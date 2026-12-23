@@ -380,8 +380,6 @@ export class Tram {
 export class Trams {
   readonly trams: Tram[] = [];
   enabled = true;
-  /** Goes up whenever a tram appears or disappears. */
-  version = 0;
   private readonly world: World;
   private readonly city: City;
   private readonly random: Rng;
@@ -424,7 +422,6 @@ export class Trams {
   private remove(tram: Tram): void {
     this.trams.splice(this.trams.indexOf(tram), 1);
     this.world.removeBodies(new Set(tram.bodies));
-    this.version++;
   }
 
   private send(): void {
@@ -455,6 +452,6 @@ export class Trams {
     tram.speed = Math.min(line.points.find((point) => point.s > s)?.pace ?? 5, 8);
     this.world.bodies.push(...tram.bodies);
     this.trams.push(tram);
-    this.version++;
+    this.world.fleetVersion++;
   }
 }

@@ -5,16 +5,19 @@ import props from '../data/props.json';
 import roads from '../data/roads.json';
 import roofs from '../data/roofs.json';
 import surfaces from '../data/surfaces.json';
+import traffic from '../data/traffic.json';
 import vehicles from '../data/vehicles.json';
 import { parsePolice } from './ai/rules.ts';
+import { serviceCars, trafficMix, type TrafficCar, type TrafficRules } from './city/fleet.ts';
 import { parseRoofs } from './map/roofs.ts';
 import type { Catalog } from './map/types.ts';
+import type { Car } from './physics/cars.ts';
 import { Garage } from './physics/garage.ts';
 import { parseHandling } from './physics/handling.ts';
 
 export const POLICE = parsePolice(police);
 
-export const GARAGE = new Garage(cars, vehicles, POLICE.cars);
+export const GARAGE = new Garage(cars, vehicles, [...POLICE.cars, ...serviceCars(traffic as TrafficRules, props)]);
 
 export const CATALOG: Catalog = {
   surfaces,
@@ -25,8 +28,10 @@ export const CATALOG: Catalog = {
   markings,
 };
 
-/** Cars that people leave at the kerb: nobody parks a racing car there. */
-export const PARKED = GARAGE.cars.filter(({ group }) => !['Hypercar', 'Supercar', 'Rally and track'].includes(group)).map(({ id }) => id);
+/** Everybody one meets in the city. */
+export function trafficOf(isDrawn?: (car: Car) => boolean): TrafficCar[] {
+  return trafficMix(traffic as TrafficRules, props, GARAGE.cars, isDrawn);
+}
 
 if (import.meta.hot) {
   // Edited tuning values reach the running game without a restart.

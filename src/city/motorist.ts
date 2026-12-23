@@ -43,8 +43,6 @@ export class Motorist {
   quiet = 10;
   /** Room made for an emergency car, in px to the right. */
   aside = 0;
-  /** -1 left, 1 right, 2 both. */
-  signal: -1 | 0 | 1 | 2 = 0;
   readonly turn: number;
   private readonly headway: number;
   private readonly pull: number;
@@ -96,7 +94,7 @@ export class Motorist {
     this.quiet += dt;
     if (this.shock > 0 || this.gone) {
       this.shock = Math.max(this.shock - dt, 0);
-      this.signal = 2;
+      vehicle.signal = 2;
       return this.halt();
     }
     this.advance(body);
@@ -178,7 +176,7 @@ export class Motorist {
 
   private blink(): void {
     const { next } = this;
-    this.signal = next && Math.abs(next.turn) > 0.5 && this.to(next.line) < 32 ? (next.turn < 0 ? -1 : 1) : 0;
+    this.vehicle.signal = next && Math.abs(next.turn) > 0.5 && this.to(next.line) < 32 ? (next.turn < 0 ? -1 : 1) : 0;
   }
 
   private advance({ x, y }: Body): void {

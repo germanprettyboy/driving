@@ -9,6 +9,8 @@ import { turnInto, type Arm, type CityWay, type CityWays } from './ways.ts';
 export interface RoutePoint extends Point {
   s: number;
   pace: number;
+  /** Whether it lies on a bridge. */
+  raised: boolean;
 }
 
 /** Where a route enters a junction. */
@@ -47,6 +49,8 @@ export class Route {
   crossings: Crossing[] = [];
   /** Whether nothing leads on from its end. */
   ended = false;
+  /** Whether the vehicle is too long for back streets. */
+  readonly main: boolean;
   private readonly ways: CityWays;
   private readonly random: Rng;
   /** The way that is added next, and where on it. */
@@ -57,7 +61,8 @@ export class Route {
   /** Share of the speed limit that this driver keeps. */
   private readonly haste: number;
 
-  constructor(ways: CityWays, random: Rng, start: { road: CityWay; s: number; direction: 1 | -1 }, lane: number, haste: number, from?: Point) {
+  constructor(ways: CityWays, random: Rng, start: { road: CityWay; s: number; direction: 1 | -1 }, lane: number, haste: number, { main = false, from }: { main?: boolean; from?: Point } = {}) {
+    this.main = main;
     this.ways = ways;
     this.random = random;
     this.way = start.road;
@@ -65,7 +70,7 @@ export class Route {
     this.at = start.s;
     this.lane = lane;
     this.haste = haste;
-    if (from) this.points.push({ ...from, s: 0, pace: 6 });
+    if (from) this.points.push({ ...from, s: 0, pace: 6, raised: false });
   }
 
   get length(): number {
@@ -101,6 +106,7 @@ export class Route {
       const width = Math.abs(turn);
       let score = likes(arm.way.edge.kind) * (width < STRAIGHT ? 2.4 : width > 2.3 ? 0.02 : 1);
       if (!leads) score *= 0.001;
+      if (this.main && likes(arm.way.edge.kind) < 2) score *= 0.02;
       return { arm, turn, score };
     });
     let left = this.random() * choices.reduce((sum, { score }) => sum + score, 0);
@@ -133,7 +139,7 @@ export class Route {
     for (let i = first === 0 ? 0 : 1; i <= count; i++) {
       const gone = (room * i) / count;
       const share = from === to ? 1 : clamp((gone - (room - sort) * 0.6) / (sort * 0.75), 0, 1);
-      this.push(path.beside(this.at + direction * gone, lerp(from, to, share * share * (3 - 2 * share))), top);
+      this.push(path.beside(this.at + direction * gone, lerp(from, to, share * share * (3 - 2 * share))), top, edge.level > 0);
     }
     if (!next) {
       this.ended = true;
@@ -155,22 +161,22 @@ export class Route {
     this.at = this.direction > 0 ? into : arm.way.path.length - into;
     const start = arm.way.path.beside(this.at, lanes[this.lane] ?? 0);
     const along = arm.way.path.at(this.at);
-    this.bend(before, Math.atan2(before.y - old.y, before.x - old.x), start, Math.atan2(along.dy * this.direction, along.dx * this.direction), Math.min(top, (arm.way.edge.speed / 3.6) * this.haste));
+    this.bend(before, Math.atan2(before.y - old.y, before.x - old.x), start, Math.atan2(along.dy * this.direction, along.dx * this.direction), Math.min(top, (arm.way.edge.speed / 3.6) * this.haste), edge.level > 0 && arm.way.edge.level > 0);
     if (matters) {
       this.crossings.push({ way, end, control, line, leave: this.length, heading: Math.atan2(heading.dy * direction, heading.dx * direction), turn, passed: false });
     }
     this.smooth(first);
   }
 
-  private push({ x, y }: Point, pace: number): void {
+  private push({ x, y }: Point, pace: number, raised: boolean): void {
     const last = this.points[this.points.length - 1];
     const step = last ? Math.hypot(x - last.x, y - last.y) : 0;
     if (last && step < 0.25 * M) return;
-    this.points.push({ x, y, s: last ? last.s + step : 0, pace });
+    this.points.push({ x, y, s: last ? last.s + step : 0, pace, raised });
   }
 
   /** An even curve through the junction. */
-  private bend(a: Point, from: number, b: Point, to: number, pace: number): void {
+  private bend(a: Point, from: number, b: Point, to: number, pace: number, raised: boolean): void {
     const away = Math.hypot(b.x - a.x, b.y - a.y);
     if (away < 0.25 * M) return;
     const reach = away * (0.34 + 0.06 * Math.min(Math.abs(angleDelta(from, to)), 1.6));
@@ -180,7 +186,7 @@ export class Route {
       const t = i / count;
       const u = 1 - t;
       const [c0, c1, c2, c3] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
-      this.push({ x: c0 * a.x + c1 * p.x + c2 * q.x + c3 * b.x, y: c0 * a.y + c1 * p.y + c2 * q.y + c3 * b.y }, pace);
+      this.push({ x: c0 * a.x + c1 * p.x + c2 * q.x + c3 * b.x, y: c0 * a.y + c1 * p.y + c2 * q.y + c3 * b.y }, pace, raised);
     }
   }
 

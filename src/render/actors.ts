@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { lerp, lerpAngle } from '../core/math.ts';
 import { spanOf, type Bridge } from '../map/bridges.ts';
 import type { Body } from '../physics/body.ts';
+import { SECTIONS } from '../city/trams.ts';
 import { isIntact, shiftAt } from '../physics/damage.ts';
 import type { Vehicle } from '../physics/vehicle.ts';
 import type { Prop, World } from '../sim/world.ts';
@@ -46,6 +47,12 @@ interface Actor {
   own: [car: Texture, lights: Texture] | null;
   /** Blue lights on the left and on the right, and their shine on the street; null for cars without. */
   beacon: { left: Sprite; right: Sprite; shine: Sprite } | null;
+  /** Indicators, two on the left and two on the right. Made when they are first used. */
+  blinkers: [left: Container, right: Container] | null;
+  /** Turn of the picture against the body, for those drawn with the front up. */
+  tilt: number;
+  /** The bellows of a tram between this part and the one in front of it. */
+  joint: { view: Sprite; front: Body } | null;
   /** What is left of burst tyres, in the order of `Damage.flats`. Made when the first one bursts. */
   flats: Sprite[];
 }
@@ -60,6 +67,7 @@ export class Actors {
   private readonly vehicles = new Container();
   private actors: Actor[] = [];
   private fleetVersion = -1;
+  private readonly blinker = pixelTexture({ width: 3, height: 3, rgba: new Uint8ClampedArray(36).map((_, i) => [255, 176, 32, 255][i % 4]) });
   private readonly sprites: SpriteLibrary;
 
   /** `decks` wipes away what is below bridges; without it the bridges of the map do. */
@@ -99,9 +107,11 @@ export class Actors {
         leanY = Math.round((-vehicle.sway * cos - vehicle.surge * sin) * LEAN);
       }
       view.position.set(x + leanX, y + leanY);
-      view.rotation = angle;
+      view.rotation = angle + actor.tilt;
       shadow.position.set(x + shadowOffset * 0.7, y + shadowOffset);
-      shadow.rotation = angle;
+      shadow.rotation = angle + actor.tilt;
+      if (actor.joint) this.bridge(actor.joint, body, blend);
+      if (vehicle && (vehicle.signal !== 0 || actor.blinkers)) this.blink(actor, vehicle, world.time);
       if (brake && vehicle) brake.visible = vehicle.braking;
       if (actor.beacon && vehicle) this.flash(actor.beacon, vehicle, world.time);
     }
@@ -109,14 +119,17 @@ export class Actors {
 
   /** Whatever is out of sight leaves the picture, so that a full city costs no more than an empty one. */
   private show(actor: Actor, visible: boolean, below: boolean): void {
+    const { body } = actor;
     actor.shown = visible;
     actor.below = below;
     if (visible) {
       (below ? this.below : this.shadows).addChild(actor.shadow);
-      (below ? this.below : actor.vehicle ? this.vehicles : this.props).addChild(actor.view);
+      if (actor.joint) (below ? this.below : this.shadows).addChild(actor.joint.view);
+      (below ? this.below : actor.vehicle || body.railed ? this.vehicles : this.props).addChild(actor.view);
     } else {
       actor.shadow.removeFromParent();
       actor.view.removeFromParent();
+      actor.joint?.view.removeFromParent();
     }
   }
 
@@ -130,17 +143,18 @@ export class Actors {
   }
 
   /** Redraws a car after a crash or a repair. */
-  private bend(actor: Actor, { spec, damage }: Vehicle): void {
+  private bend(actor: Actor, { spec, paint, damage }: Vehicle): void {
+    const sprite = this.sprites.painted(spec.sprite, paint);
     const { car, brake, shadow, flames } = actor;
     if (!car || !brake) return;
     actor.version = damage.version;
     this.showFlats(actor, damage);
     if (isIntact(damage)) {
-      car.texture = shadow.texture = this.sprites.get(spec.sprite);
-      brake.texture = this.sprites.get(`${spec.sprite}_brake`);
+      car.texture = shadow.texture = this.sprites.get(sprite);
+      brake.texture = this.sprites.get(`${sprite}_brake`);
     } else {
-      const bent = bendCar(this.sprites.carPixels(spec.sprite), damage);
-      const lights = bendLights(this.sprites.lightPixels(spec.sprite), damage);
+      const bent = bendCar(this.sprites.carPixels(sprite), damage);
+      const lights = bendLights(this.sprites.lightPixels(sprite), damage);
       if (actor.own) {
         repaint(actor.own[0], bent);
         repaint(actor.own[1], lights);
@@ -148,7 +162,7 @@ export class Actors {
       car.texture = shadow.texture = actor.own[0];
       brake.texture = actor.own[1];
     }
-    this.sprites.exhausts(spec.sprite).forEach(({ x, y }, i) => {
+    this.sprites.exhausts(sprite).forEach(({ x, y }, i) => {
       const shift = shiftAt(damage, x, y, { x: 0, y: 0 });
       flames[i].position.set(x + 1 + shift.x, y + shift.y);
     });
@@ -181,6 +195,37 @@ export class Actors {
     shine.y = round < 0.5 ? -BEACON_SIDE : BEACON_SIDE;
   }
 
+  private blink(actor: Actor, { signal, body }: Vehicle, time: number): void {
+    if (!actor.blinkers) {
+      const side = (across: number): Container => {
+        const lamps = [0.86, -0.92].map((along) => {
+          const lamp = new Sprite({ texture: this.blinker, anchor: 0.5 });
+          lamp.position.set(Math.round(along * body.halfLength), across * (body.halfWidth - 3));
+          return lamp;
+        });
+        const both = new Container({ children: lamps });
+        actor.view.addChild(both);
+        return both;
+      };
+      actor.blinkers = [side(-1), side(1)];
+    }
+    const lit = (time * 1.45 + body.id * 0.37) % 1 < 0.5;
+    actor.blinkers[0].visible = lit && (signal === -1 || signal === 2);
+    actor.blinkers[1].visible = lit && signal > 0;
+  }
+
+  /** Puts the bellows between the ends of two parts of a tram. */
+  private bridge({ view, front }: NonNullable<Actor['joint']>, rear: Body, blend: number): void {
+    const end = (body: Body, side: number): { x: number; y: number; angle: number } => {
+      const angle = lerpAngle(body.previousAngle, body.angle, blend);
+      const reach = side * (body.halfLength - 2);
+      return { x: lerp(body.previousX, body.x, blend) + Math.cos(angle) * reach, y: lerp(body.previousY, body.y, blend) + Math.sin(angle) * reach, angle };
+    };
+    const [a, b] = [end(front, -1), end(rear, 1)];
+    view.position.set((a.x + b.x) / 2, (a.y + b.y) / 2);
+    view.rotation = lerpAngle(b.angle, a.angle, 0.5) + Math.PI / 2;
+  }
+
   /** Large engines spit flames when they shift up under full power. */
   private burn(actor: Actor, { spec, shifts, gear, throttle }: Vehicle, dt: number): void {
     actor.burning += dt;
@@ -194,18 +239,21 @@ export class Actors {
   }
 
   /** Adds what is new and drops what is gone. */
-  private sync({ vehicles, props, fleetVersion }: World): void {
+  private sync({ vehicles, props, trams, fleetVersion }: World): void {
     this.fleetVersion = fleetVersion;
+    const rolling = new Map((trams?.trams ?? []).flatMap(({ bodies }) => bodies.map((body, i) => [body, { i, front: bodies[i - 1] }] as const)));
     const things = new Map(props.map((prop) => [prop.body, prop]));
     const present = new Set(vehicles);
-    this.actors = this.actors.filter(({ body, vehicle, view, shadow, own }) => {
-      if (vehicle ? present.delete(vehicle) : things.delete(body)) return true;
+    this.actors = this.actors.filter(({ body, vehicle, view, shadow, own, joint }) => {
+      if (vehicle ? present.delete(vehicle) : body.railed ? rolling.delete(body) : things.delete(body)) return true;
+      joint?.view.destroy();
       view.destroy({ children: true });
       shadow.destroy();
       own?.forEach((texture) => texture.destroy(true));
       return false;
     });
     for (const prop of things.values()) this.addProp(prop);
+    for (const [body, { i, front }] of rolling) this.addTram(body, SECTIONS[i].picture, front);
     for (const vehicle of present) this.addVehicle(vehicle);
   }
 
@@ -218,17 +266,35 @@ export class Actors {
     this.actors.push(actor);
   }
 
+  private addTram(body: Body, picture: string, front: Body | undefined): void {
+    const view = new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
+    const actor = this.actor(body, view, null, 9);
+    actor.tilt = Math.PI / 2;
+    this.sprites.lend(picture, (texture) => {
+      if (!view.destroyed) view.texture = actor.shadow.texture = texture;
+    });
+    if (front) {
+      const joint = new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
+      this.sprites.lend('trams/tram_joint', (texture) => {
+        if (!joint.destroyed) joint.texture = texture;
+      });
+      actor.joint = { view: joint, front };
+    }
+    this.actors.push(actor);
+  }
+
   private addVehicle(vehicle: Vehicle): void {
     const { spec, body } = vehicle;
+    const sprite = this.sprites.painted(spec.sprite, vehicle.paint);
     const view = new Container();
-    const brake = this.part(`${spec.sprite}_brake`);
+    const brake = this.part(`${sprite}_brake`);
     // Behind the car: a flame starts under the bumper or right at the tailpipe.
-    const flames = this.sprites.exhausts(spec.sprite).map(({ x, y }) => {
+    const flames = this.sprites.exhausts(sprite).map(({ x, y }) => {
       const flame = new Sprite({ texture: this.sprites.get('effects/flame_small'), anchor: { x: 1, y: 0.5 }, visible: false });
       flame.position.set(x + 1, y);
       return flame;
     });
-    const car = this.part(spec.sprite);
+    const car = this.part(sprite);
     let beacon: Actor['beacon'] = null;
     if (spec.beacon !== null) {
       beacon = { left: this.part('police/lamp'), right: this.part('police/lamp'), shine: this.part('police/glow') };
@@ -239,7 +305,7 @@ export class Actors {
     }
     view.addChild(...flames, car, brake);
     if (beacon) view.addChild(beacon.left, beacon.right);
-    this.actors.push({ ...this.actor(body, view, spec.sprite, 7), car, brake, vehicle, flames, beacon, shifts: vehicle.shifts });
+    this.actors.push({ ...this.actor(body, view, sprite, 7), car, brake, vehicle, flames, beacon, shifts: vehicle.shifts });
   }
 
   private part(name: string): Sprite {
@@ -250,6 +316,6 @@ export class Actors {
     const shadow = silhouette ? this.part(silhouette) : new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
     shadow.tint = 0x000000;
     shadow.alpha = SHADOW_ALPHA;
-    return { body, shadow, shadowOffset, view, shown: false, below: false, car: null, brake: null, vehicle: null, flames: [], burning: Infinity, shifts: 0, version: 0, own: null, beacon: null, flats: [] };
+    return { body, shadow, shadowOffset, view, shown: false, below: false, car: null, brake: null, vehicle: null, flames: [], burning: Infinity, shifts: 0, version: 0, own: null, beacon: null, blinkers: null, tilt: 0, joint: null, flats: [] };
   }
 }

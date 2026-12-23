@@ -104,7 +104,12 @@ export class CityDrawer {
     this.eaves(canvas);
     this.things(canvas);
     if (this.tile.decks.length > 0) {
-      canvas.fill(this.tile.decks, (at, from, to) => darken(canvas, at, from, to, 0.62), DECK * SUN.x, DECK * SUN.y);
+      // Its own ramp carries on at the same height, no shadow falls there.
+      const ramps = new Uint8Array(BLOCK * BLOCK);
+      canvas.fill(this.tile.ups, (at, from, to) => ramps.fill(1, at, at + to - from));
+      canvas.fill(this.tile.decks, (at, from, to) => {
+        for (const end = at + to - from; at < end; at++) if (ramps[at] === 0) canvas.pixels[at] = shade(canvas.pixels[at], 0.62);
+      }, DECK * SUN.x, DECK * SUN.y);
       this.patches(canvas, 1);
       this.lines(canvas, 1);
     }

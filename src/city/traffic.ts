@@ -7,6 +7,7 @@ import type { Impact } from '../physics/solver.ts';
 import { settleVehicle, type DriveInput, type Vehicle } from '../physics/vehicle.ts';
 import type { World } from '../sim/world.ts';
 import { FLAG } from './build.ts';
+import { pickCar, pickPaint } from './fleet.ts';
 import type { City } from './city.ts';
 import { Motorist } from './motorist.ts';
 import { likes, Route, type Crossing } from './route.ts';
@@ -15,6 +16,8 @@ import type { CityWay } from './ways.ts';
 /** Nobody appears or vanishes closer to the player than this, in m, and nobody is kept further away than the second number. */
 const OUT_OF_VIEW = 112;
 const KEPT = 300;
+/** Those who are stuck may vanish closer by, still beyond the picture. */
+const OUT_OF_SIGHT = 75;
 const MOST = 44;
 /** Metres of street per car on a street that everybody likes. */
 const SPACING = 62;
@@ -53,17 +56,15 @@ export class Traffic {
   private readonly city: City;
   private readonly world: World;
   private readonly random: Rng;
-  private readonly cars: readonly string[];
   private readonly byBody = new Map<Body, Motorist>();
   private readonly known = new Map<Body, RoadUser>();
   private step = 0;
   private count = 0;
   private supply = 0;
 
-  constructor(world: World, city: City, cars: readonly string[], seed = 5) {
+  constructor(world: World, city: City, seed = 5) {
     this.world = world;
     this.city = city;
-    this.cars = cars;
     this.random = createRng(seed);
   }
 
@@ -75,7 +76,7 @@ export class Traffic {
     if (this.enabled) {
       if (this.step % 30 === 1) this.supply = this.measure();
       // A place that was just reached fills quickly.
-      const tries = this.world.time < 3 ? 12 : 2;
+      const tries = this.supply - this.motorists.length > 10 ? 8 : 2;
       for (let i = 0; i < tries && this.motorists.length < this.supply; i++) this.send();
     }
     for (const motorist of this.motorists) {
@@ -155,22 +156,33 @@ export class Traffic {
       if (count === 0) continue;
       const lane = Math.min(count - 1, Math.floor((1 - random() * random()) * count));
       const haste = 0.88 + random() * 0.25;
-      const route = new Route(city.ways, random, { road, s, direction }, lane, haste);
+      const main = likes(road.edge.kind) >= 2;
+      const fast = road.edge.speed >= 80;
+      const car = pickCar(city.fleet, random(), (each) => (each.main ? (main ? each.share * (fast ? 2 : 1) : 0) : each.share));
+      const route = new Route(city.ways, random, { road, s, direction }, lane, haste, { main: car.main });
       route.grow(90 * M);
       const [first, second] = route.points;
-      if (!second || !this.isFree(first, Math.max(road.edge.speed / 5, 9) * M)) continue;
-      const spec = world.specOf(this.cars[Math.floor(random() * this.cars.length)]);
+      if (!second || !this.isFree(first, Math.max(road.edge.speed / 5, car.main ? 14 : 9) * M)) continue;
+      const spec = world.specOf(car.id);
       const angle = Math.atan2(second.y - first.y, second.x - first.x);
       const vehicle = world.addVehicle(spec, first.x, first.y, angle);
       const speed = Math.min(first.pace * 0.85, road.edge.speed / 3.6) * M;
       Object.assign(vehicle.body, { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed });
       settleVehicle(vehicle);
       vehicle.driven = true;
+      vehicle.paint = pickPaint(random());
       const motorist = new Motorist(vehicle, route, random, this.count++);
       this.motorists.push(motorist);
       this.byBody.set(vehicle.body, motorist);
       this.follow(motorist);
       this.look(motorist);
+      // Nobody turns up at full speed behind a queue.
+      const room = Math.min(motorist.leader ? motorist.leader.gap - 4 : Infinity, motorist.held ? motorist.to(motorist.held.line) - 1 : Infinity);
+      const safe = Math.sqrt(4 * Math.max(room, 0)) + (motorist.leader?.speed ?? 0);
+      if (safe * M < speed) {
+        Object.assign(vehicle.body, { vx: Math.cos(angle) * safe * M, vy: Math.sin(angle) * safe * M });
+        settleVehicle(vehicle);
+      }
       return;
     }
   }
@@ -185,11 +197,13 @@ export class Traffic {
   }
 
   private clearOut(): void {
+    const { vx, vy } = this.world.player.body;
+    const slow = Math.hypot(vx, vy) < 12 * M;
     for (let i = this.motorists.length - 1; i >= 0; i--) {
       const motorist = this.motorists[i];
       const away = this.distance(motorist.vehicle.body);
-      const useless = motorist.gone || motorist.stuck > 14 || motorist.waited > 60 || (motorist.route.ended && motorist.to(motorist.route.length) < 6);
-      if (this.enabled && away < KEPT && !(useless && away > OUT_OF_VIEW)) continue;
+      const useless = motorist.gone || motorist.stuck > 14 || motorist.waited > 40 || (motorist.route.ended && motorist.to(motorist.route.length) < 6);
+      if (this.enabled && away < KEPT && !(useless && away > (slow ? OUT_OF_SIGHT : OUT_OF_VIEW))) continue;
       this.motorists.splice(i, 1);
       this.byBody.delete(motorist.vehicle.body);
       this.world.removeVehicle(motorist.vehicle);
@@ -340,8 +354,11 @@ export class Traffic {
       const turned = angleDelta(body.angle, Math.atan2(other.vy, other.vx));
       const theirs = Math.hypot(other.vx, other.vy) / M;
       const similar = theirs > 1 && Math.abs(turned) < 0.9;
+      // Who comes to a bridge need not mind what crosses below it.
+      const below = !other.up && crosses(body, other) && (this.city.ground.flagsAt(other.x, other.y) & FLAG.deck) !== 0;
       for (let i = 0; i < line.length; i++) {
-        const { x, y, s } = line[i];
+        const { x, y, s, raised } = line[i];
+        if (raised && below) continue;
         const gone = s - start;
         // The leader's gap can only get shorter along the line.
         if (motorist.leader && gone / M - body.halfLength / M > motorist.leader.gap + other.halfLength / M + 2) return;
@@ -388,7 +405,7 @@ export class Traffic {
     // A queue is no obstacle, but two who face each other have to sort it out.
     const facing = Math.cos(motorist.vehicle.body.angle - leader.body.angle) < -0.6;
     if (waits && stuck < (facing ? 4 + (motorist.turn % 5) : 25)) return;
-    if (leader.gap > 12 || leader.body.mass > 5000) return;
+    if (leader.gap > 12 || leader.body.railed) return;
     const { body } = motorist.vehicle;
     const length = leader.gap + this.widthAcross(leader.body, body.angle + Math.PI / 2) * 2 / M + body.halfLength / M + 1.5;
     const need = body.halfWidth + this.widthAcross(leader.body, body.angle) + 0.35 * M;
@@ -449,7 +466,7 @@ export class Traffic {
       return;
     }
     const s = clamp(spot.s + spot.direction * 7 * M, 0, road.path.length);
-    motorist.route = new Route(ways, this.random, { road, s, direction: spot.direction }, 9, 0.95, { x: body.x, y: body.y });
+    motorist.route = new Route(ways, this.random, { road, s, direction: spot.direction }, 9, 0.95, { main: motorist.route.main, from: { x: body.x, y: body.y } });
     motorist.index = 0;
     motorist.route.grow(80 * M);
     motorist.held = null;

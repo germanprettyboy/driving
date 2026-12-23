@@ -45,6 +45,10 @@ export interface Vehicle {
   driven: boolean;
   /** Blue lights and siren are on. */
   alarm: boolean;
+  /** Indicators: -1 left, 1 right, 2 both. */
+  signal: -1 | 0 | 1 | 2;
+  /** Which of several colours the car is painted in, 0 for the one in its picture. */
+  paint: number;
   steer: number;
   /** Pedals follow the keys with the speed of a foot. */
   throttle: number;
@@ -103,6 +107,8 @@ export function createVehicle(id: number, spec: VehicleSpec, x: number, y: numbe
     damage: createDamage(body),
     driven: false,
     alarm: false,
+    signal: 0,
+    paint: 0,
     steer: 0,
     throttle: 0,
     brake: 0,

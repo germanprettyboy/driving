@@ -366,6 +366,7 @@ def furnish(pack, G, noise):
     gardens(pack, G, room, strew, roll)
     rooftops(pack, G, room, noise, roll)
     trains(pack, G, room, noise, roll)
+    seldom(pack, zones, strew, roll)
     strew(DIRTY, pack.main, pack.main.area / 420, bad=0, gap=0, mark=0)
 
 
@@ -690,6 +691,22 @@ def random_point(shape, roll):
         if shapely.contains_xy(shape, x, y):
             return x, y
     return None
+
+
+# Kinds that hardly any zone asks for, and where one of them may stand now and then.
+SELDOM = [('bench_yellow bench_orange bench_teal bench_purple bench_grey bench_brown chess_giant giant_draughts tree_juniper_small_snow', 'park garden cemetery', 'any'),
+          ('ice_rink chess_giant giant_draughts', 'plaza pedestrian', 'zone'), ('water_wheel', 'park meadow farmland', 'any'),
+          ('racing_car track_lanes', 'stadium recreation_ground industrial retail', 'zone'), ('motorbike_blue manhole_open drain_long bollard_chain', 'retail industrial commercial school', 'zone')]
+
+
+def seldom(pack, zones, strew, roll):
+    for words, names, turn in SELDOM:
+        for kind in kinds(words):
+            if roll.random() > 0.35:
+                continue
+            fitting = [part for name in names.split(' ') for shape in zones.get(name, []) for part in shapely.get_parts(shape) if part.geom_type == 'Polygon' and part.area > SIZE[kind][0] * SIZE[kind][1] * 6]
+            if fitting:
+                strew([kind], roll.choice(fitting).buffer(-0.5), 1, turn=turn)
 
 
 def trains(pack, G, room, noise, roll):

@@ -1,8 +1,10 @@
 import { Rectangle, Texture, type TextureSource } from 'pixi.js';
 import type { ArtBundle } from '../city/bundle.ts';
+import type { Car } from '../physics/cars.ts';
+import { spriteOf } from '../physics/handling.ts';
 import type { Garage } from '../physics/garage.ts';
 import type { Point } from '../physics/polygon.ts';
-import { blankCar, brakeLights, exhaustTips, turnRight, type Pixels } from './car-art.ts';
+import { blankCar, brakeLights, exhaustTips, repaintCar, turnRight, withoutShadow, type Pixels } from './car-art.ts';
 import { pixelTexture } from './pixel-texture.ts';
 import font from '../../assets/sprites/ui/font.json';
 
@@ -11,6 +13,11 @@ const files = import.meta.glob<string>(
   ['/assets/sprites/**/*.png', '/assets/props/*.png', '/assets/cars/*.png', '/assets/roofs/*.png'],
   { eager: true, query: '?url', import: 'default' },
 );
+
+/** Whether there is a finished picture of a car. */
+export function isDrawn(car: Car): boolean {
+  return `/assets/${spriteOf(car)}.png` in files;
+}
 
 const ATLAS_SIZE = 2048;
 /** These repeat across large surfaces or are large themselves and therefore get a texture of their own. */
@@ -67,9 +74,10 @@ export class SpriteLibrary {
   /** There are thousands of props, so only those named in `props` are loaded; everything else need not wait for that list. */
   static async load(garage: Garage, props: Promise<ReadonlySet<string>>): Promise<SpriteLibrary> {
     const library = new SpriteLibrary();
+    const driving = new Set(garage.fleet.flatMap(({ sprite }) => sprite ?? []));
     const loaded = await Promise.all(Object.entries(files).map(async ([path, url]) => {
       const name = path.replace('/assets/', '').replace('sprites/', '').replace('.png', '');
-      if (name.startsWith('props/') && !(await props).has(name)) return [];
+      if (name.startsWith('props/') && !driving.has(name) && !(await props).has(name)) return [];
       return [{ name, image: await loadImage(url) }];
     }));
     const images = loaded.flat();
@@ -80,7 +88,7 @@ export class SpriteLibrary {
       texture.source.addressMode = 'repeat';
       library.textures.set(name, texture);
     }
-    const loose = images.filter(({ name }) => !standsAlone(name) && !name.startsWith('cars/'));
+    const loose = images.filter(({ name }) => !standsAlone(name) && !name.startsWith('cars/') && !driving.has(name));
     library.pack([...loose, ...library.drawCars(garage, new Map(images.map(({ name, image }) => [name, image])))]);
     library.cutFont();
     return library;
@@ -131,6 +139,21 @@ export class SpriteLibrary {
     return this.glyphs.get(character);
   }
 
+  /** The same car in another colour. Made when somebody is first seen in it. */
+  painted(name: string, paint: number): string {
+    if (paint === 0 || !name.startsWith('cars/') || this.standIns.has(name)) return name;
+    const other = `${name}~${paint}`;
+    if (!this.textures.has(other)) {
+      const { car, lights } = this.pixelsOf(name);
+      const pixels = repaintCar(car, paint);
+      this.drawn.set(other, { car: pixels, lights });
+      this.tips.set(other, this.tips.get(name) ?? []);
+      this.textures.set(other, pixelTexture(pixels));
+      this.textures.set(`${other}_brake`, this.get(`${name}_brake`));
+    }
+    return other;
+  }
+
   private pixelsOf(name: string): { car: Pixels; lights: Pixels } {
     const found = this.drawn.get(name);
     if (!found) throw new Error(`${name} is not a car`);
@@ -144,7 +167,7 @@ export class SpriteLibrary {
       const { sprite } = garage.spec(car.id);
       const image = art.get(sprite);
       if (!image) this.standIns.add(sprite);
-      const pixels = image ? turnRight(readPixels(image)) : blankCar(car.length, car.width, groups.indexOf(car.group));
+      const pixels = image ? (car.sprite ? withoutShadow(readPixels(image)) : turnRight(readPixels(image))) : blankCar(car.length, car.width, groups.indexOf(car.group));
       this.tips.set(sprite, exhaustTips(pixels).map(({ x, y }) => ({ x: x - pixels.width / 2, y: y + 0.5 - pixels.height / 2 })));
       const lights = brakeLights(pixels);
       this.drawn.set(sprite, { car: pixels, lights });

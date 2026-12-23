@@ -313,15 +313,9 @@ def land(pack):
         pack.zones[name].append(shape)
     # Dense blocks have paved yards.
     houses_ = pack.near(G['house_tree'])
-    grid = defaultdict(float)
-    step = 50
-    for index in houses_:
-        point = shapely.get_coordinates(shapely.centroid(G['houses'][index]))[0]
-        grid[int(point[0] // step), int(point[1] // step)] += G['house_area'][index]
-    dense = [box(cx * step, cy * step, (cx + 1) * step, (cy + 1) * step) for (cx, cy) in grid
-             if sum(grid.get((cx + i, cy + j), 0) for i in (-1, 0, 1) for j in (-1, 0, 1)) > 0.36 * 9 * step * step]
+    dense = [G['blocks'][index] for index in pack.near(G['blocks_tree'])]
     if dense:
-        pack.add(0.5, 'concrete', unary_union(dense).buffer(20).buffer(-20))
+        pack.add(0.5, 'concrete', unary_union(dense).buffer(6).buffer(-6))
     for (order, surface), shapes in groups.items():
         shape = unary_union([part if part.is_valid else part.buffer(0) for part in shapes])
         if surface == 'water':
@@ -1003,12 +997,26 @@ def index_file(sizes):
                        trees=[furnish.KINDS.index(kind) for kind in FOREST(furnish)]), file)
 
 
+def dense_blocks():
+    """What lies between streets, wherever houses take up a good part of it."""
+    streets = G['lines'][(G['rank'] >= 1) & (G['level'] == 0)]
+    faces = shapely.get_parts(shapely.polygonize([streets]))
+    faces = faces[shapely.area(faces) < 90000]
+    tree = STRtree(faces)
+    built = np.zeros(len(faces))
+    houses_, hits = tree.query(shapely.centroid(G['houses']), predicate='within')
+    np.add.at(built, hits, np.asarray(G['house_area'])[houses_])
+    return faces[built > shapely.area(faces) * 0.34]
+
+
 def main():
     started = time.time()
     load()
     G['middle'] = shapely.get_coordinates(shapely.line_interpolate_point(G['lines'], 0.5, normalized=True))
     import tracks
     G['tracks'] = tracks.build(G)
+    G['blocks'] = dense_blocks()
+    G['blocks_tree'] = STRtree(G['blocks'])
     G['tracks_tree'] = STRtree([track['line'] for track in G['tracks']])
     print('loaded', round(time.time() - started), flush=True)
     places = [(x, y) for y in range(TOP, BOTTOM, PACK) for x in range(LEFT, RIGHT, PACK)]

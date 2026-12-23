@@ -80,6 +80,10 @@ function fromSheet(car: Car): Record<CarKey, number> {
   };
 }
 
+export function spriteOf({ sprite, number }: Pick<Car, 'sprite' | 'number'>): string {
+  return sprite ?? `cars/car_${String(number).padStart(3, '0')}`;
+}
+
 /** Works out how a car drives. Values that were set by hand win. */
 export function specOf(car: Car, handling: Handling): VehicleSpec {
   const own = handling.cars[car.id] ?? {};
@@ -98,7 +102,7 @@ export function specOf(car: Car, handling: Handling): VehicleSpec {
   return {
     id: car.id,
     name: car.name,
-    sprite: `cars/car_${String(car.number).padStart(3, '0')}`,
+    sprite: spriteOf(car),
     length: car.length,
     width: car.width,
     outline: car.outline,

@@ -87,6 +87,15 @@ export class Game {
           if (police) police.enabled = !police.enabled;
         },
       },
+      ...(this.world.traffic
+        ? [{
+            label: () => `traffic: ${this.world.traffic?.enabled ? 'on' : 'off'}`,
+            run: () => {
+              const { traffic, trams } = this.world;
+              if (traffic && trams) trams.enabled = traffic.enabled = !traffic.enabled;
+            },
+          }]
+        : []),
       { label: () => `sound: ${this.sound.muted ? 'off' : 'on'}`, run: () => this.toggleSound() },
       {
         label: () => `speed effects: ${renderer.camera.lively ? 'on' : 'off'}`,

@@ -5,6 +5,7 @@ import { createPolygon, type Point, type Polygon } from '../physics/polygon.ts';
 import type { World } from '../sim/world.ts';
 import { CHUNK, type BuiltTile } from './build.ts';
 import { noise } from './canvas.ts';
+import { pickCar, pickPaint, type TrafficCar } from './fleet.ts';
 import { CityGround, CityTerrain } from './ground.ts';
 import type { CityIndex } from './tile.ts';
 import { Rails } from './trams.ts';
@@ -35,8 +36,8 @@ export interface CityOptions {
   index: CityIndex;
   catalog: Catalog;
   spawn: Spawn;
-  /** Cars that may stand at the kerb. */
-  parked: readonly string[];
+  /** Who drives and parks here. */
+  fleet: readonly TrafficCar[];
 }
 
 /** A whole city of which only the surroundings of the player exist. Somebody else brings the tiles, see `link.ts`. */
@@ -51,17 +52,16 @@ export class City {
   readonly ways = new CityWays();
   readonly rails = new Rails();
   private readonly catalog: Catalog;
-  /** Cars that stand at the kerb and drive around. */
-  readonly parked: readonly string[];
+  readonly fleet: readonly TrafficCar[];
   private readonly chunks = new Map<number, Chunk>();
   private strays: Body[] = [];
   private place = '';
   private due: { column: number; row: number; away: number }[] = [];
 
-  constructor({ index, catalog, parked }: CityOptions) {
+  constructor({ index, catalog, fleet }: CityOptions) {
     this.index = index;
     this.catalog = catalog;
-    this.parked = parked;
+    this.fleet = fleet;
     this.size = index.tile * M;
     this.columns = (index.right - index.left) / index.tile;
     this.rows = (index.bottom - index.top) / index.tile;
@@ -213,8 +213,9 @@ export class City {
     for (let i = carStarts[place] * 3; i < carStarts[place + 1] * 3; i += 3) {
       const [cx, cy] = [cars[i] + left, cars[i + 1] + top];
       if (Math.hypot(cx - x, cy - y) < 5 * M) continue;
-      const spec = world.specOf(this.parked[Math.floor(noise(cx, cy) * this.parked.length)]);
-      const { body } = world.addVehicle(spec, cx, cy, cars[i + 2]);
+      const vehicle = world.addVehicle(world.specOf(pickCar(this.fleet, noise(cx, cy), ({ parks }) => parks).id), cx, cy, cars[i + 2]);
+      vehicle.paint = pickPaint(noise(cy, cx));
+      const { body } = vehicle;
       body.resting = true;
       chunk.bodies.push(body);
     }

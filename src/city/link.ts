@@ -2,6 +2,7 @@ import type { Catalog, GameMap, Spawn } from '../map/types.ts';
 import { ArtBundle } from './bundle.ts';
 import type { City } from './city.ts';
 import { cityMap } from './city.ts';
+import type { TrafficCar } from './fleet.ts';
 import type { CityIndex } from './tile.ts';
 import type { Answer, BlockPictures, Order, Setup } from './worker.ts';
 
@@ -39,10 +40,10 @@ export class CityLink {
   }
 
   /** Reads the index and waits until the surroundings of the start are there. */
-  static async open(catalog: Catalog, spawn: Spawn, parked: readonly string[]): Promise<CityLink> {
+  static async open(catalog: Catalog, spawn: Spawn, fleet: readonly TrafficCar[]): Promise<CityLink> {
     const base = new URL(`${import.meta.env.BASE_URL}munich/`, location.href).href;
     const index = (await (await fetch(`${base}index.json`)).json()) as CityIndex;
-    const link = new CityLink(cityMap({ index, catalog, spawn, parked }), { type: 'setup', base, index, surfaces: catalog.surfaces, props: catalog.props });
+    const link = new CityLink(cityMap({ index, catalog, spawn, fleet }), { type: 'setup', base, index, surfaces: catalog.surfaces, props: catalog.props });
     await Promise.all(link.city.wanted(spawn.x, spawn.y, 7000).map(({ column, row }) => link.load(column, row)));
     return link;
   }

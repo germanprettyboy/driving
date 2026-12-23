@@ -6,7 +6,7 @@ import { buildTile, settleTile } from '../src/city/build.ts';
 import { cityMap, type City } from '../src/city/city.ts';
 import { readFromPack, type CityIndex, type Tile } from '../src/city/tile.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
-import { CATALOG, GARAGE, PARKED } from '../src/data.ts';
+import { CATALOG, GARAGE, trafficOf } from '../src/data.ts';
 import { NO_INPUT, type DriveInput } from '../src/physics/vehicle.ts';
 import { World } from '../src/sim/world.ts';
 
@@ -50,7 +50,7 @@ export class CityLab {
   private readonly reach: number;
 
   constructor(x: number, y: number, angle: number, { police = null as PoliceRules | null, vehicle = 'aal', reach = 330 * M, seed = 1 } = {}) {
-    const map = cityMap({ index: INDEX, catalog: CATALOG, spawn: { vehicle, x, y, angle }, parked: PARKED });
+    const map = cityMap({ index: INDEX, catalog: CATALOG, spawn: { vehicle, x, y, angle }, fleet: trafficOf() });
     this.city = map.city as City;
     this.reach = reach;
     this.supply(x, y);

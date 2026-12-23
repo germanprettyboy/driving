@@ -7,6 +7,7 @@ import { Actors } from './actors.ts';
 import type { CityLink } from '../city/link.ts';
 import { Camera, type Focus } from './camera.ts';
 import { CityScenery } from './city-scenery.ts';
+import { LightsLayer } from './lights-layer.ts';
 import { Effects } from './effects.ts';
 import { HurtLayer } from './hurt-layer.ts';
 import { PixelStage } from './pixel-stage.ts';
@@ -37,6 +38,7 @@ export class GameRenderer {
   private readonly nothing = new Container();
   private scenery: Scenery | null = null;
   city: CityScenery | null = null;
+  private lights: LightsLayer | null = null;
   private actors: Actors | null = null;
   private effects: Effects | null = null;
   private gear: PoliceGear | null = null;
@@ -68,6 +70,7 @@ export class GameRenderer {
     // Under the cars and above the roofs.
     this.gear = new PoliceGear(this.stage.actors.world, this.stage.sky.world, sprites);
     this.actors = new Actors(this.stage.actors.world, world, sprites, this.city?.decks);
+    if (link) this.lights = new LightsLayer(this.stage.actors.world, link.city.ways);
     // After the actors, so that smoke and sparks cover the cars.
     this.effects = new Effects(this.stage.ground.world, this.stage.actors.world, sprites);
     this.camera.jumpTo(this.focusOn(world, 1));
@@ -107,6 +110,7 @@ export class GameRenderer {
     this.scenery?.look(focus.x, focus.y, dt);
     this.scenery?.cull(...area);
     this.actors?.update(world, blend, dt, ...area);
+    this.lights?.update(this.city?.inside === true, ...area);
     this.gear?.update(world, blend);
     this.stage.draw(this.renderer, camera, view, focus.x, focus.y);
 
