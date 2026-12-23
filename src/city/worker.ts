@@ -3,7 +3,7 @@ import { groundArt, type CityArt } from './art.ts';
 import { ArtBundle, fetchBytes, inflate } from './bundle.ts';
 import { buildTile, settleTile, transferables, type BuiltTile } from './build.ts';
 import type { Texture } from './canvas.ts';
-import { BLOCK, CityDrawer, REACH } from './draw.ts';
+import { besideBlock, BLOCK, CityDrawer, REACH } from './draw.ts';
 import { readFromPack, type CityIndex, type Tile } from './tile.ts';
 
 export interface Setup {
@@ -31,8 +31,8 @@ export interface BlockPictures {
 export type Answer = { id: number; tile?: BuiltTile; block?: BlockPictures; error?: string };
 
 /** So many tiles and unzipped packs are remembered. */
-const TILES = 14;
-const PACKS = 3;
+const TILES = 20;
+const PACKS = 4;
 /** How well a bridge hides what is below it, up to 255. */
 const DECK_HIDES = 219;
 
@@ -86,8 +86,13 @@ function tileAt(column: number, row: number): Promise<{ tile: Tile; drawer: City
 async function draw(column: number, row: number, inside: boolean): Promise<BlockPictures> {
   const size = setup.index.tile * 20;
   const across = size / BLOCK;
-  const { drawer } = await tileAt(Math.floor(column / across), Math.floor(row / across));
+  const [tileColumn, tileRow] = [Math.floor(column / across), Math.floor(row / across)];
+  let { drawer } = await tileAt(tileColumn, tileRow);
   const [left, top] = [(column % across) * BLOCK, (row % across) * BLOCK];
+  const { index } = setup;
+  const [columns, rows] = [(index.right - index.left) / index.tile, (index.bottom - index.top) / index.tile];
+  const beside = inside ? [] : besideBlock(left, top, size).map(([dx, dy]) => [tileColumn + dx, tileRow + dy]).filter(([x, y]) => x >= 0 && y >= 0 && x < columns && y < rows);
+  for (const neighbour of await Promise.all(beside.map(([x, y]) => tileAt(x, y)))) drawer = drawer.withThings(neighbour.drawer, left, top);
   if (!inside) await Promise.all([...drawer.kindsAt(left, top, REACH)].map(propArt));
   const bytes = (pixels: Uint32Array | null): Uint8Array | null => pixels && new Uint8Array(pixels.buffer);
   return {

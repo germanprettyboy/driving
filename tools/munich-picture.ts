@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { groundArt, type CityArt } from '../src/city/art.ts';
 import { shade, toTexture, type Texture } from '../src/city/canvas.ts';
-import { BLOCK, CityDrawer } from '../src/city/draw.ts';
+import { besideBlock, BLOCK, CityDrawer } from '../src/city/draw.ts';
 import { readPack, type CityIndex, type Tile } from '../src/city/tile.ts';
 import { decodePng, encodePng } from './png.ts';
 
@@ -66,8 +66,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const [column, row] = [Math.floor((bx * BLOCK) / size), Math.floor((by * BLOCK) / size)];
       const tile = loadTile(column, row);
       if (!tile) continue;
-      const drawer = new CityDrawer(tile, size, art);
       const [x, y] = [bx * BLOCK - column * size, by * BLOCK - row * size];
+      let drawer = new CityDrawer(tile, size, art);
+      for (const [dx, dy] of besideBlock(x, y, size)) {
+        const beside = loadTile(column + dx, row + dy);
+        if (beside) drawer = drawer.withThings(new CityDrawer(beside, size, art), x, y);
+      }
       const time = <T>(name: keyof typeof spent, work: () => T): T => {
         const start = performance.now();
         const result = work();

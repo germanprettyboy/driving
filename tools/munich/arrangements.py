@@ -1460,7 +1460,7 @@ def _(p):
     line(p, 'tree_ash_snow tree_hornbeam_snow tree_elm_snow tree_rowan_snow tree_hazel_snow', 6.0, y=-6.0)
     line(p, 'tree_aspen_snow tree_locust_snow tree_sycamore_snow tree_pear_snow tree_fig_snow', 6.0)
     line(p, 'tree_mulberry_snow tree_tulip_tree_snow tree_ginkgo_snow tree_catalpa_snow tree_oak_red_snow', 6.0, y=6.0)
-    p.one('=tree_whitebeam_snow', 15.0, -3.0).one('=tree_snowy', 15.0, 3.0).pair('=heap_snow', 6.0, 3.0)
+    p.one('=tree_whitebeam_snow', 15.0, -3.0).one('=tree_snowy', 15.0, 3.0).one('=tree_juniper_small_snow', -15.0, -3.0).one('=tree_bare_snow', -15.0, 3.0).pair('=heap_snow', 6.0, 3.0)
 
 
 @scene('snowy_conifers', 'Snowed-in conifers', 'Markets', 'winter', 'free', 'grass')

@@ -26,7 +26,8 @@ ODD = having('fallen')
 SNOWY = having('snow', (ODD,))
 AUTUMN = having('autumn', (SNOWY, ODD))
 PALMS = having('palm')
-BARE = having('bare dead')
+# Snow lies only where winter is staged.
+BARE = ['tree_bare_a' if name == 'tree_bare_snow' else name for name in having('bare dead')]
 CONIFERS = having('pine cedar douglas juniper thuja yew spruce fir_ larch christmas', (SNOWY, AUTUMN))
 FRUIT = having('apple plum pear cherry peach orange lemon olive almond fig mulberry walnut', (SNOWY, AUTUMN))
 BLOSSOM = having('magnolia jacaranda hawthorn laburnum crape flame tulip', (SNOWY, AUTUMN, FRUIT))
@@ -805,7 +806,7 @@ def random_point(shape, roll):
 
 
 # Kinds that hardly any zone asks for, and where one of them may stand now and then.
-SELDOM = [('mosaic_star8_large mosaic_rings_red_large mosaic_star5_small mosaic_sectors_small', 'school pedestrian plaza', 'zone'), ('tree_juniper_small_snow', 'park garden cemetery', 'any'),
+SELDOM = [('mosaic_star8_large mosaic_rings_red_large mosaic_star5_small mosaic_sectors_small', 'school pedestrian plaza', 'zone'), ('tree_juniper_small', 'park garden cemetery', 'any'),
           ('water_wheel', 'park meadow farmland', 'any'),
           ('track_lanes', 'stadium recreation_ground industrial retail', 'zone'), ('drain_long', 'retail industrial commercial school', 'zone')]
 

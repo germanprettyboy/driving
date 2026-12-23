@@ -3,7 +3,7 @@ import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { CityArt } from './art.ts';
 import { blots, Canvas, colour, mix, noise, shade } from './canvas.ts';
 import { drawRoof, roofCorner } from './roofs.ts';
-import { ROOF, type Stroke, type Tile } from './tile.ts';
+import { ROOF, type Stroke, type Tile, type TileProp } from './tile.ts';
 
 /** Edge length of one picture. */
 export const BLOCK = 500;
@@ -13,7 +13,6 @@ const TALLEST = 420;
 /** Height of a crown of leaves above the ground in px, as far as its shadow is concerned. */
 const TREE = 26;
 const DECK = 80;
-/** Crowns, signs and shadows reach this far. */
 /** The largest picture reaches further: a block needs everything whose middle is this close. */
 export const REACH = 330;
 
@@ -74,18 +73,36 @@ function darken(canvas: Canvas, at: number, from: number, to: number, strength: 
   for (const end = at + to - from; at < end; at++) canvas.pixels[at] = shade(canvas.pixels[at], strength);
 }
 
+/** Neighbouring tiles, as steps of columns and rows, whose things may reach into a block. */
+export function besideBlock(left: number, top: number, size: number): [dx: number, dy: number][] {
+  const steps = (at: number): number[] => [0, ...(at < REACH ? [-1] : []), ...(at + BLOCK > size - REACH ? [1] : [])];
+  return steps(top).flatMap((dy) => steps(left).map((dx): [number, number] => [dx, dy])).filter(([dx, dy]) => dx !== 0 || dy !== 0);
+}
+
 export class CityDrawer {
   private readonly tile: Tile;
   private readonly art: CityArt;
   /** Corner of the tile in px of the city. */
-  private readonly x: number;
-  private readonly y: number;
+  private x: number;
+  private y: number;
 
   constructor(tile: Tile, size: number, art: CityArt) {
     this.tile = tile;
     this.art = art;
     this.x = tile.column * size;
     this.y = tile.row * size;
+  }
+
+  /** The same tile with things of a neighbour that reach into a block, so that no crown ends where a tile does. */
+  withThings(from: CityDrawer, left: number, top: number): CityDrawer {
+    const [dx, dy] = [from.x - this.x, from.y - this.y];
+    const guests = from.tile.props
+      .map((prop): TileProp => ({ ...prop, x: prop.x + dx, y: prop.y + dy }))
+      .filter(({ x, y }) => x > left - REACH && y > top - REACH && x < left + BLOCK + REACH && y < top + BLOCK + REACH);
+    if (guests.length === 0) return this;
+    const both = new CityDrawer({ ...this.tile, props: [...this.tile.props, ...guests] }, 0, this.art);
+    [both.x, both.y] = [this.x, this.y];
+    return both;
   }
 
   /** Everything that lies or stands on the ground. With `inside` the tunnels below it instead. */
