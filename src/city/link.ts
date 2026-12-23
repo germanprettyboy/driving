@@ -1,3 +1,4 @@
+import type { Gazetteer } from '../chart/atlas.ts';
 import type { Catalog, GameMap, Spawn } from '../map/types.ts';
 import { ArtBundle } from './bundle.ts';
 import type { City } from './city.ts';
@@ -17,14 +18,20 @@ export class CityLink {
   readonly map: GameMap;
   /** Pictures for the things that the game draws itself. */
   readonly art: Promise<ArtBundle>;
+  /** Folder of the packs, with a slash at the end. */
+  readonly base: string;
+  /** Names of places and good spots to start from. */
+  readonly gazetteer: Gazetteer;
   private readonly workers: Worker[];
   private readonly waiting = new Map<number, (answer: Answer) => void>();
   private readonly ordered = new Set<string>();
   private nextId = 1;
 
-  private constructor(map: GameMap, setup: Setup) {
+  private constructor(map: GameMap, setup: Setup, gazetteer: Gazetteer) {
     this.map = map;
     this.city = map.city as City;
+    this.base = setup.base;
+    this.gazetteer = gazetteer;
     this.art = ArtBundle.load(`${setup.base}art.bin`);
     const count = Math.min(Math.max((navigator.hardwareConcurrency || 4) - 2, 2), 4);
     this.workers = Array.from({ length: count }, () => {
@@ -42,8 +49,8 @@ export class CityLink {
   /** Reads the index and waits until the surroundings of the start are there. */
   static async open(catalog: Catalog, spawn: Spawn, fleet: readonly TrafficCar[]): Promise<CityLink> {
     const base = new URL(`${import.meta.env.BASE_URL}munich/`, location.href).href;
-    const index = (await (await fetch(`${base}index.json`)).json()) as CityIndex;
-    const link = new CityLink(cityMap({ index, catalog, spawn, fleet }), { type: 'setup', base, index, surfaces: catalog.surfaces, props: catalog.props });
+    const [index, gazetteer] = (await Promise.all(['index', 'map'].map(async (name) => (await fetch(`${base}${name}.json`)).json()))) as [CityIndex, Gazetteer];
+    const link = new CityLink(cityMap({ index, catalog, spawn, fleet }), { type: 'setup', base, index, surfaces: catalog.surfaces, props: catalog.props }, gazetteer);
     await Promise.all(link.city.wanted(spawn.x, spawn.y, 7000).map(({ column, row }) => link.load(column, row)));
     return link;
   }

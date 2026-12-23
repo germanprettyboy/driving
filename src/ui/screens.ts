@@ -9,7 +9,9 @@ const HELP: readonly [string, string][] = [
   ['W A S D / arrows', 'drive'],
   ['Space', 'handbrake'],
   ['C', 'choose a car'],
+  ['M', 'map, pick where to start'],
   ['R', 'back to start'],
+  ['G / X', 'god mode / random start'],
   ['+ / -', 'wanted level'],
   ['N', 'sound on / off'],
   ['T', 'debug and tuning'],
@@ -48,12 +50,14 @@ export class TitleScreen extends Sheet {
   private readonly prompt: PixelText;
   private readonly help: [PixelText, PixelText][];
   private readonly credit: PixelText;
+  private readonly choices: PixelText;
 
   constructor(sprites: SpriteLibrary, credit: string) {
     super();
     this.title = this.addText(new PixelText(sprites, { size: 5, align: 'centre', colour: '#ffd23e' })).set(TITLE);
     this.prompt = this.addText(new PixelText(sprites, { size: 2, align: 'centre' })).set('press any key');
     this.credit = this.addText(new PixelText(sprites, { align: 'centre', colour: '#8f929c' })).set(credit);
+    this.choices = this.addText(new PixelText(sprites, { align: 'centre', colour: '#9be38a' }));
     this.help = HELP.map(([keys, meaning]) => [
       this.addText(new PixelText(sprites, { align: 'right', colour: '#ffd23e' })).set(keys),
       this.addText(new PixelText(sprites)).set(meaning),
@@ -63,14 +67,20 @@ export class TitleScreen extends Sheet {
   override place(view: View): void {
     super.place(view);
     const middle = Math.round(view.width / 2);
-    this.title.position.set(middle, Math.round(view.height * 0.18));
-    this.prompt.position.set(middle, Math.round(view.height * 0.42));
+    this.title.position.set(middle, Math.round(view.height * 0.12));
+    this.prompt.position.set(middle, Math.round(view.height * 0.35));
+    this.choices.position.set(middle, Math.round(view.height * 0.35) + 22);
     this.credit.position.set(middle, view.height - 12 - insetsOf(view).bottom);
     this.help.forEach(([keys, meaning], i) => {
-      const y = Math.round(view.height * 0.53) + i * 13;
+      const y = Math.round(view.height * 0.48) + i * 12;
       keys.position.set(middle - 8, y);
       meaning.position.set(middle + 8, y);
     });
+  }
+
+  /** What the player has chosen for the start. */
+  tell(choices: readonly string[]): void {
+    this.choices.set(choices.join('  -  '));
   }
 
   blink(seconds: number): void {
@@ -94,9 +104,10 @@ export class PauseMenu extends Sheet {
   override place(view: View): void {
     super.place(view);
     const middle = Math.round(view.width / 2);
-    const top = Math.round(view.height * 0.12);
+    const top = Math.round(view.height * 0.05);
+    const step = Math.min(Math.floor((view.height - top - 40) / this.lines.length), 22);
     this.heading.position.set(middle, top);
-    this.lines.forEach((line, i) => line.position.set(middle, top + 44 + i * 22));
+    this.lines.forEach((line, i) => line.position.set(middle, top + 32 + i * step));
   }
 
   open(): void {

@@ -204,10 +204,15 @@ export class World {
 
   /** Puts the player back where everything started, car and driver as good as new, and nobody after them. */
   resetPlayer(): void {
-    const { x, y, angle } = this.map.playerSpawn;
+    this.movePlayer(this.map.playerSpawn);
+  }
+
+  /** Puts the player somewhere else, car and driver as good as new, and nobody after them. */
+  movePlayer({ x, y, angle }: Point & { angle: number }): void {
     this.police?.standDown();
     this.repairPlayer();
     placeBody(this.player.body, x, y, angle);
+    this.levels.update(this.player.body, true);
     settleVehicle(this.player);
   }
 

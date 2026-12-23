@@ -29,6 +29,8 @@ export class Driver {
   health = FULL_HEALTH;
   /** Rest brings health back up to here only. */
   ceiling = FULL_HEALTH;
+  /** Nothing hurts while this is on. */
+  invincible = false;
   private sinceHurt = Infinity;
   private crash = { forward: 0, side: 0, age: Infinity, harm: 0 };
 
@@ -41,7 +43,7 @@ export class Driver {
    * `intrusion` how many metres the bodywork came in at the seat. Returns the health it cost.
    */
   jolt(forward: number, side: number, protection: number, intrusion: number): number {
-    if (this.dead) return 0;
+    if (this.dead || this.invincible) return 0;
     const { crash } = this;
     if (crash.age > ONE_CRASH) Object.assign(crash, { forward: 0, side: 0, age: 0, harm: 0 });
     crash.forward += forward;

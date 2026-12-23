@@ -151,7 +151,7 @@ export interface Tile {
   underpasses: Underpass[];
 }
 
-class Reader {
+export class Reader {
   private at = 0;
   private readonly bytes: Uint8Array;
 

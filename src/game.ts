@@ -1,6 +1,9 @@
 import { CITY_CREDIT, STEP } from './config.ts';
+import { Chart } from './chart/chart.ts';
+import { CityPieces, SmallPieces } from './chart/pieces.ts';
 import type { CityLink } from './city/link.ts';
 import { FixedClock } from './core/clock.ts';
+import { PIXELS_PER_METRE } from './core/units.ts';
 import { CATALOG, GARAGE, POLICE } from './data.ts';
 import { DebugOverlay } from './debug/debug-overlay.ts';
 import { FrameStats } from './debug/frame-stats.ts';
@@ -8,17 +11,20 @@ import { TuningPanel } from './debug/tuning-panel.ts';
 import { Input } from './input/input.ts';
 import type { GameMap } from './map/types.ts';
 import { GameRenderer } from './render/game-renderer.ts';
+import { Notes } from './render/notes.ts';
 import { DamagePanel } from './render/damage-panel.ts';
 import { Hud } from './render/hud.ts';
 import { Stars } from './render/stars.ts';
 import type { SpriteLibrary } from './render/sprites.ts';
 import { Sound } from './audio/sound.ts';
+import type { Point } from './physics/polygon.ts';
+import { loadSettings, saveSettings } from './settings.ts';
 import { World } from './sim/world.ts';
 import { isFullScreen, toggleFullScreen } from './ui/full-screen.ts';
 import { GarageScreen } from './ui/garage-screen.ts';
 import { CapturedScreen, PauseMenu, TitleScreen } from './ui/screens.ts';
 
-type Mode = 'title' | 'driving' | 'paused' | 'garage' | 'dead' | 'captured';
+type Mode = 'title' | 'driving' | 'paused' | 'garage' | 'dead' | 'captured' | 'map';
 
 /** The deadly crash is seen and heard for this long, then everything is cut off for the second number of seconds. */
 const LAST_SIGHT = 0.12;
@@ -26,6 +32,8 @@ const VOID_SECONDS = 5;
 /** The screen after a capture stays this long; a key ends it after the second number of seconds. */
 const CAPTURED_SECONDS = 4.5;
 const CAPTURED_LEAST = 1.2;
+/** The marker is gone when the player comes this close to it. */
+const ARRIVED = 45 * PIXELS_PER_METRE;
 
 /** Connects input, simulation, picture and sound. */
 export class Game {
@@ -48,6 +56,15 @@ export class Game {
   private readonly tuning: TuningPanel;
   /** Brings the city, if the map is one. */
   private readonly link: CityLink | null;
+  readonly settings = loadSettings();
+  readonly chart: Chart;
+  private readonly notes: Notes;
+  /** Where the player wants to go. */
+  marker: Point | null = null;
+  /** Whether the map was opened on the title screen, to pick a start. */
+  private isPicking = false;
+  /** The player has been put somewhere and still has to be set onto a street, once the streets are there. */
+  private arriving: 'exact' | 'near' | null = null;
   private lastFrame = 0;
   /** Seconds since the driver died or was captured. */
   private gone = 0;
@@ -65,7 +82,7 @@ export class Game {
     this.menu = new PauseMenu(sprites, [
       { label: () => 'resume', run: () => this.resume() },
       {
-        label: () => 'back to start',
+        label: () => (this.settings.random ? 'start somewhere else' : 'back to start'),
         run: () => {
           this.reset();
           this.resume();
@@ -79,7 +96,10 @@ export class Game {
           this.resume();
         },
       },
+      { label: () => 'map', run: () => this.openMap() },
       { label: () => 'choose a car', run: () => this.openGarage() },
+      { label: () => `god mode: ${this.settings.god ? 'on' : 'off'}`, run: () => this.toggleGod() },
+      { label: () => `random start: ${this.settings.random ? 'on' : 'off'}`, run: () => this.setRandom(!this.settings.random) },
       {
         label: () => `police: ${this.world.police?.enabled ? 'on' : 'off'}`,
         run: () => {
@@ -115,15 +135,31 @@ export class Game {
       },
     ]);
     renderer.camera.lively = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.notes = new Notes(sprites);
+    this.chart = new Chart({
+      world: this.world,
+      credit: map.city ? CITY_CREDIT : '',
+      name: map.name,
+      labels: link?.gazetteer.labels ?? [],
+      close: () => this.closeMap(),
+      start: (place) => this.startAt(place),
+      mark: (place) => {
+        this.marker = place;
+      },
+      marker: () => this.marker,
+      random: () => this.settings.random,
+      setRandom: (on) => this.setRandom(on),
+    }, link ? new CityPieces(link.base, link.city.index, link.gazetteer) : new SmallPieces(map));
     this.debug = new DebugOverlay(renderer, sprites);
     this.cars = new GarageScreen(sprites, GARAGE, (id) => {
       this.changeCar(id);
       this.resume();
     });
     this.tuning = new TuningPanel(GARAGE, this.world.player.spec.id);
-    renderer.overlay.addChild(this.hud.root, this.panel.root, this.stars.root, this.title.root, this.menu.root, this.cars.root, this.captured.root);
+    renderer.overlay.addChild(this.hud.root, this.notes.root, this.panel.root, this.stars.root, this.title.root, this.menu.root, this.cars.root, this.captured.root);
     renderer.onResize = (ui) => {
       this.hud.place(ui);
+      this.notes.place(ui);
       this.panel.place(ui);
       this.stars.place(ui);
       this.title.place(ui);
@@ -133,6 +169,10 @@ export class Game {
     };
     renderer.onResize(renderer.ui);
     this.title.root.visible = true;
+    this.world.driver.invincible = this.settings.god;
+    if (this.settings.random) this.reset();
+    else if (this.settings.start?.map === map.id) this.travel(this.settings.start.place, 'exact');
+    this.tellChoices();
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause();
@@ -162,6 +202,7 @@ export class Game {
     this.link?.follow(body.x, body.y, body.vx, body.vy);
     // After a jump across the city the world stands still until the place is there.
     const isThere = this.link?.city.isReady(body.x, body.y) ?? true;
+    if (this.arriving && isThere) this.arrive();
     if (driving && isThere) {
       const controls = this.input.drive();
       for (let steps = this.clock.advance(dt); steps > 0; steps--) this.world.step(controls, STEP);
@@ -171,9 +212,18 @@ export class Game {
     this.hud.update(this.world.player);
     this.panel.update(this.world.player, this.world.events, driving ? dt : 0);
     this.stars.update(this.world.police, driving ? dt : 0);
+    if (this.marker && Math.hypot(this.marker.x - body.x, this.marker.y - body.y) < ARRIVED) {
+      this.marker = null;
+      this.notes.say('you are there');
+    }
+    this.notes.root.visible = driving || this.mode === 'title';
+    this.notes.update(body, this.marker, this.settings.god && driving, driving && !isThere, dt);
     this.debug.update(this.world, this.renderer, this.stats, dt);
     this.sound.update(this.world, driving);
-    this.renderer.draw(this.world, this.clock.blend, driving ? Math.min(dt, 0.1) : 0);
+    if (this.mode === 'map') {
+      const { steer, throttle, brake } = this.input.drive();
+      this.chart.update(Math.min(dt, 0.1), steer, throttle - brake, seconds);
+    } else this.renderer.draw(this.world, this.clock.blend, driving ? Math.min(dt, 0.1) : 0);
     this.world.events.length = 0;
     // The void takes real seconds, even on a computer that draws slowly.
     this.mourn(Math.min(dt, this.mode === 'dead' ? 1 : 0.1));
@@ -228,8 +278,18 @@ export class Game {
     }
     if (actions.has('debug')) this.tuning.visible = this.debug.visible = !this.debug.visible;
     if (actions.has('mute')) this.toggleSound();
+    if (this.mode === 'map') {
+      if (actions.has('menu') || actions.has('map')) this.closeMap();
+      else if (actions.has('confirm')) this.chart.go();
+      if (actions.has('more')) this.chart.zoomBy(1 / 1.8);
+      if (actions.has('less')) this.chart.zoomBy(1.8);
+      return;
+    }
+    if (actions.has('god') && this.mode !== 'garage') this.toggleGod();
     if (this.mode === 'title') {
-      if (!anyKey) return;
+      if (actions.has('map')) return this.openMap();
+      if (actions.has('random')) return this.setRandom(!this.settings.random);
+      if (!anyKey || actions.has('god')) return;
       this.title.root.visible = false;
       this.mode = 'driving';
       return;
@@ -240,6 +300,7 @@ export class Game {
       if (actions.has('less')) this.world.police?.adjust(-1);
       if (actions.has('menu')) this.pause();
       else if (actions.has('cars')) this.openGarage();
+      else if (actions.has('map')) this.openMap();
       return;
     }
     if (actions.has('menu') || (this.mode === 'garage' && actions.has('cars'))) this.resume();
@@ -282,12 +343,110 @@ export class Game {
   }
 
   private reset(): void {
+    const { starts } = this.link?.gazetteer ?? {};
+    if (this.settings.random && starts) {
+      const [x, y, angle] = starts[Math.floor(Math.random() * starts.length)];
+      this.travel({ x, y, angle }, 'exact');
+      return;
+    }
     this.world.resetPlayer();
     this.forgetCrash();
     this.renderer.camera.jumpTo(this.world.player.body);
   }
 
+  /** Puts the player somewhere else in the city. The world waits until the place is there. */
+  private travel(place: Point & { angle: number }, how: 'exact' | 'near'): void {
+    Object.assign(this.world.map.playerSpawn, { x: place.x, y: place.y, angle: place.angle });
+    this.arriving = how;
+    this.world.resetPlayer();
+    this.forgetCrash();
+    this.renderer.camera.jumpTo(this.world.player.body);
+  }
+
+  private arrive(): void {
+    const { map, player } = this.world;
+    if (this.arriving === 'near') {
+      const place = map.city ? map.city.streetNear(player.body.x, player.body.y) : roadNear(map, player.body);
+      if (place) Object.assign(map.playerSpawn, place);
+      const { x, y, angle } = map.playerSpawn;
+      if (map.city) this.settings.start = { map: map.id, place: { x, y, angle } };
+      saveSettings(this.settings);
+      this.world.resetPlayer();
+      this.renderer.camera.jumpTo(this.world.player.body);
+    }
+    this.arriving = null;
+    map.city?.enter(this.world);
+  }
+
+  /** A place that the player has picked on the map becomes the start. */
+  private startAt(place: Point): void {
+    this.settings.random = false;
+    this.marker = null;
+    this.travel({ ...place, angle: 0 }, 'near');
+    this.isPicking = false;
+    this.closeMap();
+  }
+
+  private openMap(): void {
+    this.isPicking = this.mode === 'title';
+    this.mode = 'map';
+    this.menu.root.visible = this.title.root.visible = false;
+    this.chart.open(this.isPicking ? 'pick' : 'look');
+    this.sound.update(this.world, false);
+  }
+
+  private closeMap(): void {
+    this.chart.close();
+    if (!this.isPicking) return this.resume();
+    this.mode = 'title';
+    this.title.root.visible = true;
+    this.tellChoices();
+  }
+
+  private toggleGod(): void {
+    this.settings.god = this.world.driver.invincible = !this.settings.god;
+    if (this.settings.god) {
+      this.world.driver.heal();
+      this.renderer.hurt.clear();
+    }
+    this.notes.say(`god mode ${this.settings.god ? 'on' : 'off'}`);
+    this.remember();
+  }
+
+  private setRandom(on: boolean): void {
+    this.settings.random = on;
+    this.remember();
+    // On the title screen the new place can load while the player still looks at it.
+    if (on && this.mode === 'title') this.reset();
+  }
+
+  private remember(): void {
+    saveSettings(this.settings);
+    this.tellChoices();
+  }
+
+  private tellChoices(): void {
+    const { god, random } = this.settings;
+    this.title.tell([...(god ? ['god mode'] : []), ...(random ? ['random start'] : [])]);
+  }
+
   private toggleSound(): void {
     this.sound.muted = !this.sound.muted;
   }
+}
+
+/** The nearest place on a road of a small map, on the right-hand side. */
+function roadNear({ roads }: GameMap, { x, y }: Point): (Point & { angle: number }) | null {
+  let best: (Point & { angle: number }) | null = null;
+  let least = Infinity;
+  for (const { path, section } of roads) {
+    for (let s = 0; s < path.length; s += 4 * PIXELS_PER_METRE) {
+      const { dx, dy, ...point } = path.at(s);
+      const off = Math.hypot(point.x - x, point.y - y);
+      if (off >= least) continue;
+      least = off;
+      best = { ...path.beside(s, section.lanes.find(({ direction }) => direction === 1)?.offset ?? 0), angle: Math.atan2(dy, dx) };
+    }
+  }
+  return best;
 }

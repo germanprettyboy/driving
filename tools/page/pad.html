@@ -1,5 +1,5 @@
     <div id="pad" data-view="tap">
-      <div class="tap"><b data-k="0"></b></div>
+      <div class="tap"><b data-k="0"></b><button data-k="8" style="left:14px;top:12px;width:200px;height:44px">PICK A START</button></div>
       <div class="drive">
         <span id="wheel" aria-label="Steer"><span id="knob"></span></span>
         <button data-k="7" style="right:14px;bottom:var(--hud);width:84px;height:112px">GAS</button>
@@ -9,6 +9,7 @@
         <button data-k="2" style="left:92px;top:12px;width:70px;height:44px">CARS</button>
         <button data-c="-" style="left:170px;top:12px;width:44px;height:44px" aria-label="One star less">&#9734;&#8722;</button>
         <button data-c="+" style="left:222px;top:12px;width:44px;height:44px" aria-label="One star more">&#9733;+</button>
+        <button data-k="8" style="left:274px;top:12px;width:60px;height:44px">MAP</button>
       </div>
       <div class="menu">
         <button data-k="14" style="left:14px;bottom:66px;width:56px;height:56px" aria-label="Left">&#9664;</button>
@@ -60,7 +61,7 @@
       addEventListener('blur', clear);
       setInterval(() => {
         const ui = window.game?.renderer?.ui; if (ui) pad.style.setProperty('--hud', Math.ceil(66 * ui.scale / devicePixelRatio) + 'px');
-        const mode = window.game?.mode, view = mode === 'driving' ? 'drive' : mode === 'paused' || mode === 'garage' ? 'menu' : 'tap';
+        const mode = window.game?.mode, view = mode === 'driving' ? 'drive' : mode === 'paused' || mode === 'garage' ? 'menu' : mode === 'map' ? 'map' : 'tap';
         if (pad.dataset.view !== view) { clear(); pad.dataset.view = view; }
       }, 50);
     }
