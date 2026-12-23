@@ -8,6 +8,7 @@ import type { GameMap, MapInfo } from '../../src/map/types.ts';
 import { CATALOG, ROOT } from '../project.ts';
 import { litter, parkCars, placeLamps, plantIslands, plantTrees, plantWoods } from './details.ts';
 import { buildBlock, type District, DISTRICTS, districtOf } from './districts.ts';
+import { buildPlaces, dressRiver, furnish, kindsUsed, type Leftovers, scatterRest, undergrowth, unused, weather } from './furnish.ts';
 import { placeCarPark, placeLandmarks, SQUARES } from './landmarks.ts';
 import { digRiver, fenceRiver } from './river.ts';
 import { type Block, LAYERS, Site } from './site.ts';
@@ -84,6 +85,7 @@ for (const { block, name } of blocks) {
 const misfits = placeLandmarks(site);
 if (misfits.length > 0) throw new Error(misfits.join('\n'));
 for (const { block, name } of blocks) if (name) fillBlock(block, DISTRICTS[name]);
+const leftovers: Leftovers = { ...buildPlaces(site), ...furnish(site, blocks, SQUARES), ...dressRiver(site) };
 const bridges = fenceRiver(site, streets);
 for (const { block, name } of blocks) {
   if (name === 'industry') litter(site, block, 9);
@@ -91,9 +93,13 @@ for (const { block, name } of blocks) {
   else outskirts(block);
 }
 for (const square of SQUARES) plantTrees(site, square, square.trees, (what) => what === 'square');
+undergrowth(site, blocks);
 plantIslands(site, streets);
 placeLamps(site, streets);
 parkCars(site, streets, 0.32);
+weather(site, streets);
+if (process.argv.includes('--verbose')) console.log(leftovers);
+const missing = scatterRest(site, blocks, unused());
 
 const city = load();
 const hash = (layers: unknown): string => createHash('sha256').update(JSON.stringify(layers)).digest('hex').slice(0, 16);
@@ -115,4 +121,5 @@ writeFileSync(file, `${JSON.stringify({ ...head, properties }).slice(0, -1)},"la
 const count = (kind: string): number => city.props.filter((prop) => prop.kind === kind).length;
 const kilometres = city.roads.reduce((sum, road) => sum + road.path.length, 0) / M / 1000;
 console.log(`${WIDTH} x ${HEIGHT} m, ${kilometres.toFixed(1)} km of road, ${city.junctions.length} junctions, ${bridges} bridges`);
-console.log(`${city.buildings.length} buildings (${new Set(city.buildings.map(({ style }) => style)).size} kinds), ${count('tree')} trees, ${count('lamp')} lamps, ${city.vehicleSpawns.length} parked cars`);
+console.log(`${city.buildings.length} buildings (${new Set(city.buildings.map(({ style }) => style)).size} kinds), ${city.props.length} props of ${kindsUsed()} kinds, ${count('lamp')} lamps, ${city.vehicleSpawns.length} parked cars`);
+if (missing.length > 0) console.log(`No room for ${missing.length}: ${missing.join(' ')}`);

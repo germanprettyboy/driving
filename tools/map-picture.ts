@@ -1,9 +1,9 @@
 // Draws a whole map as one picture, a few pixels per metre. Usage: npm run map:picture -- <map> [pixels per metre] [x y width height in metres] [file]
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PIXELS_PER_METRE } from '../src/core/units.ts';
 import type { GameMap } from '../src/map/types.ts';
-import { loadProjectMap } from './project.ts';
+import { CATALOG, loadProjectMap } from './project.ts';
 import { decodePng, encodePng } from './png.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -82,7 +82,10 @@ export function drawMap(map: GameMap, scale: number, [left, top, wide, high]: re
   for (const { style, picture: place } of map.buildings) {
     if (place) stamp(`roofs/${style}`, place.x, place.y, place.turned !== place.mirrored ? -1 : 1, place.turned ? -1 : 1);
   }
-  for (const { kind, x, y } of map.props) if (kind === 'tree') stamp('props/tree_1', x, y);
+  // Lamps and signs are too small to matter here; crowns come last.
+  const drawn = map.props.map(({ kind, x, y }) => ({ spec: CATALOG.props[kind], x, y }));
+  for (const { spec, x, y } of drawn) if (!spec.canopy && existsSync(`${root}assets/${spec.sprite}.png`)) stamp(spec.sprite, x, y);
+  for (const { spec, x, y } of drawn) if (spec.canopy) stamp(spec.canopy, x, y);
   for (const { x, y } of [map.playerSpawn, ...map.vehicleSpawns]) {
     for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) put(Math.floor((x - offsetX) / step) + dx, Math.floor((y - offsetY) / step) + dy, [210, 40, 60]);
   }

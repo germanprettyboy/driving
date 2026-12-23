@@ -78,8 +78,8 @@ export class Scenery {
     for (const { surface: name, polygons } of map.ground) this.addGround(polygons, surface(name));
 
     for (const { kind, x, y, angle } of map.props) {
-      const { flat, sprite } = catalog.props[kind];
-      if (flat) this.addSprite(this.standing, sprite, x, y).rotation = angle;
+      const { flat, roof, sprite } = catalog.props[kind];
+      if (flat && !roof) this.addSprite(this.standing, sprite, x, y).rotation = angle;
     }
 
     for (const { kind, points } of map.barriers) {
@@ -92,8 +92,9 @@ export class Scenery {
 
     map.buildings.forEach((building, index) => this.addBuilding(building, index));
     for (const { kind, x, y } of map.props) {
-      const { fixed, sprite, canopy } = catalog.props[kind];
-      if (fixed) this.addSprite(this.standing, sprite, x, y);
+      const { fixed, roof, sprite, canopy } = catalog.props[kind];
+      if (roof) this.addSprite(this.roofs, sprite, x, y);
+      else if (fixed) this.addSprite(this.standing, sprite, x, y);
       if (!canopy) continue;
       const shadow = this.addSprite(this.shade, canopy, x + TREE_HEIGHT * SHADOW_X, y + TREE_HEIGHT * SHADOW_Y);
       shadow.tint = 0x000000;

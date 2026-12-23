@@ -412,6 +412,7 @@ function checkLayout(map: GameMap, crossings: readonly MarkingObject[], { props,
       else if (building.picture && building.style === other.style && gap < NEIGHBOUR_DISTANCE) problems.push(`${label} has the same roof as its neighbour`);
     }
     for (const prop of map.props) {
+      if (props[prop.kind].roof) continue;
       if (prop.x < own.minX || prop.x > own.maxX || prop.y < own.minY || prop.y > own.maxY) continue;
       if (building.parts.some((part) => insidePolygon(prop.x, prop.y, part))) {
         problems.push(`${label} stands on prop "${prop.kind}" at ${Math.round(prop.x)},${Math.round(prop.y)}`);
@@ -466,7 +467,7 @@ function buildColliders(
   }
   for (const { kind, x, y } of props) {
     const spec = catalog.props[kind];
-    if (spec.fixed) box(x - spec.length / 2, y - spec.width / 2, x + spec.length / 2, y + spec.width / 2);
+    if (spec.fixed && !spec.roof) box(x - spec.length / 2, y - spec.width / 2, x + spec.length / 2, y + spec.width / 2);
   }
   return colliders;
 }
