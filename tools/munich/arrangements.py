@@ -1625,3 +1625,10 @@ def _(p):
 @scene('air_show_colours', 'Three light aircraft', 'Airfields and barracks', 'airshow', 'free', 'grass')
 def _(p):
     line(p, 'plane_small_purple plane_small_green plane_small_orange', 11.6)
+
+
+@scene('air_show_garden', 'Beer garden for spectators', 'Airfields and barracks', 'airshow', 'free', 'grass')
+def _(p):
+    p.row('beer_table', 6, 3.4, y=-2.2).row('beer_table', 6, 3.4, y=2.2)
+    line(p, 'parasol_sky parasol_purple parasol_wine parasol_lime parasol_navy parasol_cream', 3.4, y=-2.2, over=True)
+    line(p, 'parasol_teal parasol_grey parasol_blue parasol_yellow parasol_orange parasol_red', 3.4, y=2.2, over=True)

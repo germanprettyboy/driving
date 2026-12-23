@@ -25,7 +25,7 @@ Put `CITY=heidelberg` in front of any of these for the other city. A third one n
 | `tracks.py` | tram tracks and stops |
 | `bake.py` | geometry of a pack: land, carriageways, corners, pavements, paint, roofs, bridges, tunnels, parked cars |
 | `furnish.py` | which things stand where: `USES` gives each kind of ground its arrangements, `SELDOM` holds what hardly any place asks for |
-| `arrangements.py`, `plan.py` | 291 arrangements of tables, trees, stalls and so on, each with its use, its ground and whether it leans on a wall; tools to lay them out |
+| `arrangements.py`, `plan.py` | 292 arrangements of tables, trees, stalls and so on, each with its use, its ground and whether it leans on a wall; tools to lay them out |
 | `scenery.py` | finds room for an arrangement in the city, turned to the walls or paths around it |
 | `atlas.py`, `places.py` | the map for the player; `src/chart` draws it |
 | `stream.py` | file format, read by `src/city/tile.ts` |
