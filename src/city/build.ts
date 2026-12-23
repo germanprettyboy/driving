@@ -1,5 +1,6 @@
 import { BESIDE_WALL, CELL, CLEARANCE, costOf, LOOSE, MOST, OFF_STREET, PARKED, ROAD_COST } from '../ai/terrain.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
+import { distanceToSegment } from '../map/shape.ts';
 import type { Catalog, PropSpec } from '../map/types.ts';
 import { boxPoints, type Point } from '../physics/polygon.ts';
 import { noise } from './canvas.ts';
@@ -29,6 +30,9 @@ const LONGEST = 60 * M;
 const TREES = 118;
 
 /** A tile as the simulation needs it. Everything is flat, so that it can be handed over by a worker without copying. */
+/** From the middle of the rails to the middle of a parked car: half a tram, half a car and a hand's breadth. */
+const BESIDE_RAILS = 2.45 * M;
+
 export interface BuiltTile {
   column: number;
   row: number;
@@ -61,7 +65,7 @@ export function transferables(tile: BuiltTile): ArrayBuffer[] {
 }
 
 /** Plants the trees of forests, which are far too many to be written down. The same place always gets the same tree. */
-export function plantWoods(tile: Tile, index: CityIndex, size: number): void {
+function plantWoods(tile: Tile, index: CityIndex, size: number): void {
   if (tile.woods.length === 0 || !index.trees?.length) return;
   const { trees } = index;
   const [left, top] = [tile.column * size, tile.row * size];
@@ -80,6 +84,39 @@ export function plantWoods(tile: Tile, index: CityIndex, size: number): void {
       tile.props.push({ kind, raised: false, x, y, angle: 0 });
     }
   }
+}
+
+/** Finishes what was read: forests grow, and nothing is left standing in the way of cars and trams. */
+export function settleTile(tile: Tile, index: CityIndex, props: Catalog['props'], size: number): void {
+  keepStreetsClear(tile, index, props, size);
+  keepRailsClear(tile);
+  plantWoods(tile, index, size);
+}
+
+/** The map does not know the exact edge of every street, so some lamps and bins would stand on it. */
+function keepStreetsClear(tile: Tile, index: CityIndex, props: Catalog['props'], size: number): void {
+  const across = size / M;
+  const street = new Uint8Array(across * across);
+  for (const { surface, level, kerbed, rings } of tile.ground) if (level === 0 && kerbed && surface === 'asphalt') fillCells(rings, M, across, (from, to) => street.fill(1, from, to));
+  const isStreet = (x: number, y: number): boolean => x < 0 || y < 0 || x >= size || y >= size || street[Math.floor(y / M) * across + Math.floor(x / M)] === 1;
+  tile.props = tile.props.filter(({ kind, raised, x, y }) => {
+    if (raised || props[index.props[kind]].flat || !isStreet(x, y)) return true;
+    const { length, width } = props[index.props[kind]];
+    // Those that only lean over the kerb may stay, unless they are large.
+    const reach = Math.max(0.7 * M - Math.min(length, width) / 3, 0);
+    return ![[reach, 0], [-reach, 0], [0, reach], [0, -reach]].every(([dx, dy]) => isStreet(x + dx, y + dy));
+  });
+}
+
+/** Nobody may park where a tram passes, whatever the map says. */
+function keepRailsClear(tile: Tile): void {
+  const rails = tile.strokes.filter(({ style }) => style === 'tram');
+  if (rails.length === 0) return;
+  tile.cars = tile.cars.filter(({ x, y }) => !rails.some(({ points, bounds }) => {
+    if (x < bounds.minX - BESIDE_RAILS || y < bounds.minY - BESIDE_RAILS || x > bounds.maxX + BESIDE_RAILS || y > bounds.maxY + BESIDE_RAILS) return false;
+    for (let i = 0; i + 3 < points.length; i += 2) if (distanceToSegment(x, y, { x: points[i], y: points[i + 1] }, { x: points[i + 2], y: points[i + 3] }) < BESIDE_RAILS) return true;
+    return false;
+  }));
 }
 
 export function buildTile(tile: Tile, index: CityIndex, { surfaces: specs, props }: Pick<Catalog, 'surfaces' | 'props'>, size: number): BuiltTile {

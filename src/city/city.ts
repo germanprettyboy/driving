@@ -7,6 +7,7 @@ import { CHUNK, type BuiltTile } from './build.ts';
 import { noise } from './canvas.ts';
 import { CityGround, CityTerrain } from './ground.ts';
 import type { CityIndex } from './tile.ts';
+import { Rails } from './trams.ts';
 import { CityWays } from './ways.ts';
 
 /** Tiles this close to the player are loaded, and dropped again beyond the second distance. */
@@ -48,8 +49,10 @@ export class City {
   readonly ground: CityGround;
   readonly terrain: CityTerrain;
   readonly ways = new CityWays();
+  readonly rails = new Rails();
   private readonly catalog: Catalog;
-  private readonly parked: readonly string[];
+  /** Cars that stand at the kerb and drive around. */
+  readonly parked: readonly string[];
   private readonly chunks = new Map<number, Chunk>();
   private strays: Body[] = [];
   private place = '';
@@ -91,6 +94,7 @@ export class City {
   add(tile: BuiltTile): void {
     this.ground.add(tile);
     this.ways.add(tile.edges);
+    this.rails.add(tile.tracks);
     this.terrain.fill();
     this.place = '';
   }
@@ -101,6 +105,7 @@ export class City {
       if (this.distanceTo(tile.column, tile.row, x, y) < DROP) continue;
       this.ground.remove(tile);
       this.ways.remove(tile.edges);
+      this.rails.remove(tile.tracks);
       this.place = '';
     }
   }

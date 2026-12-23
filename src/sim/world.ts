@@ -10,6 +10,8 @@ import type { Point } from '../physics/polygon.ts';
 import { applyGroundDrag, Physics, type Impact } from '../physics/solver.ts';
 import type { VehicleSpec } from '../physics/vehicle-spec.ts';
 import { createVehicle, driveVehicle, NO_INPUT, settleVehicle, type DriveInput, type Ground, type Vehicle } from '../physics/vehicle.ts';
+import { Traffic } from '../city/traffic.ts';
+import { Trams } from '../city/trams.ts';
 import { Driver } from './driver.ts';
 import { EdgeLines } from './edge-lines.ts';
 import { BridgeLevels, type Levels } from './levels.ts';
@@ -56,7 +58,24 @@ export interface PunctureEvent {
   involvesPlayer: boolean;
 }
 
-export type SimEvent = CrashEvent | HurtEvent | DeathEvent | PunctureEvent;
+/** Somebody in traffic uses the horn. `voice` tells one horn from another. */
+export interface HornEvent {
+  type: 'horn';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  voice: number;
+}
+
+/** A tram rings. */
+export interface BellEvent {
+  type: 'bell';
+  x: number;
+  y: number;
+}
+
+export type SimEvent = CrashEvent | HurtEvent | DeathEvent | PunctureEvent | HornEvent | BellEvent;
 
 /** Softest hit worth a sound, in px/s. */
 const CRASH_THRESHOLD = 55;
@@ -81,6 +100,9 @@ export class World {
   readonly driver = new Driver();
   /** Null where a world has none, such as in most tests. */
   readonly police: Police | null;
+  /** Everyday cars and trams; null on maps without them. */
+  readonly traffic: Traffic | null = null;
+  readonly trams: Trams | null = null;
   /** Goes up whenever a vehicle or a loose thing appears or disappears. */
   fleetVersion = 0;
   readonly random: Rng;
@@ -116,6 +138,10 @@ export class World {
     }
     map.city?.enter(this);
     this.police = police ? new Police(this, catalog, police, specs) : null;
+    if (map.city) {
+      this.traffic = new Traffic(this, map.city, map.city.parked);
+      this.trams = new Trams(this, map.city);
+    }
   }
 
   addVehicle(spec: VehicleSpec, x: number, y: number, angle: number): Vehicle {
@@ -129,6 +155,7 @@ export class World {
   }
 
   removeVehicle(vehicle: Vehicle): void {
+    if (!this.byBody.has(vehicle.body)) return;
     this.vehicles.splice(this.vehicles.indexOf(vehicle), 1);
     this.bodies.splice(this.bodies.indexOf(vehicle.body), 1);
     this.byBody.delete(vehicle.body);
@@ -214,14 +241,16 @@ export class World {
     this.driver.update(dt);
     this.map.city?.update(this);
     this.police?.update(dt);
+    this.traffic?.update(dt);
+    this.trams?.update(dt);
     const own = this.driver.dead ? NO_INPUT : input;
     for (const vehicle of this.vehicles) {
-      const controls = vehicle === this.player ? own : this.police?.controls.get(vehicle);
+      const controls = vehicle === this.player ? own : this.police?.controls.get(vehicle) ?? this.traffic?.controls.get(vehicle);
       if (controls) driveVehicle(vehicle, controls, this.groundUnder(vehicle.body), dt);
       else this.coast(vehicle, dt);
     }
     for (const { body } of this.props) applyGroundDrag(body, dt);
-    for (const body of this.bodies) if (!body.resting) this.levels.update(body);
+    for (const body of this.bodies) if (!body.resting && !body.railed) this.levels.update(body);
     for (const impact of this.physics.step(this.bodies, dt)) {
       const { a, b, speed } = impact;
       const jolt = Math.max(impact.impulse * a.inverseMass, b ? impact.impulse * b.inverseMass : 0);
@@ -229,6 +258,7 @@ export class World {
       if (b) this.shake(b, impact.impulse);
       this.bend(impact);
       this.police?.notice(impact);
+      this.traffic?.notice(impact);
       if (speed < CRASH_THRESHOLD) continue;
       const hitsPlayer = a === this.player.body || b === this.player.body;
       const felt = hitsPlayer ? impact.impulse * this.player.body.inverseMass : jolt;
@@ -243,6 +273,7 @@ export class World {
         involvesPlayer: hitsPlayer,
       });
     }
+    this.trams?.after(dt);
     this.rumble = this.wheelsOf(this.player.body).some(({ x, y }) => this.edgeLines.touches(x, y));
   }
 
@@ -300,7 +331,7 @@ export class World {
     const both = sides.length === 2 && sides.every(({ vehicle }) => vehicle);
     sides.forEach(({ body, vehicle, sign, cos, sin, dx, dy, tough }, i) => {
       if (!vehicle) return;
-      const share = both ? sides[1 - i].stiffness / (sides[0].stiffness + sides[1].stiffness) : b ? AGAINST_PROPS : 1;
+      const share = both ? sides[1 - i].stiffness / (sides[0].stiffness + sides[1].stiffness) : b && !b.railed && !a.railed ? AGAINST_PROPS : 1;
       const [px, py] = [x - body.x, y - body.y];
       const blow = { x: px * cos + py * sin, y: py * cos - px * sin, dx, dy, width: width / PIXELS_PER_METRE, energy: joules * share };
       const gap = crumple(vehicle.damage, body, blow, tough, vehicle.spec.engineBehind, this.random);

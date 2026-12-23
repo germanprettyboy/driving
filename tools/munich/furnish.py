@@ -358,8 +358,10 @@ def furnish(pack, G, noise):
             strew('bus_shelter', shape.buffer(1), 0.7, turn='zone')
     # In front of the houses of the inner city.
     solid = 255 & ~PATH
-    strew(CAFE, pack.front, pack.front.area / 210, bad=solid, turn='zone', gap=0.8)
-    strew(SQUARE, pack.front, pack.front.area / 420, bad=solid, turn='zone', gap=0.8)
+    for part in shapely.get_parts(pack.front):
+        if part.geom_type == 'Polygon' and part.area > 25:
+            strew(CAFE, part, part.area / 190, bad=solid, turn='zone', gap=0.8)
+            strew(SQUARE, part, part.area / 380, bad=solid, turn='zone', gap=0.8)
     events(pack, strew, grid, FAIR, FAIR_BIG)
     gardens(pack, G, room, strew, roll)
     rooftops(pack, G, room, noise, roll)

@@ -1,7 +1,7 @@
 import type { Catalog } from '../map/types.ts';
 import { groundArt, type CityArt } from './art.ts';
 import { ArtBundle, fetchBytes, inflate } from './bundle.ts';
-import { buildTile, plantWoods, transferables, type BuiltTile } from './build.ts';
+import { buildTile, settleTile, transferables, type BuiltTile } from './build.ts';
 import type { Texture } from './canvas.ts';
 import { BLOCK, CityDrawer, REACH } from './draw.ts';
 import { readFromPack, type CityIndex, type Tile } from './tile.ts';
@@ -73,7 +73,7 @@ function tileAt(column: number, row: number): Promise<{ tile: Tile; drawer: City
     const data = await remember(packs, name, PACKS, async () => inflate(await fetchBytes(`${base}${name}.bin`), 'gzip'));
     const size = index.tile * 20;
     const tile = readFromPack(data, index, column, row, size);
-    plantWoods(tile, index, size);
+    settleTile(tile, index, setup.props, size);
     // Loose things may be pushed about, so the game draws them itself.
     const isLoose = index.props.map((kind) => !setup.props[kind].fixed && !setup.props[kind].flat);
     const drawn: Tile = { ...tile, props: tile.props.filter(({ kind, raised }) => raised || !isLoose[kind]) };
