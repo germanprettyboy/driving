@@ -65,7 +65,16 @@ export class Motorist {
   /** Distance of the middle of the car from the start of its route. */
   get s(): number {
     const { points } = this.route;
-    return points[Math.min(this.index, points.length - 1)]?.s ?? 0;
+    const i = Math.min(this.index, points.length - 1);
+    const point = points[i];
+    if (!point) return 0;
+    // Between two points: how far along the line the car is.
+    const [a, b] = i + 1 < points.length ? [point, points[i + 1]] : [points[Math.max(i - 1, 0)], point];
+    const step = b.s - a.s;
+    if (step <= 0) return point.s;
+    const { x, y } = this.vehicle.body;
+    const along = ((x - point.x) * (b.x - a.x) + (y - point.y) * (b.y - a.y)) / step;
+    return point.s + clamp(along, -step, step);
   }
 
   /** Metres from the bumper to a place on the route. */
@@ -112,9 +121,12 @@ export class Motorist {
     if (this.aside > 0) pace = Math.min(pace, 6);
     let wish = clamp((pace - speed) * 0.9, -HARD_BRAKE, this.pull);
     if (this.held) {
-      const room = this.to(this.held.line) - 0.4;
+      const room = this.to(this.held.line) - 0.8;
       const stop = Math.sqrt(2 * CALM_BRAKE * Math.max(room, 0));
       wish = Math.min(wish, clamp((stop - speed) * 1.6, -HARD_BRAKE, this.pull));
+      // What it takes to stand at the line, neither before nor behind it.
+      const need = (speed * speed) / (2 * Math.max(room, 0.25));
+      if (need > 1.4 && speed > 0.5) wish = Math.min(wish, -Math.min(need * 1.15, HARD_BRAKE));
       if (room < 0.3 && speed < 2) wish = Math.min(wish, -1);
     }
     if (this.leader) {
@@ -165,7 +177,8 @@ export class Motorist {
     } else {
       this.trim = Math.max(this.trim - dt * 0.2, 0);
       input.throttle = 0;
-      input.brake = clamp(-wish / (10 * spec.grip * spec.force), 0.04, 1);
+      // At walking pace the idling engine pulls against the brake.
+      input.brake = clamp(-wish / (10 * spec.grip * spec.force), speed < 1.5 ? 0.25 : 0.04, 1);
     }
   }
 

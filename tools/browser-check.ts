@@ -61,7 +61,8 @@ try {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
+    // Drawing in software grumbles about the pictures that this check takes.
+    if ((message.type() === 'error' || message.type() === 'warning') && !message.text().includes('GPU stall due to ReadPixels')) errors.push(message.text());
   });
   await page.goto(`http://localhost:${port}/?map=hopfenstadt`);
   await page.waitForFunction(() => window.game?.mode !== undefined, null, { timeout: 15000 });

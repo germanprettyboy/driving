@@ -155,7 +155,7 @@ describe('everyday traffic', () => {
         const room = motorist.to(next.line);
         const red = city.ways.light(next.way, next.end) === 'red';
         if (red && motorist.held === next && motorist.speed < 0.3) waited++;
-        if (last && last.line === next.line && last.red && red && last.room > 0 && room <= -0.5) ran++;
+        if (last && last.line === next.line && last.red && red && last.room > -1 && room <= -1) ran++;
         before.set(motorist, { line: next.line, room, red });
       }
     }

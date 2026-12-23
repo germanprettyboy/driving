@@ -86,6 +86,8 @@ const SHOCK_SECONDS = 0.35;
 /** Below this speed in m/s the car switches between brake and reverse. */
 const GEAR_SWITCH_SPEED = 1;
 const REVERSE_SPEED = 11;
+/** Slower than this, in m/s and radians per second, a car with the handbrake on does not move at all. */
+const STICKS = 0.25;
 /** How fast the suspension follows, per second. */
 const LEAN_RATE = 9;
 const HANDBRAKE_MEMORY = 0.7;
@@ -323,6 +325,11 @@ export function driveVehicle(vehicle: Vehicle, input: DriveInput, ground: Ground
     vehicle.surge += (surge - vehicle.surge) * easeShare(LEAN_RATE, h);
     vehicle.sway += (sway - vehicle.sway) * easeShare(LEAN_RATE, h);
     turned += spin * h;
+  }
+  // Rubber that stands still on the ground sticks to it.
+  if (input.handbrake && vehicle.throttle < 0.01 && Math.hypot(ahead, side) < STICKS && Math.abs(spin) < STICKS) {
+    ahead = side = spin = turned = 0;
+    front.tread = rear.tread = 0;
   }
   spinEngine(vehicle, dt);
 
