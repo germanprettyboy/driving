@@ -17,13 +17,15 @@ class Scenery:
         self.pack, self.room, self.direction = pack, room, direction
         self.roll = room.random
         self.last = []
+        self.decks = {}
+        self.count = {}
         self.by_use = {}
         for scene in SCENES.values():
             for use in scene['where']:
                 self.by_use.setdefault(use, []).append(scene)
 
     def choose(self, use, stands):
-        list_ = [scene for scene in self.by_use[use] if scene['stand'] in stands]
+        list_ = [scene for scene in self.by_use[use] if scene['stand'] in stands and self.count.get(scene['name'], 0) < scene['most']]
         if not list_:
             return None
         # What stood nearby last comes up less often.
@@ -31,7 +33,7 @@ class Scenery:
         return self.roll.choices(list_, weights)[0]
 
     def build(self, scene):
-        plan = Plan(self.roll)
+        plan = Plan(self.roll, self.decks)
         scene['build'](plan)
         return plan.items, reach_of(plan.items)
 
@@ -73,6 +75,7 @@ class Scenery:
 
     def remember(self, scene):
         self.last = [*self.last[-3:], scene['name']]
+        self.count[scene['name']] = self.count.get(scene['name'], 0) + 1
 
     def attempt(self, use, stands, x, y, angle, bad, gap, within=None, tries=3, turns=(0, 2)):
         """One arrangement around this place, or a little beside it."""
@@ -95,6 +98,27 @@ class Scenery:
                         self.remember(scene)
                         return True
         return False
+
+    def each(self, use, shape, bad=255, gap=1.5, tries=40):
+        """Every arrangement for this use, the largest first, and again while it brings a colour or kind that nobody has seen here, as long as there is room."""
+        shapely.prepare(shape)
+        angle = self.direction(shape)
+        x0, y0, x1, y1 = shape.bounds
+        seen = set()
+        for again in range(8):
+            plans = sorted(((scene, *self.build(scene)) for scene in self.by_use[use]), key=lambda plan: -area(plan[2]))
+            for scene, items, reach in plans:
+                names = {item[0] for item in items}
+                if again and names <= seen:
+                    continue
+                for _ in range(tries):
+                    x, y = self.roll.uniform(x0, x1), self.roll.uniform(y0, y1)
+                    a = angle + self.roll.choice((0, 1, 2, 3)) * math.pi / 2
+                    if shapely.contains_xy(shape, x, y) and self.fits(items, reach, x, y, a, bad, gap, shape):
+                        self.stand(items, reach, x, y, a)
+                        self.remember(scene)
+                        seen |= names
+                        break
 
     def centre(self, use, shape, bad=255, least=5.0, gap=2.0):
         """The one thing that a square or lawn is about, where most room is."""

@@ -27,14 +27,23 @@ CRAFT_STALL = 'stall_clothes stall_books stall_pottery stall_postcards stall_rec
 VEG_BED = ('bed_salad bed_carrots bed_tomatoes bed_herbs bed_strawberries bed_peppers bed_aubergines bed_pumpkins bed_beans bed_radishes bed_chillies bed_cucumbers bed_beetroot bed_courgettes')
 
 
-def scene(name, title, group, where, stand='free', on='grass', often=1.0):
-    """`where` names the zones that ask for it, see `USES` in furnish.py; `on` is the ground it is shown on, `often` how likely it is against others."""
+def scene(name, title, group, where, stand='free', on='grass', often=1.0, most=999):
+    """`where` names the zones that ask for it, see `USES` in furnish.py; `on` is the ground it is shown on, `often` how likely it is against others, `most` how many a part of the city of 2 x 2 km may get."""
     def keep(build):
         if name in SCENES:
             raise ValueError(f'Two scenes are called {name}')
-        SCENES[name] = dict(name=name, title=title, group=group, where=where.split(' '), stand=stand, on=on, often=often, build=build)
+        SCENES[name] = dict(name=name, title=title, group=group, where=where.split(' '), stand=stand, on=on, often=often, most=most, build=build)
         return build
     return keep
+
+
+def line(p, names, step, x=0.0, y=0.0, turn=0.0, down=False, over=False):
+    """One of each, side by side."""
+    names = names.split(' ')
+    for i, name in enumerate(names):
+        at = (i - (len(names) - 1) / 2) * step
+        p.one([name], x if down else x + at, y + at if down else y, turn, over)
+    return p
 
 
 # ---------------------------------------------------------------- cafés and food
@@ -285,7 +294,14 @@ def _(p):
 
 @scene('greengrocer', 'Greengrocer', 'Markets', 'market front', 'wall', 'pavement', 2)
 def _(p):
-    p.row(FRUIT_CRATES, 4, 1.5, x=-3.2, y=-0.6, same=False).row(ROOT_CRATES, 4, 1.5, x=-3.2, y=0.5, same=False).one('stall_vegetables stall_fruit', 2.6, -0.3).one('pallet_crates', 5.6, 0)
+    left, right = p.roll.sample(['fruit_display', '=vegetable_display', 'vegetable_display_green'], 2)
+    p.one(left, -3.1, 0).one(right, 3.1, 0)
+    p.row(FRUIT_CRATES, 3, 1.6, x=-3.1, y=2.2, same=False).row(ROOT_CRATES, 3, 1.6, x=3.1, y=2.2, same=False).pair(POTTED, 6.9, -0.4)
+
+
+@scene('fruit_stand', 'Fruit and vegetable stand', 'Markets', 'market fair flea', 'free', 'setts', 1.5)
+def _(p):
+    p.one('fruit_display', -3.2, -1.5).one('=vegetable_display', 3.2, -1.5).one('=stall_fruit', -3.2, 3.0, 180).one('stall_vegetables', 3.2, 3.0, 180)
 
 
 @scene('market_ring', 'Stalls around a tree', 'Markets', 'market', 'middle', 'setts')
@@ -298,11 +314,17 @@ def _(p):
     p.one('stall_fish', 0, 0).pair('crate_fish', 3.0, 0.7, 90).one('barrel', 3.0, -1.2).one('cooler', -3.0, -1.0).one('puddle_little', 0.6, 2.4)
 
 
-@scene('flea_market', 'Flea market', 'Markets', 'market event', 'free', 'asphalt')
+@scene('flea_market', 'Flea market', 'Markets', 'flea event', 'free', 'asphalt', 1.5)
 def _(p):
-    p.one('rug', -5.4, 0).one('armchair', -6.2, -0.3).one('television', -4.4, 0.2)
-    p.one('rug', 0, 0).one('shelf', 0, -1.9).one('desk', 0, 0.1)
-    p.one('rug', 5.4, 0).one('sofa', 5.4, -0.2).one('bicycle', 8.2, 0.4, 70).row('=crate', 2, 5.4, y=2.6).one('wardrobe', -8.2, -0.4, 90)
+    # Two rows of sellers face each other across an aisle.
+    line(p, 'flea_china flea_records flea_lamps', 5.6, y=-3.0).pair('clothes_rail', 9.4, -3.0, 90)
+    line(p, 'flea_toys flea_books flea_boxes', 5.6, y=2.6)
+    p.one('armchair', -9.0, 2.4, 180).one('wardrobe', 8.8, 2.6, 180)
+
+
+@scene('flea_blankets', 'Sellers with blankets', 'Markets', 'flea market event', 'free', 'asphalt')
+def _(p):
+    p.one('flea_pictures', -5.6, 0).one('flea_instruments', 0, 0).one('clothes_rail', 5.4, -0.6).one('flea_boxes', 5.4, 1.8).row('suitcases', 2, 5.6, x=-2.8, y=2.4)
 
 
 @scene('book_market', 'Book stalls', 'Markets', 'market event plaza', 'free', 'paving', 0.6)
@@ -543,7 +565,7 @@ def _(p):
 
 @scene('skate_plaza', 'Skate park', 'Play and school', 'recreation', 'free', 'concrete')
 def _(p):
-    p.one('skate_quarter', -8.0, 0, 180).one('skate_quarter', 8.0, 0).one('skate_funbox', 0, -1.4).one('skate_rail', 0, 2.2).pair(BENCH, 4.0, 4.4, 180).one(BASKET, 0, 4.4)
+    p.one('skate_quarter', -8.0, 0).one('skate_quarter', 8.0, 0, 180).one('skate_funbox', 0, -1.4).one('skate_rail', 0, 2.2).pair(BENCH, 4.0, 4.4, 180).one(BASKET, 0, 4.4)
 
 
 @scene('dirt_track', 'Pump track', 'Play and school', 'recreation', 'free', 'dirt')
@@ -1098,7 +1120,7 @@ def _(p):
 
 @scene('party_tents', 'Party tents', 'Fairs', 'fair event', 'free', 'grass')
 def _(p):
-    p.pair('tent_party', 3.2, -3.0, same=False).row('beer_table', 3, 3.8, y=1.8).one('buffet_table', 0, 4.6).one('portable_toilet', 8.4, -3.0).one('portable_toilet', 8.4, -1.2)
+    p.pair('tent_party', 3.2, -3.0, same=False).row('beer_table', 3, 3.8, y=1.8).one('buffet_table', 0, 4.6).pair('crate_bottles', 4.2, 4.6).one('portable_toilet', 8.4, -3.0).one('portable_toilet', 8.4, -1.2)
 
 
 @scene('festival_stage', 'Festival stage', 'Fairs', 'fair', 'middle', 'grass')
@@ -1193,7 +1215,7 @@ def _(p):
 
 @scene('light_aircraft', 'Light aircraft', 'Airfields and barracks', 'apron_small apron', 'free', 'grass')
 def _(p):
-    p.one('plane_small', -5.4, 0).one('plane_small biplane', 5.4, 0).one('fuel_bowser', 0, 7.6).one('windsock', -6.4, 7.4)
+    p.one('plane_small', -5.4, 0).one('=biplane', 5.4, 0).one('fuel_bowser', 0, 7.6).one('windsock', -6.4, 7.4)
 
 
 @scene('gliders', 'Gliders', 'Airfields and barracks', 'apron_small', 'free', 'grass')
@@ -1292,11 +1314,6 @@ def _(p):
     p.row('scooter -scooter_electric', 4, 1.3, turn=90, same=False)
 
 
-@scene('rickshaws', 'Rickshaws waiting for guests', 'Squares', 'plaza station', 'free', 'pavement', 0.4)
-def _(p):
-    p.row('rickshaw', 3, 1.9, turn=90).one('advert_board', 4.0, 0, 90)
-
-
 @scene('travellers', 'Travellers with luggage', 'Squares', 'station', 'free', 'pavement', 1.5)
 def _(p):
     p.one(LONG_BENCH, 0, 0).one('suitcases', -2.6, 0.2).one('suitcases', 1.0, 1.4, 20).one('info_pillar', 3.2, 0)
@@ -1329,7 +1346,7 @@ def _(p):
 
 @scene('covered_cars', 'Cars under covers', 'Courtyards', 'courtyard commercial', 'free', 'concrete')
 def _(p):
-    p.row('car_covered', 3, 2.9, turn=90).one('tyres_stack', 5.6, 0)
+    p.row('car_covered', 3, 2.9, turn=90, same=False).one('tyres_stack', 5.6, 0)
 
 
 @scene('short_containers', 'Small containers', 'Work', 'industry commercial', 'free', 'concrete', 1.5)
@@ -1438,15 +1455,6 @@ def _(p):
 
 # ---------------------------------------------------------------- where every kind of a thing comes in its turn
 
-def line(p, names, step, x=0.0, y=0.0, turn=0.0, down=False, over=False):
-    """One of each, side by side."""
-    names = names.split(' ')
-    for i, name in enumerate(names):
-        at = (i - (len(names) - 1) / 2) * step
-        p.one([name], x if down else x + at, y + at if down else y, turn, over)
-    return p
-
-
 @scene('snowy_broadleaves', 'Snowed-in broad-leaved trees', 'Markets', 'winter', 'free', 'grass')
 def _(p):
     line(p, 'tree_ash_snow tree_hornbeam_snow tree_elm_snow tree_rowan_snow tree_hazel_snow', 6.0, y=-6.0)
@@ -1477,11 +1485,11 @@ def _(p):
 @scene('sunbathing_lawn', 'Parasols on the lawn', 'Water', 'beach pool', 'free', 'grass')
 def _(p):
     line(p, 'parasol_lime_small parasol_sky_small parasol_brown_small parasol_cream_small parasol_navy_small parasol_wine_small', 3.4, over=True)
-    line(p, 'parasol_red parasol_cream parasol_orange parasol_brown', 5.0, y=4.4, over=True)
+    line(p, 'parasol_red parasol_cream parasol_blue parasol_yellow parasol_grey parasol_teal parasol_brown', 3.4, y=4.8, over=True)
     for i in range(6):
         p.one('towel', (i - 2.5) * 3.4, 1.0, 90)
-    for i in range(4):
-        p.one('towel', (i - 1.5) * 5.0, 5.6, 90)
+    for i in range(7):
+        p.one('towel', (i - 3) * 3.4, 6.0, 90)
 
 
 @scene('volley_sand', 'Fresh sand by the water', 'Water', 'beach', 'free', 'sand', 0.6)
@@ -1493,7 +1501,7 @@ def _(p):
 
 @scene('quad_hire', 'Quad bikes for hire', 'Fairs', 'fair camp', 'free', 'gravel', 0.8)
 def _(p):
-    line(p, 'quad_bike quad_bike_blue quad_bike_orange quad_bike_black', 2.2, turn=90).one('tyre_wall', 0, -2.6).one('advert_board', 0, 2.8)
+    line(p, 'quad_bike quad_bike_blue quad_bike_orange quad_bike_black quad_bike_green quad_bike_yellow', 2.2, turn=90).one('tyre_wall', 0, -2.6).one('advert_board', 0, 2.8)
 
 
 @scene('works_yard', 'Municipal lorries', 'Shops and stations', 'industry_large depot', 'free', 'asphalt', 0.5)
@@ -1513,17 +1521,17 @@ def _(p):
 
 @scene('old_garden_set', 'Garden table by the hedge', 'Gardens', 'garden', 'free', 'grass')
 def _(p):
-    p.one('=garden_set', 0, 0).pair('terracotta_pots', 3.0, -0.6).one('hedge_long', 0, -2.6)
+    p.one('=garden_set', 0, 0).one('=parasol_square_sky', 0, 0, over=True).pair('terracotta_pots', 3.0, -0.6).one('hedge_long', 0, -2.6)
 
 
-@scene('boat_graveyard', 'Old boat on the shore', 'Water', 'quay', 'free', 'grass', 0.4)
+@scene('boat_graveyard', 'Old boat on the shore', 'Water', 'quay', 'free', 'grass', 0.3, 1)
 def _(p):
     p.one('=boat_wreck', 0, 0).pair('=bollard_mooring', 4.4, 0).one('rope_coil', 0, 2.2)
 
 
-@scene('harbour_light', 'Harbour light', 'Water', 'quay', 'free', 'gravel', 0.12)
+@scene('harbour_light', 'Harbour light', 'Water', 'quay', 'free', 'gravel', 0.25, 1)
 def _(p):
-    p.one('=lighthouse', 0, 0).corners('=bollard_mooring', 3.4, 3.4).pair(BENCH, 0, 4.4, across=True)
+    p.one('=lighthouse', 0, 0).pair('=bollard_mooring', 3.4, 0.8).one('life_ring', -3.4, -0.8)
 
 
 @scene('field_works', 'Field works', 'Airfields and barracks', 'barracks', 'free', 'dirt', 1.5)
@@ -1579,9 +1587,41 @@ def _(p):
 
 @scene('air_show_small', 'Light aircraft in a row', 'Airfields and barracks', 'airshow', 'free', 'grass')
 def _(p):
-    p.pair('=plane_small', 5.8, 0).one('=plane_small_orange', 17.4, 0).one('biplane', -17.4, 0)
+    line(p, 'plane_small plane_small_orange plane_small_blue plane_small_yellow plane_small_black', 11.6)
 
 
 @scene('air_show_helicopters', 'Helicopters in a row', 'Airfields and barracks', 'airshow', 'free', 'grass')
 def _(p):
     line(p, 'helicopter helicopter_green helicopter_black', 11.0)
+
+
+@scene('flea_tables', 'Three flea market tables', 'Markets', 'flea market event', 'free', 'setts', 1.5)
+def _(p):
+    p.row('flea_china flea_records flea_lamps flea_toys flea_books', 3, 5.2, y=-0.6, same=False).one('flea_boxes', -2.6, 2.4).one('armchair', 2.6, 2.4)
+
+
+@scene('stall_quartet', 'Four stalls back to back', 'Markets', 'flea fair market', 'free', 'setts', 1.2)
+def _(p):
+    goods = p.pick(sorted({name.rsplit('_', 1)[0] for name in SIZE if name.startswith('stall_') and name.endswith('_yellow')}))
+    for (colour, side) in zip(('red', 'green', 'blue', 'yellow'), (-1, 1, -1, 1)):
+        p.one([f'{goods}_{colour}'], 2.6 if colour in ('blue', 'yellow') else -2.6, 1.9 * side, 0 if side > 0 else 180)
+
+
+@scene('small_circus', 'Little circus tent', 'Fairs', 'fair', 'middle', 'grass')
+def _(p):
+    p.one('=circus_tent', 0, 0).pair('caravan', 9.4, -2.0, 90, same=False).one('ticket_machine', 0, 7.0)
+
+
+@scene('navy_circus', 'Circus in navy and cream', 'Fairs', 'fair', 'middle', 'grass')
+def _(p):
+    p.one('=circus_navy_cream', 0, 0).pair('=sawdust', 7.0, 5.0).pair('ticket_machine', 2.4, 6.4)
+
+
+@scene('blue_circus', 'Circus in blue and white', 'Fairs', 'fair', 'middle', 'grass')
+def _(p):
+    p.one('=circus_blue_white', 0, 0).pair('=sawdust', 7.0, 5.0).pair('candy_floss_cart', 3.4, 6.4)
+
+
+@scene('air_show_colours', 'Three light aircraft', 'Airfields and barracks', 'airshow', 'free', 'grass')
+def _(p):
+    line(p, 'plane_small_purple plane_small_green plane_small_orange', 11.6)

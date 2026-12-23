@@ -43,14 +43,22 @@ def kinds(words):
 
 
 class Plan:
-    """One arrangement being laid out. `roll` decides about colours and kinds, never about places."""
+    """One arrangement being laid out. `roll` decides about colours and kinds, never about places. `decks` remembers what came up already, so that all variants
+    of a thing have been seen in a part of the city before one comes again."""
 
-    def __init__(self, roll):
+    def __init__(self, roll, decks=None):
         self.roll = roll
+        self.decks = {} if decks is None else decks
         self.items = []
 
     def pick(self, words):
-        return self.roll.choice(kinds(words) if isinstance(words, str) else words)
+        names = kinds(words) if isinstance(words, str) else words
+        if len(names) == 1:
+            return names[0]
+        deck = self.decks.setdefault(tuple(names), [])
+        if not deck:
+            deck.extend(self.roll.sample(names, len(names)))
+        return deck.pop()
 
     def colour(self, *patterns):
         """A colour in which all of these exist, such as `parasol_{}_small`."""

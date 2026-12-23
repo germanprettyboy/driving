@@ -326,11 +326,23 @@ def furnish(pack, G, noise):
 
 # Where something is on, in degrees of latitude and longitude: market halls, fairs, Christmas markets, old airfields. Places, no names. Then reach in metres and what it is.
 EVENTS = {
-    'munich': [(48.1351, 11.5763, 45, 'market'), (48.1373, 11.5755, 34, 'christmas'), (48.1313, 11.5497, 230, 'fair'), (48.1303, 11.5462, 120, 'christmas'), (48.1731, 11.5561, 90, 'winter'),
+    'munich': [(48.1351, 11.5763, 45, 'market'), (48.1373, 11.5755, 34, 'christmas'), (48.1298, 11.5507, 55, 'flea'), (48.1313, 11.5497, 230, 'fair'), (48.1303, 11.5462, 120, 'christmas'), (48.1731, 11.5561, 90, 'winter'),
           (48.1525, 11.5925, 45, 'christmas'), (48.1289, 11.6035, 35, 'market'), (48.1586, 11.5858, 30, 'christmas'), (48.1346, 11.6925, 120, 'fair'), (48.1190, 11.5400, 40, 'market'), (48.2405, 11.5590, 170, 'airshow')],
     'heidelberg': [(49.4105, 8.7062, 32, 'christmas'), (49.4120, 8.7101, 28, 'christmas'), (49.4116, 8.7118, 24, 'christmas'), (49.4098, 8.6936, 40, 'christmas'), (49.4124, 8.7134, 34, 'winter'),
-                   (49.3829, 8.6668, 110, 'fair'), (49.3842, 8.5722, 45, 'christmas'), (49.4079, 8.6900, 30, 'market'), (49.4735, 8.6085, 28, 'market'), (49.4720, 8.6590, 60, 'fair'), (49.3937, 8.6515, 170, 'airshow')],
+                   (49.3836, 8.6676, 40, 'flea'), (49.3829, 8.6668, 110, 'fair'), (49.3842, 8.5722, 45, 'christmas'), (49.4079, 8.6900, 30, 'market'), (49.4735, 8.6085, 28, 'market'), (49.4720, 8.6590, 60, 'fair'), (49.3937, 8.6515, 170, 'airshow')],
 }[CITY]
+
+
+# Castles and palaces with their grounds: no solar panels, pools or trampolines there. Latitude, longitude, reach in metres.
+OLD = {
+    'munich': [(48.1583, 11.5036, 330), (48.1414, 11.5790, 130), (48.2487, 11.5682, 260), (48.2443, 11.5552, 90)],
+    'heidelberg': [(49.4106, 8.7158, 190), (49.3838, 8.5700, 190)],
+}[CITY]
+
+
+def is_old(shape):
+    c = shape.centroid
+    return any(math.dist((c.x, c.y), ((lon - LON) * EAST, (LAT - lat) * NORTH)) < reach for lat, lon, reach in OLD)
 
 
 def events(pack, scenery):
@@ -340,6 +352,7 @@ def events(pack, scenery):
         if disc.area < 60:
             continue
         scenery.centre(what, disc, bad=255 & ~PUBLIC & ~PATH)
+        scenery.each(what, disc, bad=255 & ~PUBLIC & ~PATH)
         if what in ('fair', 'christmas', 'airshow') and reach > 60:
             scenery.fill(what, disc, 1500 if what == 'airshow' else 900, stands=('middle',), bad=255 & ~PUBLIC & ~PATH, gap=3, turns=(0, 1))
         scenery.fill(what, disc, {'fair': 190, 'airshow': 700}.get(what, 90), bad=255 & ~PUBLIC & ~PATH, gap=1.4, chance=1, tries=6)
@@ -385,6 +398,8 @@ def arrange(pack, G, zones, shapes, points, scenery, noise):
             inner = shape.buffer(-0.6)
             if inner.is_empty:
                 continue
+            if use == 'garden' and is_old(inner):
+                use, per = 'park', 1300
             for part in shapely.get_parts(inner):
                 if part.area < 20:
                     continue
@@ -595,7 +610,7 @@ def street_things(pack, G, room, noise, points, nudge, pick, scenery):
                         ('information', 'info_pillar info_pillar advert_board'), ('artwork', 'sculpture_rings sundial_plaza wind_chime_tree angel_statue obelisk'), ('toilets', 'toilet_cabin'),
                         ('subway_station', 'subway_stairs elevator_glass'), ('drinking_water', 'drinking_fountain'), ('fountain', 'fountain fountain_square'), ('transformer', 'transformer'),
                         ('mobile_phone_tower', 'cell_tower antenna_mast'), ('bollard', 'bollard -bollard_mooring -bollard_chain'), ('block', 'concrete_block planter_stone'), ('stone', 'rock_mossy rocks_group'),
-                        ('waste_disposal', 'dumpster rubbish_bags skip'), ('bicycle_rental', 'bike_rack rickshaw'), ('motorcycle_parking', 'motorcycle motorbike_blue scooter'), ('lift_gate', 'gate_boom'),
+                        ('waste_disposal', 'dumpster rubbish_bags skip'), ('bicycle_rental', 'bike_rack bike_rack_empty'), ('motorcycle_parking', 'motorcycle motorbike_blue scooter'), ('lift_gate', 'gate_boom'),
                         ('telephone', 'phone_booth phone_box'), ('siren', 'antenna_mast'), ('lighting', 'light_tower'), ('silo', 'silo silos_double'), ('storage_tank', 'tank_steel'), ('planter', 'planter')):
         for k, (x, y) in enumerate(points(name)):
             # Boards that hang on every corner of a square would be a crowd.
@@ -697,6 +712,9 @@ def gardens(pack, G, room, scenery, grid, roll):
         c = shape.centroid
         if area < 45 or not (pack.x <= c.x < pack.x + PACK and pack.y <= c.y < pack.y + PACK) or name in ('garage', 'garages', 'carport', 'roof', 'shed'):
             continue
+        if is_old(shape):
+            hem(room, shape, roll, 'bush -bush_snowy -bush_dry -bush_large', 0.4)
+            continue
         crowded = len(blocks.query(c, predicate='within')) > 0
         if area < 260:
             if chance < 0.55 and not crowded:
@@ -747,6 +765,12 @@ def rooftops(pack, G, room, scenery, roll):
         c = shape.centroid
         if area < 60 or kind not in (FLAT_ROOF, GREEN, INDUSTRY, PITCHED) or not (pack.x <= c.x < pack.x + PACK and pack.y <= c.y < pack.y + PACK):
             continue
+        if is_old(shape):
+            if kind != PITCHED:
+                continue
+            words = 'chimney_brick chimney_white chimney_grey'
+        else:
+            words = 'chimney_brick chimney_white chimney_grey skylight_dome satellite_dish solar_2x1 solar_3x1 solar_panel skylight_gable_small'
         ring = shapely.get_coordinates(shape)
         steps = np.diff(ring, axis=0)
         longest = steps[np.argmax(np.hypot(steps[:, 0], steps[:, 1]))]
@@ -758,7 +782,7 @@ def rooftops(pack, G, room, scenery, roll):
             for _ in range(1 + int(area / 160)):
                 p = shapely.get_coordinates(inner.representative_point())[0] if roll.random() < 0.2 else random_point(inner, roll)
                 if p is not None:
-                    room.put(roll.choice(kinds('chimney_brick chimney_white chimney_grey skylight_dome satellite_dish solar_2x1 solar_3x1 solar_panel skylight_gable_small')), p[0], p[1], angle, 0, 0, True, HOUSE, 0)
+                    room.put(roll.choice(kinds(words)), p[0], p[1], angle, 0, 0, True, HOUSE, 0)
             continue
         inner = shape.buffer(-2.2)
         if inner.is_empty:
@@ -781,7 +805,7 @@ def random_point(shape, roll):
 
 
 # Kinds that hardly any zone asks for, and where one of them may stand now and then.
-SELDOM = [('tree_juniper_small_snow', 'park garden cemetery', 'any'),
+SELDOM = [('mosaic_star8_large mosaic_rings_red_large mosaic_star5_small mosaic_sectors_small', 'school pedestrian plaza', 'zone'), ('tree_juniper_small_snow', 'park garden cemetery', 'any'),
           ('water_wheel', 'park meadow farmland', 'any'),
           ('track_lanes', 'stadium recreation_ground industrial retail', 'zone'), ('drain_long', 'retail industrial commercial school', 'zone')]
 
