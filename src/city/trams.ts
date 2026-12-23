@@ -7,7 +7,6 @@ import type { World } from '../sim/world.ts';
 import { FLAG } from './build.ts';
 import type { City } from './city.ts';
 import type { Track } from './tile.ts';
-import type { RoadUser } from './traffic.ts';
 
 /** The three parts of a tram from front to back: picture, length in px, and how far its middle lies behind the nose. */
 export const SECTIONS = [
@@ -16,7 +15,8 @@ export const SECTIONS = [
   { picture: 'trams/tram_rear', length: 160, behind: 390 },
 ] as const;
 const LENGTH = 470;
-const WIDTH = 46;
+export const TRAM_WIDTH = 46;
+const WIDTH = TRAM_WIDTH;
 /** 30 t in three parts. */
 const MASS = 10000;
 /** Share of a part between its two bogies. */
@@ -31,12 +31,35 @@ const EMERGENCY = 2.7;
 const SIDEWAYS = 0.9;
 const OUT_OF_VIEW = 125;
 const KEPT = 430;
+/** Those in a jam may vanish closer by, still beyond the picture. */
+const OUT_OF_SIGHT = 85;
 const MOST = 6;
 const APART = 170;
 const LIGHT = 120;
 /** Seconds in front of something that does not move until the tram shoves it aside, and how fast it does. */
 const PATIENCE = 9;
 const SHOVE = 1.6;
+/** Seconds of distance to somebody who drives in front. */
+const HEADWAY = 0.9;
+/** Seconds until two trams that block each other sort it out. */
+const STANDOFF = 5;
+
+/** Seconds that drivers look ahead for a tram, and the longest way in m. */
+const FORESIGHT = 9;
+const FARTHEST = 95;
+/** Seconds ahead for which a tram reckons with cars that are about to cross. */
+const CAUTION = 1.5;
+
+/** Where a tram is and where it will be: `s` from its nose in px, `after` in seconds until the nose is there at the earliest. */
+export interface Outlook {
+  points: { x: number; y: number; s: number; after: number }[];
+  raised: boolean;
+  length: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
 
 interface TrackPoint extends Point {
   s: number;
@@ -201,6 +224,10 @@ export class Tram {
   private before = 0;
   /** Whether the thing in front is going to move without help. */
   private polite = false;
+  /** What is in the way, and how far away. */
+  obstacle: Body | null = null;
+  /** Another tram that this one squeezes past. */
+  private ignored: Tram | null = null;
   private room = Infinity;
   private roomSpeed = 0;
   readonly line: Line;
@@ -225,11 +252,29 @@ export class Tram {
     return this.bodies[1].y;
   }
 
-  /** For drivers who wonder whether to wait. */
-  get user(): RoadUser {
-    const { s, line, speed } = this;
-    const path = line.points.filter((point) => point.s > s - LENGTH && point.s < s + (this.pause > 2.5 ? 0 : Math.max(speed * 6, 18) * M)).map((point) => ({ x: point.x, y: point.y, s: point.s - s }));
-    return { body: this.bodies[0], speed: Math.max(speed, this.pause > 0 ? 0 : 1), path, half: 0, width: WIDTH / 2, motorist: null, first: true };
+  /** What drivers around have to know about it. */
+  outlook(): Outlook | null {
+    const { line, s, speed } = this;
+    const pause = Math.max(this.pause, 0);
+    const left = Math.max(FORESIGHT - pause, 0);
+    let reach = Math.min(speed * left + (PULL * left * left) / 2, FARTHEST, Math.max((TOP * left), 0));
+    // One that is held up does not get further than whatever is in front of it.
+    if (speed < 0.5 && this.room < 12) reach = Math.min(reach, Math.max(this.room, 0) + 1);
+    const points: Outlook['points'] = [];
+    let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
+    const step = 3 * M;
+    const [from, until] = [-LENGTH - 0.5 * M, reach * M + 0.8 * M];
+    const count = Math.ceil((until - from) / step);
+    let level = 0;
+    for (let i = 0; i <= count; i++) {
+      const away = from + ((until - from) * i) / count;
+      const at = line.at(s + away);
+      const metres = away / M;
+      points.push({ x: at.x, y: at.y, s: away, after: metres <= 0 ? 0 : pause + (Math.sqrt(speed * speed + 2 * PULL * metres) - speed) / PULL });
+      [minX, maxX, minY, maxY] = [Math.min(minX, at.x), Math.max(maxX, at.x), Math.min(minY, at.y), Math.max(maxY, at.y)];
+      if (away <= 0) level = at.level;
+    }
+    return level < 0 ? null : { points, raised: level > 0, length: LENGTH, minX, maxX, minY, maxY };
   }
 
   /** Decides how fast to go and gives the parts that speed. */
@@ -270,16 +315,16 @@ export class Tram {
     if (line.ended) pace = Math.min(pace, brake((line.length - this.s) / M - 1));
     let force = BRAKE;
     if (this.room < 90) {
-      const free = this.room - 1.5;
+      const free = this.room - 1.5 - Math.max(this.roomSpeed, 0) * HEADWAY;
       const allowed = this.blocked > PATIENCE && !this.polite ? SHOVE : Math.sqrt(2 * BRAKE * Math.max(free, 0)) + Math.max(this.roomSpeed, 0);
       if (allowed < pace) pace = allowed;
       if (free < (this.speed ** 2 - this.roomSpeed ** 2) / (2 * BRAKE)) {
         force = EMERGENCY;
         if (this.speed > this.roomSpeed + 1) this.ring(world);
       }
-      this.blocked = this.speed < 0.4 && this.roomSpeed < 0.3 ? this.blocked + dt : this.blocked;
+      this.blocked = this.speed < 0.4 && this.roomSpeed < 0.3 ? this.blocked + dt : this.speed > 2.5 ? 0 : this.blocked;
       if (this.blocked > PATIENCE - 2 && !this.polite) this.ring(world);
-    } else this.blocked = 0;
+    } else if (this.speed > 1) this.blocked = 0;
     const next = this.speed < pace ? Math.min(this.speed + PULL * dt, pace) : Math.max(this.speed - force * dt, pace);
     this.braking = next < this.speed - 1e-4;
     this.squeal = clamp(turn * 2.2 - 0.45, 0, 1) * clamp(this.speed / 5, 0, 1);
@@ -344,6 +389,7 @@ export class Tram {
     const reach = (this.speed ** 2 / (2 * BRAKE) + 14) * M;
     const ahead = line.points.filter((point) => point.s > s - 2 * M && point.s < s + reach + 4 * M);
     this.room = Infinity;
+    this.obstacle = null;
     this.roomSpeed = 0;
     if (ahead.length === 0) return;
     const own = this.bodies[0];
@@ -351,28 +397,55 @@ export class Tram {
     const [minX, maxX] = [Math.min(...ahead.map(({ x }) => x), own.x) - margin, Math.max(...ahead.map(({ x }) => x), own.x) + margin];
     const [minY, maxY] = [Math.min(...ahead.map(({ y }) => y), own.y) - margin, Math.max(...ahead.map(({ y }) => y), own.y) + margin];
     world.physics.queryBodies(minX, minY, maxX, maxY, (other) => {
-      if (this.bodies.includes(other) || other.mass < LIGHT || (onOtherLevel(own, other) && Math.abs(Math.sin(own.angle - other.angle)) > 0.5)) return;
-      for (let i = 0; i + 1 < ahead.length; i++) {
-        const [a, b] = [ahead[i], ahead[i + 1]];
-        const length = b.s - a.s || 1;
-        const [dx, dy] = [(b.x - a.x) / length, (b.y - a.y) / length];
-        const t = clamp((other.x - a.x) * dx + (other.y - a.y) * dy, 0, length);
-        const across = Math.abs((other.x - a.x) * dy - (other.y - a.y) * dx);
-        const turned = other.angle - Math.atan2(dy, dx);
-        const wide = Math.abs(Math.sin(turned)) * other.halfLength + Math.abs(Math.cos(turned)) * other.halfWidth;
-        const deep = Math.abs(Math.cos(turned)) * other.halfLength + Math.abs(Math.sin(turned)) * other.halfWidth;
-        const off = Math.hypot(other.x - a.x - dx * t, other.y - a.y - dy * t);
-        if (across > WIDTH / 2 + wide + 3 || off > WIDTH / 2 + Math.max(wide, deep) + 3) continue;
-        const room = (a.s + t - deep - s) / M;
-        if (room < -3 || room >= this.room) continue;
-        this.room = room;
-        this.polite = other.railed || world.traffic?.willMove(other) === true;
-        // Whoever crosses is as good as standing there.
-        this.roomSpeed = Math.max((other.vx * dx + other.vy * dy) / M, 0);
-        return;
-      }
+      if (this.bodies.includes(other) || other.mass < LIGHT || (other.railed && this.passes(other, world)) || (onOtherLevel(own, other) && Math.abs(Math.sin(own.angle - other.angle)) > 0.5)) return;
+      const fast = Math.hypot(other.vx, other.vy) > 1.5 * M && !other.railed && world.traffic?.waits(other) !== true;
+      // Now, and where the speed of the other one will have taken it by then.
+      for (const later of fast ? [0, CAUTION / 2, CAUTION] : [0]) if (this.meets(ahead, other, later, world)) return;
     });
-    if (this.room > 90) this.blocked = 0;
+    if (this.room > 90 && this.speed > 1) this.blocked = 0;
+  }
+
+  /** Whether something is on the rails ahead, some seconds from now. */
+  private meets(ahead: readonly TrackPoint[], other: Body, later: number, world: World): boolean {
+    const [mx, my] = [other.vx * later, other.vy * later];
+    const [cos, sin] = [Math.cos(other.angle), Math.sin(other.angle)];
+    // Two trams only need room for both of their middles, everything else is measured at its outline.
+    const across = other.railed ? [0] : [-other.halfWidth, other.halfWidth];
+    const wide = other.railed ? WIDTH - 4 : WIDTH / 2 + 3;
+    let [near, along] = [Infinity, 0];
+    for (const u of [-1, -0.5, 0, 0.5, 1]) {
+      for (const v of across) {
+        const [x, y] = [other.x + mx + cos * u * other.halfLength - sin * v, other.y + my + sin * u * other.halfLength + cos * v];
+        for (let i = 0; i + 1 < ahead.length; i++) {
+          const [a, b] = [ahead[i], ahead[i + 1]];
+          const length = b.s - a.s || 1;
+          const [dx, dy] = [(b.x - a.x) / length, (b.y - a.y) / length];
+          // Those who drive along beside the rails are no danger.
+          if (later > 0 && Math.abs(other.vx * dy - other.vy * dx) < 0.35 * Math.hypot(other.vx, other.vy)) continue;
+          const t = clamp((x - a.x) * dx + (y - a.y) * dy, 0, length);
+          if (Math.hypot(x - a.x - dx * t, y - a.y - dy * t) > wide) continue;
+          if (a.s + t < near) [near, along] = [a.s + t, other.vx * dx + other.vy * dy];
+          break;
+        }
+      }
+    }
+    const room = (near - this.s) / M;
+    if (near === Infinity || room < -3 || room >= this.room) return near < Infinity;
+    this.room = room;
+    this.obstacle = other;
+    this.polite = other.railed || world.traffic?.willMove(other) === true;
+    // Whoever crosses is as good as standing there.
+    this.roomSpeed = Math.max(along / M, 0);
+    return true;
+  }
+
+  /** Two that block each other: after a while one of them goes on, and the other one stands until it is through. */
+  private passes(other: Body, world: World): boolean {
+    const tram = world.trams?.trams.find(({ bodies }) => bodies.includes(other));
+    if (!tram || this.ignored === tram) return tram !== undefined;
+    const locked = this.blocked > STANDOFF && tram.blocked > STANDOFF / 2 && tram.obstacle !== null && this.bodies.includes(tram.obstacle) && tram.ignored !== this;
+    if (locked && this.voice > tram.voice) this.ignored = tram;
+    return this.ignored === tram;
   }
 }
 
@@ -397,7 +470,8 @@ export class Trams {
     for (const tram of [...this.trams]) {
       const away = this.distance(tram);
       const done = tram.line.ended && tram.s > tram.line.length - 4 * M;
-      if (!this.enabled || away > KEPT || (done && away > OUT_OF_VIEW)) this.remove(tram);
+      const jammed = tram.blocked > PATIENCE && tram.obstacle?.railed === true && away > OUT_OF_SIGHT;
+      if (!this.enabled || away > KEPT || (done && away > OUT_OF_VIEW) || jammed) this.remove(tram);
     }
     if (this.enabled && this.trams.length < MOST && (this.world.time < 2 || this.step % 20 === 0)) this.send();
     this.trams.forEach((tram, i) => {

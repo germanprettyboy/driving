@@ -11,6 +11,7 @@ import { createRng } from '../src/core/rng.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
 import { CATALOG, GARAGE, POLICE, trafficOf } from '../src/data.ts';
 import { CITY_MAP } from '../src/map/catalogue.ts';
+import type { Impact } from '../src/physics/solver.ts';
 import { NO_INPUT } from '../src/physics/vehicle.ts';
 import { CityLab, INDEX, packOf } from './city-lab.ts';
 
@@ -203,6 +204,35 @@ describe('trams', () => {
     expect(fastest * 3.6).toBeGreaterThan(30);
     expect(fastest * 3.6).toBeLessThan(52);
     expect(off).toBe(0);
+  });
+
+  it('are let through by drivers, and rarely touch a car that moves', { timeout: 120_000 }, () => {
+    // Places where the tracks run in the street and many cars turn across them.
+    const hard = new Set<Motorist>();
+    let [blocked, seconds] = [0, 0];
+    for (const [x, y] of [[421709, 322694], [400929, 397810], [374613, 244026]]) {
+      const lab = new CityLab(x, y, 0, { seed: 3 });
+      const { world } = lab;
+      const traffic = world.traffic as NonNullable<typeof world.traffic>;
+      const notice = traffic.notice.bind(traffic);
+      traffic.notice = (impact: Impact) => {
+        const { a, b, speed } = impact;
+        const hit = b && (a.railed || b.railed) && speed > 2.2 * M && traffic.motorists.find(({ vehicle: { body } }) => body === a || body === b);
+        if (hit) hard.add(hit);
+        notice(impact);
+      };
+      for (let i = 0; i < 60 * 60; i++) {
+        lab.step();
+        world.events.length = 0;
+        if (i % 60 !== 0) continue;
+        for (const tram of world.trams?.trams ?? []) {
+          seconds++;
+          if (tram.blocked > 9) blocked++;
+        }
+      }
+    }
+    expect(hard.size).toBeLessThan(2);
+    expect(blocked / seconds).toBeLessThan(0.15);
   });
 
   it('push a car off the track and hardly slow down', { timeout: 60_000 }, () => {

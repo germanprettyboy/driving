@@ -10,7 +10,9 @@ import { FLAG } from './build.ts';
 import { pickCar, pickPaint } from './fleet.ts';
 import type { City } from './city.ts';
 import { Motorist } from './motorist.ts';
+import { waitForTram } from './rail-sense.ts';
 import { likes, Route, type Crossing } from './route.ts';
+import type { Outlook } from './trams.ts';
 import type { CityWay } from './ways.ts';
 
 /** Nobody appears or vanishes closer to the player than this, in m, and nobody is kept further away than the second number. */
@@ -43,8 +45,6 @@ export interface RoadUser {
   width: number;
   /** Null for those who follow no rules. */
   motorist: Motorist | null;
-  /** Trams come first. */
-  first: boolean;
 }
 
 /** Everyday traffic around the player. */
@@ -61,6 +61,7 @@ export class Traffic {
   private step = 0;
   private count = 0;
   private supply = 0;
+  private outlooks: Outlook[] = [];
 
   constructor(world: World, city: City, seed = 5) {
     this.world = world;
@@ -86,10 +87,12 @@ export class Traffic {
         motorist.index -= route.prune(motorist.index);
       }
     }
+    const outlooks = this.outlooks = (this.world.trams?.trams ?? []).flatMap((tram) => tram.outlook() ?? []);
     for (const motorist of this.motorists) {
       if (!motorist.gone && motorist.shock === 0) {
         this.follow(motorist);
         if ((this.step + motorist.turn) % LOOK_EVERY === 0) this.look(motorist);
+        if ((this.step + motorist.turn) % 3 === 0) motorist.rail = waitForTram(motorist, outlooks);
       }
       this.controls.set(motorist.vehicle, motorist.drive(dt));
     }
@@ -97,8 +100,22 @@ export class Traffic {
 
   /** Whether somebody sits in a car and will drive on by themselves. */
   willMove(body: Body): boolean {
+    let motorist = this.byBody.get(body);
+    if (!motorist || motorist.gone) return false;
+    // A queue takes as long as its first car.
+    for (let i = 0; i < 20; i++) {
+      if (motorist.held || motorist.rail !== null || motorist.speed > 0.5) return true;
+      const next: Motorist | undefined = motorist.leader ? this.byBody.get(motorist.leader.body) : undefined;
+      if (!next || next.gone) break;
+      motorist = next;
+    }
+    return motorist.stuck < 40;
+  }
+
+  /** Whether somebody is about to stop at a line. */
+  waits(body: Body): boolean {
     const motorist = this.byBody.get(body);
-    return motorist !== undefined && !motorist.gone && motorist.stuck < 40;
+    return motorist !== undefined && (motorist.held !== null || motorist.rail !== null);
   }
 
   /** People stop after a crash and look what happened. */
@@ -176,8 +193,9 @@ export class Traffic {
       this.byBody.set(vehicle.body, motorist);
       this.follow(motorist);
       this.look(motorist);
+      motorist.rail = waitForTram(motorist, this.outlooks);
       // Nobody turns up at full speed behind a queue.
-      const room = Math.min(motorist.leader ? motorist.leader.gap - 4 : Infinity, motorist.held ? motorist.to(motorist.held.line) - 1 : Infinity);
+      const room = Math.min(motorist.leader ? motorist.leader.gap - 4 : Infinity, motorist.held ? motorist.to(motorist.held.line) - 1 : Infinity, motorist.rail !== null ? motorist.to(motorist.rail) - 1 : Infinity);
       const safe = Math.sqrt(4 * Math.max(room, 0)) + (motorist.leader?.speed ?? 0);
       if (safe * M < speed) {
         Object.assign(vehicle.body, { vx: Math.cos(angle) * safe * M, vy: Math.sin(angle) * safe * M });
@@ -210,17 +228,16 @@ export class Traffic {
     }
   }
 
-  /** Everybody who moves near a place. */
+  /** Everybody who moves near a place, except trams: see `waitForTram`. */
   private *users(x: number, y: number, reach: number): Iterable<RoadUser> {
     const isNear = (body: Body): boolean => Math.hypot(body.x - x, body.y - y) < reach;
     for (const motorist of this.motorists) {
       const { body } = motorist.vehicle;
       if (isNear(body)) yield this.user(body, motorist);
     }
-    const { player, police, trams } = this.world;
+    const { player, police } = this.world;
     if (isNear(player.body)) yield this.user(player.body, null);
     for (const { vehicle } of police?.squad.units ?? []) if (isNear(vehicle.body)) yield this.user(vehicle.body, null);
-    for (const tram of trams?.trams ?? []) if (Math.hypot(tram.x - x, tram.y - y) < reach + 30 * M) yield tram.user;
   }
 
   private user(body: Body, motorist: Motorist | null): RoadUser {
@@ -235,7 +252,7 @@ export class Traffic {
         const count = speed < 0.8 ? 1 : 12;
         path = Array.from({ length: count }, (_, i) => ({ x: body.x + body.vx * i * 0.25, y: body.y + body.vy * i * 0.25, s: speed * M * i * 0.25 }));
       }
-      this.known.set(body, user = { body, speed, path, half: body.halfLength, width: body.halfWidth, motorist, first: false });
+      this.known.set(body, user = { body, speed, path, half: body.halfLength, width: body.halfWidth, motorist });
     }
     return user;
   }
@@ -304,13 +321,12 @@ export class Traffic {
       const them = other.motorist?.next ?? null;
       const inside = other.motorist ? !them || them.passed || other.motorist.to(them.line) < -0.5 : true;
       if (!inside && them && !this.yields(crossing, them, other.motorist as Motorist)) continue;
-      if (inside && patience && !other.first && other.speed < 1) continue;
+      if (inside && patience && other.speed < 1) continue;
       const meeting = meet(ownWay, other.path, body.halfWidth + other.width + 0.35 * M);
       if (!meeting) continue;
       const [own, their] = meeting;
       // Same direction: that is for keeping distance.
-      if (Math.abs(angleDelta(own.angle, their.angle)) < 0.4 && !other.first) continue;
-      if (other.first && Math.abs(angleDelta(own.angle, their.angle)) < 0.25) continue;
+      if (Math.abs(angleDelta(own.angle, their.angle)) < 0.4) continue;
       const [first, last] = [seconds(own.s - start - body.halfLength * 2), seconds(own.s - start + body.halfLength + other.width * 2 + M)];
       const pace = Math.max(other.speed, other.motorist && !inside ? 3 : 0.5) * M;
       const [from, to] = [(their.s - other.half) / pace, (their.s + other.half + body.halfWidth) / pace];
@@ -398,7 +414,7 @@ export class Traffic {
   /** Patience ends: around the thing, or a word from the horn. */
   private lose(motorist: Motorist): void {
     const { leader, stuck } = motorist;
-    if (!leader || leader.speed > 0.5 || stuck < 2.2 || motorist.held) return;
+    if (!leader || leader.speed > 0.5 || stuck < 2.2 || motorist.held || motorist.rail !== null) return;
     const own = this.byBody.get(leader.body);
     const waits = own && !own.gone && own.shock === 0;
     if (motorist.quiet > 7 && stuck > 3.5 && !waits && this.random() < 0.3) this.honk(motorist);
@@ -469,7 +485,7 @@ export class Traffic {
     motorist.route = new Route(ways, this.random, { road, s, direction: spot.direction }, 9, 0.95, { main: motorist.route.main, from: { x: body.x, y: body.y } });
     motorist.index = 0;
     motorist.route.grow(80 * M);
-    motorist.held = null;
+    motorist.held = motorist.rail = null;
   }
 }
 

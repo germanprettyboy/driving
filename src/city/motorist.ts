@@ -32,6 +32,8 @@ export class Motorist {
   leader: Leader | null = null;
   /** Junction that this driver has to wait at right now. */
   held: Crossing | null = null;
+  /** Where on the route to wait for a tram, null if none comes. */
+  rail: number | null = null;
   /** Seconds spent standing although the way should be free, and at a line. */
   stuck = 0;
   waited = 0;
@@ -120,15 +122,8 @@ export class Motorist {
     pace = Math.min(pace, Math.sqrt(2 * CALM_BRAKE * Math.max(this.to(route.length) - 1, 0)));
     if (this.aside > 0) pace = Math.min(pace, 6);
     let wish = clamp((pace - speed) * 0.9, -HARD_BRAKE, this.pull);
-    if (this.held) {
-      const room = this.to(this.held.line) - 0.8;
-      const stop = Math.sqrt(2 * CALM_BRAKE * Math.max(room, 0));
-      wish = Math.min(wish, clamp((stop - speed) * 1.6, -HARD_BRAKE, this.pull));
-      // What it takes to stand at the line, neither before nor behind it.
-      const need = (speed * speed) / (2 * Math.max(room, 0.25));
-      if (need > 1.4 && speed > 0.5) wish = Math.min(wish, -Math.min(need * 1.15, HARD_BRAKE));
-      if (room < 0.3 && speed < 2) wish = Math.min(wish, -1);
-    }
+    if (this.held) wish = Math.min(wish, this.stopAt(this.held.line, speed));
+    if (this.rail !== null) wish = Math.min(wish, this.stopAt(this.rail, speed));
     if (this.leader) {
       const { leader } = this;
       leader.gap -= (speed - leader.speed) * dt;
@@ -153,9 +148,21 @@ export class Motorist {
     input.steer = Math.abs(speed) < 0.7 ? clamp(this.felt * 2, -1, 1) : steerFor(vehicle, wheels);
     this.blink();
     const standing = speed < 0.6 && wish <= 0.2;
-    this.stuck = standing && !this.held ? this.stuck + dt : Math.max(this.stuck - dt * 3, 0);
-    this.waited = standing && this.held ? this.waited + dt : 0;
+    const waits = this.held !== null || this.rail !== null;
+    this.stuck = standing && !waits ? this.stuck + dt : Math.max(this.stuck - dt * 3, 0);
+    this.waited = standing && waits ? this.waited + dt : 0;
     return input;
+  }
+
+  /** What it takes to stand at a line, neither before nor behind it. */
+  private stopAt(line: number, speed: number): number {
+    const room = this.to(line) - 0.8;
+    const stop = Math.sqrt(2 * CALM_BRAKE * Math.max(room, 0));
+    let wish = clamp((stop - speed) * 1.6, -HARD_BRAKE, this.pull);
+    const need = (speed * speed) / (2 * Math.max(room, 0.25));
+    if (need > 1.4 && speed > 0.5) wish = Math.min(wish, -Math.min(need * 1.15, HARD_BRAKE));
+    if (room < 0.3 && speed < 2) wish = Math.min(wish, -1);
+    return wish;
   }
 
   /** Turns metres per second squared into pedals. */
