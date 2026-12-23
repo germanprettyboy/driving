@@ -155,7 +155,13 @@ def load():
             G['areas'].append((shape, name))
         elif shape.geom_type == 'Polygon':
             G['areas'].append((shape, name))
-    G['points'] = {name: np.array(list_) for name, list_ in G['points'].items()}
+    if os.path.exists(os.path.join(CACHE, 'fuel.parquet')):
+        data, shapes = table('fuel')
+        for shape, sure in zip(shapes, data['confidence']):
+            # Every brand and shop on the same forecourt has its own entry.
+            if sure > 0.6 and all(math.dist((shape.x, shape.y), other) > 45 for other in G['points']['fuel']):
+                G['points']['fuel'].append((shape.x, shape.y))
+    G['points'] = {name: np.array(list_) for name, list_ in G['points'].items() if len(list_)}
     G['point_trees'] = {name: STRtree(shapely.points(list_)) for name, list_ in G['points'].items()}
     G['use'] = use
     G['use_tree'] = STRtree([item[0] for item in use])

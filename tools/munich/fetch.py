@@ -1,4 +1,4 @@
-"""Downloads the map data of Munich from Overture Maps into the cache folder. Needs pyarrow."""
+"""Downloads the map data of a city from Overture Maps into its cache folder. Needs pyarrow."""
 import os
 
 import pyarrow.compute as pc

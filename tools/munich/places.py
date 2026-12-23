@@ -1,4 +1,4 @@
-"""Downloads the names of towns and districts for the map of the game into the cache folder. Streets and shops stay nameless."""
+"""Downloads the names of towns and districts for the map of the game, and where petrol stations are, into the cache folder. Streets and shops stay nameless."""
 import os
 
 import pyarrow.compute as pc
@@ -17,3 +17,8 @@ if __name__ == '__main__':
     table = data.to_table(columns=['geometry', 'subtype', 'class', 'names', 'population'], filter=box)
     pq.write_table(table, os.path.join(CACHE, 'division.parquet'))
     print(table.num_rows)
+    data = ds.dataset(f'{RELEASE}/theme=places/type=place/', filesystem=s3, format='parquet')
+    fuel = pc.field('basic_category') == 'gas_station'
+    table = data.to_table(columns={'geometry': pc.field('geometry'), 'confidence': pc.field('confidence')}, filter=box & fuel)
+    pq.write_table(table, os.path.join(CACHE, 'fuel.parquet'))
+    print(table.num_rows, 'petrol stations')

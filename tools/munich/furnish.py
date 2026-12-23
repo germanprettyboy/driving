@@ -1,48 +1,19 @@
 """Puts things where they stand in a real city. KINDS are the names of data/props.json in the order that the packs count them."""
-import json
 import math
-import os
 import random
 
 import numpy as np
 import shapely
 from PIL import Image, ImageDraw
 
-from area import PACK, PIXELS, ROOT
+from area import CITY, EAST, LAT, LON, NORTH, PACK
+from plan import KINDS, PROPS, SIZE, every as kinds
+from scenery import HOUSE, PATH, PUBLIC, RAIL, ROAD, THING, WATER, Scenery
 
-with open(os.path.join(ROOT, 'data/props.json')) as file:
-    PROPS = json.load(file)
-KINDS = list(PROPS)
 NUMBER = {name: index for index, name in enumerate(KINDS)}
-SIZE = {name: (spec['length'] / PIXELS, spec['width'] / PIXELS) for name, spec in PROPS.items()}
 
 CELL = 0.5
 EDGE = 40
-HOUSE, ROAD, PATH, WATER, THING, RAIL = 1, 2, 4, 8, 16, 32
-
-known = {}
-
-
-def kinds(words):
-    """All props whose names begin with one of these words. `-word` leaves some out again, `=word` means just this one."""
-    if words in known:
-        return known[words]
-
-    def matching(word):
-        found = [kind for kind in KINDS if kind == word or kind.startswith(word + '_')]
-        if not found:
-            raise ValueError(f'No prop is called {word}')
-        return found
-    list_ = words.split(' ')
-    without = {kind for word in list_ if word.startswith('-') for kind in matching(word[1:])}
-    found = {}
-    for word in list_:
-        for kind in [word[1:]] if word.startswith('=') else [] if word.startswith('-') else matching(word):
-            if kind not in without:
-                found[kind] = True
-    known[words] = list(found)
-    return known[words]
-
 
 TREES = kinds('tree')
 
@@ -63,54 +34,12 @@ BROAD = [kind for kind in TREES if not any(kind in other for other in (ODD, SNOW
 
 BUSHES = 'bush -bush_snowy -bush_dry'
 BEDS = 'bed_salad bed_carrots bed_tomatoes bed_herbs bed_strawberries bed_peppers bed_aubergines bed_pumpkins bed_beans bed_radishes bed_chillies bed_cucumbers bed_beetroot bed_courgettes'
-GARDEN = ('trampoline pool_kids pool_round pool_square swing_set slide gazebo pergola pavilion pond hammock garden_set grill_gas grill_kettle lounger parasol_square clothes_line '
-          'clothes_dryer compost rain_barrel watering_can garden_hose lawn_mower pots beehives bird_bath sundial terracotta_pots wheelbarrow path_slabs path_cobbles arch_roses pizza_oven dog_house rabbit_hutch '
-          'chicken_coop firewood_stack stepping_stones gravel_bed deck deck_light path_round terrace_slabs jacuzzi greenhouse shed bench_wood picnic_table cat')
-YARD = ('post_van quad_bike wheelie_bin planter crate barrel bicycle bike_rack bench_stone pots flowerbed_square cat pallet dumpster rubbish_bags clothes_line car_covered scooter motorcycle litter_bin_round '
-        'boules_court table_tennis sandpit book_exchange armchair sofa couch mattress fridge washing_machine television stove bathtub toilet wardrobe shelf desk rug doormat')
-WORKS = ('container container_short pallet pallet_stack pallet_wrapped pallet_boxes pallet_tiles pallet_sacks pallet_cans pallet_crates drums_pallet skip dumpster box_truck tractor_unit '
-         'trailer_curtain trailer_flat_empty forklift cable_drum drum pipes crate gas_tank tyres_stack car_wreck car_cubes ibc_tank generator tank_small gas_bottles flatbed tipper_truck '
-         'cement_truck tank_truck log_truck delivery_van van van_ladder tow_truck car_transporter pump_unit weighbridge loading_dock conveyor')
-PLANT = ('tank_large tank_steel tank_green tank_white tank_grey silo silos_double silo_steel cooling_tower chimney_round pipe pipe_straight pipe_corner pipe_valve pipe_tee pipe_cross pipe_end '
-         'pipe_vertical transformer containers_stack container_long container_tank')
 HEAPS = 'heap_coal heap_compost heap_salt heap_bark heap_red_sand heap_chippings heap_grain heap_sawdust heap_ash heap_turf heap_soil heap_sand heap_gravel'
-SITE = ('digger_drill digger_grab digger_breaker digger_wide_bucket excavator mini_digger bulldozer wheel_loader road_roller cherry_picker crane_base mobile_crane site_office generator '
-        'light_tower portable_toilet scaffold cement_mixer wheelbarrow tool_box paint_buckets ladder planks_stack cable_drum_standing pipes_concrete pipes rebar steel_beams pallet_bricks '
-        'pallet_blocks pallet_timber pallet_insulation pallet_glass pallet_paving pallet_slabs pallet_pipes cement_bags heap_soil heap_sand heap_gravel skip_rubble skip_soil skip_planks')
-FARM = ('tractor tractor_farm tractor_old combine_harvester farm_trailer_hay plough seed_drill harrow sprayer baler slurry_tanker hay_wagon horse_trailer flatbed_hay silo_steel silage_clamp '
-        'milk_tank corn_crib grain_auger manure_heap well hay_bale_round hay_bale_wrapped hay_bales_square hay_heap milk_churns chopping_block feed_rack water_trough pig_trough feed_trough '
-        'polytunnel horse_carriage quad_bike round_pen jump_fence')
-BEASTS = 'cow bull calf horse donkey goat pig sheep turkey geese chickens rooster dog -horse_trailer -horse_carriage -dog_waste_station -dog_house'
-MARKET = 'stall crate_apples crate_green_apples crate_oranges crate_lemons crate_aubergines crate_potatoes crate_bottles crate_fish crate_tomatoes crate_peppers crate_carrots crate_cabbages crate_plums crate_pears crate_peaches crate_onions crate_beetroot crate_limes crate_coconuts crate_mushrooms crate_melons crate_cherries crate_avocados'
-CAFE = 'cafe_set_round cafe_set_square cafe_set_bistro cafe_round cafe_two dining restaurant_table parasol -parasol_beach_rainbow standing_table barrel_table'
-SQUARE = 'planter flowerbed_round flowerbed_square flowerbed_long bench_round bench_long bench_double advert_column advert_board phone_booth phone_box post_box post_box_square newspaper_boxes vending info_pillar drinking_fountain defibrillator_post sculpture_rings kiosk flower_kiosk pigeons gelato_cart hotdog_cart mosaic chess_table'
-ROOF_BIG = ('ac_3x1 ac_4x1 ac_2x2 ac_3x2 ac_4x2 ac_1x3 solar_row solar_2x1 solar_2x2 solar_2x3 solar_3x1 solar_3x2 solar_3x3 solar_5x1 solar_5x2 solar_5x3 skylight_long skylight_gable '
-            'skylight_pyramid duct stair_head water_tank antenna_mast roof_garden_bed ac_unit ac_unit_double ac_1x2 satellite_dish satellite_large skylight_dome vent_pipe vent_turbine')
-ROOF_TERRACE = 'parasol_square lounger garden_set planter_wood deck deck_light terrace_slabs roof_garden_bed'
-PLAY = ('swing_set swing_nest slide climbing_tower climbing_dome seesaw merry_go_round trampoline_ground balance_beams play_train table_tennis sandpit bench_wood bench_red litter_bin_square pram chalk')
-SPORT = 'high_jump podium gym_mats balls_basket outdoor_gym basketball_hoop football_goal volleyball_net tennis_net umpire_chair hurdles bleachers dugout long_jump_pit'
-SKATE = 'skate_quarter skate_funbox skate_rail dirt_jump'
-FAIR_BIG = 'circus_tent circus tent_round tent_party carousel ferris_wheel hot_air_balloon bouncy_castle shooting_gallery boxing_ring stage'
-FAIR = ('hotdog_cart gelato_cart candy_floss_cart popcorn_cart lemonade_stand photo_booth food_truck ice_cream_van beer_table standing_table buffet_table cake_table restaurant_table '
-        'stall bumper_car balloons confetti dance_floor drum_kit speakers mixing_desk piano generator portable_toilet toilet_cabin ticket_machine fence_planks_white go_kart starting_gate')
-WINTER = 'ice_rink advent_wreath presents present_small present_large igloo snowman sledge grit_box heap_snow rock_snowy bush_snowy tree_christmas snow_patch ice_patch hail xmas'
-CAMP = 'caravan camper_van trailer_small tent_dome tent tent_olive campfire log_seats cooler grill_kettle picnic_table guitar_case clothes_dryer picnic_blanket boat_trailer hammock'
-BEACH = ('towel blanket rug picnic_blanket parasol_beach_rainbow parasol -parasol_square beach_ball inflatable cooler lounger sandcastle seashells sand_patch pebbles surfboard surfboards_rack '
-         'beach_basket beach_hut beach_bar lifeguard_tower volleyball_net court_beach tree_palm rock_sand')
 WATERS = 'boat -boat_wreck -boat_trailer -boat_barge buoy raft pontoon ducks swans water_lilies jetty_end jetty_long wooden_bridge'
 HARBOUR = 'boat_barge fish_farm'
-QUAY = 'life_ring lobster_pots nets_pile rope_coil anchor bollard_mooring boat_trailer boat_wreck lighthouse'
-ARMY = ('=tank tank_desert tank_snow army_truck tent_olive tent_medical camo_net crates_military jerrycans tank_trap concrete_block concrete_barrier spike_strip police_barrier sandbags_nest sandbags_wall '
-        'watchtower gate_booth helicopter_green tent_olive_snow camo_net_snow army_truck_snow')
-AIRPORT = ('jet plane biplane glider helicopter fuel_bowser baggage_tug baggage_carts baggage_belt fire_truck_airport airstairs windsock radar satellite_large jet_bridge runway_lights')
-BUSES = 'city_bus coach bus minibus school_bus double_decker'
-CITY_CARS = 'garbage_truck street_sweeper snow_plough fire_engine ambulance police_van'
 RAILS = 'rails_stack sleepers_stack handcar buffer_stop level_crossing_gate rail_track_tram pallet_stack container containers_stack'
-WOODS = 'log log_birch branches stump log_pile rock_mossy heap_leaves tree_fallen fern deer fox mud leaves tree_dead bush_dry'
+WOODS = 'log -log_truck -log_seats log_birch branches stump log_pile rock_mossy heap_leaves tree_fallen fern deer fox mud leaves tree_dead bush_dry'
 DIRTY = 'puddle oil crack crack_long asphalt_patch litter leaves tyre_marks paint'
-BATH = 'pool -pool_kids diving_tower lounger parasol_square agave cactus_round planter_palm towel jacuzzi parasol'
-JUNK = ('car_burnt bus_wreck boat_wreck car_wreck car_cubes scrap_heap tyres_stack tyre drum_rusty drum_fire drums_fallen bike_wreck bottle_bank rubble oil glass_shards newspapers litter scorch mud '
-        'skip skip_rubble skip_planks skip_garden_waste skip_soil sawdust steel_plate barrel_beacon cones_stack cone')
 
 
 class Room:
@@ -137,6 +66,31 @@ class Room:
                     for hole in part.interiors:
                         pen.polygon(points(hole), fill=0)
         self.map |= np.asarray(image, dtype=np.uint8) * np.uint8(mark)
+
+    def cells(self, length, width, x, y, angle):
+        n, inside = self.mask(length, width, angle)
+        cx, cy = int((x - self.x) / CELL), int((y - self.y) / CELL)
+        if cx < n or cy < n or cx + n >= self.size or cy + n >= self.size:
+            return None
+        return self.map[cy - n:cy + n + 1, cx - n:cx + n + 1], inside
+
+    def free(self, length, width, x, y, angle, bad):
+        found = self.cells(length, width, x, y, angle)
+        return found is not None and not (found[0][found[1]] & bad).any()
+
+    def cover(self, length, width, x, y, angle, mark):
+        found = self.cells(length, width, x, y, angle)
+        if found is not None:
+            found[0][found[1]] |= mark
+
+    def set(self, name, x, y, angle, mark, raised=False):
+        """Without looking whether there is room."""
+        if mark:
+            length, width = SIZE[name]
+            if PROPS[name].get('canopy'):
+                length = width = min(length, 1.2)
+            self.cover(length, width, x, y, angle, mark)
+        self.pack.props.append((NUMBER[name] * 2 + int(raised), x, y, angle))
 
     def mask(self, length, width, angle):
         turn = round(angle / math.tau * 32) % 32
@@ -192,6 +146,7 @@ def furnish(pack, G, noise):
     # Cars that stand somewhere keep their place.
     room.draw([shapely.box(x - 2.4, y - 2.4, x + 2.4, y + 2.4) for x, y, _ in pack.cars], THING)
     room.draw(houses, HOUSE)
+    room.draw([pack.front, *pack.footways.values(), *(shape for name in ('pedestrian', 'plaza') for shape in pack.zones.get(name, []))], PUBLIC)
     pack.clearing = shapely.union_all([pack.carriage.buffer(2.5), *(shape.buffer(1.2) for shape in pack.footways.values()), *(shape.buffer(1.5) for shape in houses)], grid_size=0.01)
     zones = pack.zones
 
@@ -260,10 +215,36 @@ def furnish(pack, G, noise):
                 name = roll.choice(list_) if order is None else list_[(order + (i // 3) * 7 + (j // 3) * 13) % len(list_)]
                 room.put(name, x, y, angle, bad, gap)
 
+    def clumps(words, shape, count):
+        """Groups of two or three kinds that grow together."""
+        if shape.is_empty:
+            return
+        x0, y0, x1, y1 = shape.bounds
+        a0, b0, a1, b1 = max(x0, pack.x), max(y0, pack.y), min(x1, pack.x + PACK), min(y1, pack.y + PACK)
+        if a0 >= a1 or b0 >= b1:
+            return
+        count *= (a1 - a0) * (b1 - b0) / max((x1 - x0) * (y1 - y0), 1)
+        count = int(count) + (roll.random() < count % 1)
+        shapely.prepare(shape)
+        for _ in range(count):
+            place = random_point(shape, roll)
+            if place is None or not (pack.x <= place[0] < pack.x + PACK and pack.y <= place[1] < pack.y + PACK):
+                continue
+            mix = [pick(words) for _ in range(roll.choice((1, 2, 2, 3)))]
+            step = max(max(SIZE[name]) for name in mix) * 0.85
+            for k in range(roll.randint(4, 9)):
+                # Outwards in a spiral, as gardeners set them.
+                turn, away = k * 2.4, step * math.sqrt(k)
+                x, y = place[0] + math.cos(turn) * away, place[1] + math.sin(turn) * away
+                if shapely.contains_xy(shape, x, y):
+                    room.put(mix[k % len(mix)], x, y, roll.uniform(0, math.tau), 255, 0)
+
     def shapes(*names):
         return [part for name in names for shape in zones.get(name, []) for part in shapely.get_parts(shape) if part.geom_type == 'Polygon']
 
-    street_things(pack, G, room, noise, points, nudge, pick, strew)
+    scenery = Scenery(pack, room, direction)
+    events(pack, scenery)
+    street_things(pack, G, room, noise, points, nudge, pick, scenery)
 
     # Trees first: they are the ones that really stand there.
     for index in pack.near(G['trees_tree']):
@@ -274,45 +255,37 @@ def furnish(pack, G, noise):
         name = list_[int(near * len(list_))] if noise(round(y), round(x)) < 0.65 else roll.choice(list_)
         room.put(name, float(x), float(y), 0, HOUSE | THING | RAIL, -0.4)
 
-    around = [(PLAY, 'playground', 110, 'any'), (FARM, 'farmyard', 230, 'zone'), (BEASTS, 'animal_keeping', 160, 'any'), (BEASTS, 'zoo', 700, 'any'), (SITE, 'construction', 210, 'zone'),
-              (JUNK, 'brownfield', 260, 'any'), (JUNK, 'landfill', 700, 'any'), (HEAPS, 'quarry', 420, 'any'), (CAMP, 'camp_site', 130, 'any'), (ARMY, 'military', 1300, 'zone'), (ARMY, 'barracks', 900, 'zone'),
-              (ARMY, 'range', 2500, 'any'), (FAIR_BIG, 'theme_park', 900, 'zone'), (FAIR, 'theme_park', 160, 'any'), (BATH, 'water_park', 260, 'any'), (SPORT, 'stadium', 500, 'zone'),
-              (SPORT, 'track', 260, 'zone'), (SKATE, 'recreation_ground', 1700, 'zone'), (SPORT, 'recreation_ground', 1500, 'zone'), ('hay_bale_round hay_bale_wrapped hay_bales_square', 'meadow', 3500, 'any'),
-              ('picnic_table bench_wood bird_bath sundial blanket picnic_blanket topiary_ball topiary_cone topiary_spiral hedge_cube guitar_case dog', 'park', 1500, 'any'),
-              (BUSHES, 'park', 420, 'any'), ('flowerbed_round flowerbed_round_large flowerbed_long flowerbed_strip patch', 'park', 1500, 'any'), (BUSHES, 'garden', 160, 'any'),
-              ('patch flowerbed_strip flowerbed_round_small', 'flowerbed', 12, 'zone'), (BUSHES, 'scrub', 28, 'any'), (BUSHES, 'shrubbery', 10, 'any'), ('fern grass_tuft grass_dry bush_dry rock', 'heath', 160, 'any'),
-              ('golf_cart minigolf', 'driving_range', 900, 'any'), ('golf_cart', 'fairway', 9000, 'any'), (CITY_CARS, 'works', 700, 'zone'), ('table_tennis chalk bike_rack basketball_hoop bench_long court_badminton pitch_mini', 'school', 700, 'zone'),
-              ('table_tennis chalk bike_rack basketball_hoop bench_long', 'schoolyard', 260, 'zone'), (PLAY, 'kindergarten', 230, 'any'), ('ambulance wheelchair bench_white flowerbed_square', 'hospital', 1800, 'zone'),
-              (BEDS, 'plant_nursery', 60, 'zone'), ('greenhouse polytunnel pots terracotta_pots crate_tomatoes', 'plant_nursery', 210, 'zone'), ('greenhouse polytunnel', 'greenhouse_horticulture', 260, 'zone'),
-              (AIRPORT, 'apron', 420, 'zone'), ('helipad helicopter', 'helipad', 220, 'zone'), ('transformer power_cabinet', 'substation', 40, 'zone'), ('rock rocks_group rock_sand pebbles', 'shingle', 160, 'any'),
-              ('snow_plough street_sweeper garbage_truck', 'garages', 2600, 'zone'), ('mausoleum angel_statue', 'cemetery', 1300, 'zone'), ('bench_stone topiary_ball topiary_cone planter_stone', 'cemetery', 700, 'zone'),
-              ('scarecrow tractor_farm hay_heap water_trough', 'farmland', 26000, 'any'), ('fuel_bowser petrol_canopy petrol_pumps petrol_pump car_wash air_pump vacuum_station car_lift engine_hoist', 'retail', 3400, 'zone'),
-              ('shopping_trolley pallet_boxes bike_rack bench_round planter food_truck advert_board', 'retail', 420, 'zone'), ('go_kart racing_car tyre_wall crash_barrier_red bumper_car', 'driving_school', 200, 'zone')]
+    arrange(pack, G, zones, shapes, points, scenery, noise)
     for name in ('cemetery', 'grave_yard'):
         for shape in shapes(name):
             grid('grave', shape, 2.9, 4.4, 0.8)
     for shape in shapes('allotments'):
-        allotment(shape, grid, strew)
+        allotment(shape, grid, clumps)
+    for shape in shapes('plant_nursery', 'greenhouse_horticulture'):
+        grid('greenhouse polytunnel', shape, 9, 9, 0.7)
     for shape in shapes('orchard'):
         grid(FRUIT, shape, 8, 8, 0.9)
     for shape in shapes('pitch'):
         pitch(pack, room, shape, pick, strew)
-    for words, name, per, turn in around:
+    # What grew there by itself may stand anywhere, but in groups.
+    for name, per in (('park', 1100), ('garden', 420), ('scrub', 90), ('shrubbery', 34), ('cemetery', 1500), ('heath', 700), ('zoo', 1500)):
         for shape in shapes(name):
-            strew(words, shape.buffer(-1), shape.area / per, turn=turn)
+            clumps(BUSHES, shape.buffer(-1), shape.area / per)
+    for name, words, per in (('park', 'patch', 2600), ('meadow', 'patch', 5200), ('heath', 'fern grass_tuft grass_dry bush_dry', 500), ('shingle', 'rock_sand pebbles rocks_group rock', 900)):
+        for shape in shapes(name):
+            clumps(words, shape.buffer(-1), shape.area / per)
+    for shape in shapes('quarry'):
+        strew(HEAPS, shape.buffer(-3), shape.area / 420)
+    for shape in shapes('flowerbed'):
+        grid('patch', shape, 1.7, 1.6)
+    for shape in shapes('substation'):
+        grid('transformer', shape, 6, 6, 0.8)
     for shape in shapes('farmland'):
         if shape.area > 4000 and noise(round(shape.centroid.x), 5) < 0.22:
             # A corner of the field with something sown in rows.
             c = shape.representative_point()
             crop = roll.choice(kinds('field'))
             grid([crop], shape.intersection(c.buffer(26)), 4, 4, 1, gap=-0.1)
-    for shape in shapes('industrial', 'commercial'):
-        strew(WORKS, shape.buffer(-2), shape.area / 520, turn='zone')
-        if shape.area > 25000:
-            strew(PLANT, shape.buffer(-6), shape.area / 3600, turn='zone')
-            strew(BUSES, shape.buffer(-6), shape.area / 9000, turn='zone')
-            strew(HEAPS, shape.buffer(-6), shape.area / 16000, turn='any')
-            strew('ice_cream_van digger_grab wheel_loader forklift', shape.buffer(-6), shape.area / 12000, turn='zone')
     borders = [('fence_mesh fence_planks barrier_red barrier_water barrier_red', 'construction', 0.5), ('fence_razor wall_concrete gate_steel', 'military', 0.35), ('fence_razor wall_concrete', 'barracks', 0.4),
                ('fence_planks gate_steel pillar_wood wall_dry_stone fence_ranch', 'farmyard', 0.4), ('fence_iron wall_capped wall_dry_stone wall_hedge_stone pillar_stone', 'cemetery', 0.3),
                ('railing fence_mesh pillar_steel', 'school', 0.25), ('railing fence_mesh', 'schoolyard', 0.3), ('fence_picket fence_planks gate_garden wall_hedge_stone', 'kindergarten', 0.4),
@@ -324,20 +297,11 @@ def furnish(pack, G, noise):
         if shape.area > 60000:
             strew('harbour_crane', shape.buffer(-10), shape.area / 150000, turn='zone', bad=255 & ~RAIL)
         strew(RAILS, shape.buffer(-2), shape.area / 1500, turn='zone')
-    for shape in shapes('sand', 'beach'):
-        if shape.area > 300:
-            strew(BEACH, shape, shape.area / 24)
     lakes = [shape for shape in shapes('water', 'lake', 'pond', 'reservoir', 'basin') if shape.area > 2500]
     for shape in lakes:
         strew(WATERS, shape.buffer(-3), shape.area / (900 if shape.area < 60000 else 2600), bad=255 & ~WATER, gap=1)
         if shape.area > 60000:
             strew(HARBOUR, shape.buffer(-8), shape.area / 45000, bad=255 & ~WATER, gap=2)
-        strew(QUAY, shape.buffer(5).difference(shape.buffer(1.5)), shape.length / 170)
-        if shape.area > 9000:
-            strew(BEACH, shape.buffer(16).difference(shape.buffer(2)), shape.length / 16)
-    for shape in shapes('swimming_pool'):
-        strew('lounger parasol towel inflatable_mattress', shape.buffer(4).difference(shape.buffer(0.8)), 5)
-        strew('inflatable_flamingo inflatable_donut beach_ball', shape.buffer(-1), 0.6, bad=255 & ~WATER)
     for shape in zones.get('river', []):
         strew('ducks swans boat_kayak boat_canoe raft', shape, shape.area / 9000, bad=255 & ~WATER)
     for shape in shapes('wood', 'forest'):
@@ -345,9 +309,6 @@ def furnish(pack, G, noise):
         if shape.area > 30000:
             strew('columns_ancient ruin campfire plane_wreck well', shape, 0.35)
     for shape in shapes('pedestrian', 'plaza'):
-        strew(CAFE, shape.buffer(-1), shape.area / 95, turn='zone', gap=0.8)
-        strew(SQUARE, shape.buffer(-2), shape.area / 260, turn='zone', gap=1)
-        strew('fountain fountain_square monument_rider obelisk sundial_plaza wind_chime_tree giant_draughts chess_giant', shape.buffer(-8), 0.5 if shape.area > 1500 else 0, gap=2)
         strew(DIRTY, shape, shape.area / 500, gap=0, mark=0)
     for shape, name in [G['areas'][index] for index in pack.near(G['areas_tree'])]:
         if name == 'platform' and shape.area > 30:
@@ -356,45 +317,149 @@ def furnish(pack, G, noise):
             strew('tank_steel tank_white silo', shape, 1)
         elif name == 'bus_stop' and shape.area > 8:
             strew('bus_shelter', shape.buffer(1), 0.7, turn='zone')
-    # In front of the houses of the inner city.
-    solid = 255 & ~PATH
-    for part in shapely.get_parts(pack.front):
-        if part.geom_type == 'Polygon' and part.area > 25:
-            strew(CAFE, part, part.area / 190, bad=solid, turn='zone', gap=0.8)
-            strew(SQUARE, part, part.area / 380, bad=solid, turn='zone', gap=0.8)
-    events(pack, strew, grid, FAIR, FAIR_BIG)
-    gardens(pack, G, room, strew, roll)
-    rooftops(pack, G, room, noise, roll)
+    gardens(pack, G, room, scenery, grid, roll)
+    rooftops(pack, G, room, scenery, roll)
     trains(pack, G, room, noise, roll)
     seldom(pack, zones, strew, roll)
     strew(DIRTY, pack.main, pack.main.area / 420, bad=0, gap=0, mark=0)
 
 
-# Where something is on in December, in degrees of latitude and longitude: market halls, fairs, Christmas markets. Places, no names.
-EVENTS = [(48.1351, 11.5763, 45, 'market'), (48.1373, 11.5755, 34, 'christmas'), (48.1313, 11.5497, 230, 'fair'), (48.1303, 11.5462, 120, 'christmas'), (48.1731, 11.5561, 90, 'winter'),
-          (48.1525, 11.5925, 45, 'christmas'), (48.1289, 11.6035, 35, 'market'), (48.1586, 11.5858, 30, 'christmas'), (48.1346, 11.6925, 120, 'fair'), (48.1190, 11.5400, 40, 'market')]
+# Where something is on, in degrees of latitude and longitude: market halls, fairs, Christmas markets, old airfields. Places, no names. Then reach in metres and what it is.
+EVENTS = {
+    'munich': [(48.1351, 11.5763, 45, 'market'), (48.1373, 11.5755, 34, 'christmas'), (48.1313, 11.5497, 230, 'fair'), (48.1303, 11.5462, 120, 'christmas'), (48.1731, 11.5561, 90, 'winter'),
+          (48.1525, 11.5925, 45, 'christmas'), (48.1289, 11.6035, 35, 'market'), (48.1586, 11.5858, 30, 'christmas'), (48.1346, 11.6925, 120, 'fair'), (48.1190, 11.5400, 40, 'market'), (48.2405, 11.5590, 170, 'airshow')],
+    'heidelberg': [(49.4105, 8.7062, 32, 'christmas'), (49.4120, 8.7101, 28, 'christmas'), (49.4116, 8.7118, 24, 'christmas'), (49.4098, 8.6936, 40, 'christmas'), (49.4124, 8.7134, 34, 'winter'),
+                   (49.3829, 8.6668, 110, 'fair'), (49.3842, 8.5722, 45, 'christmas'), (49.4079, 8.6900, 30, 'market'), (49.4735, 8.6085, 28, 'market'), (49.4720, 8.6590, 60, 'fair'), (49.3937, 8.6515, 170, 'airshow')],
+}[CITY]
 
 
-def events(pack, strew, grid, fair, big):
-    from area import EAST, LAT, LON, NORTH
+def events(pack, scenery):
     for lat, lon, reach, what in EVENTS:
         disc = shapely.Point((lon - LON) * EAST, (LAT - lat) * NORTH).buffer(reach)
-        if not disc.intersects(pack.rect):
+        disc = disc.intersection(shapely.box(pack.x, pack.y, pack.x + PACK, pack.y + PACK))
+        if disc.area < 60:
             continue
-        area = disc.area
-        if what == 'market':
-            strew(MARKET, disc, area / 24, turn='zone', gap=0.6)
-            strew(CAFE, disc, area / 60, gap=0.6)
-        elif what == 'fair':
-            strew(big, disc, area / 1500, turn='zone', gap=2)
-            strew(fair, disc, area / 90, turn='zone', gap=0.8)
-            strew('horse_carriage beer_table bench_long rickshaw', disc, area / 300, turn='zone')
-        elif what == 'winter':
-            strew(WINTER, disc, area / 60, turn='any', gap=0.6)
-            strew(SNOWY, disc, area / 200)
-        else:
-            strew('tree_christmas xmas', disc, area / 150, turn='zone', gap=1)
-            strew(WINTER, disc, area / 110, turn='any', gap=0.8)
+        scenery.centre(what, disc, bad=255 & ~PUBLIC & ~PATH)
+        if what in ('fair', 'christmas', 'airshow') and reach > 60:
+            scenery.fill(what, disc, 1500 if what == 'airshow' else 900, stands=('middle',), bad=255 & ~PUBLIC & ~PATH, gap=3, turns=(0, 1))
+        scenery.fill(what, disc, {'fair': 190, 'airshow': 700}.get(what, 90), bad=255 & ~PUBLIC & ~PATH, gap=1.4, chance=1, tries=6)
+
+
+# Which zones ask for which arrangements, and how many square metres belong to each of them.
+USES = [('playground', 'playground', 130), ('farmyard', 'farmyard', 420), ('animal_keeping', 'pasture', 260), ('zoo', 'pasture', 700), ('construction', 'site', 300), ('brownfield', 'junk', 520),
+        ('landfill', 'junk', 900), ('camp_site', 'camp', 190), ('military', 'barracks', 1700), ('barracks', 'barracks', 1200), ('range', 'barracks', 5000), ('theme_park', 'fair', 420), ('water_park', 'pool', 420),
+        ('stadium', 'stadium', 900), ('track', 'track', 900), ('recreation_ground', 'recreation', 1700), ('meadow', 'meadow', 9000), ('garden', 'garden', 420), ('school', 'school', 700), ('schoolyard', 'school', 260),
+        ('kindergarten', 'kindergarten', 230), ('hospital', 'hospital', 1500), ('plant_nursery', 'nursery', 260), ('apron', 'apron_small', 2600), ('works', 'depot', 700), ('garages', 'depot', 3000),
+        ('cemetery', 'cemetery', 1300), ('grave_yard', 'cemetery', 900), ('allotments', 'allotment', 330), ('driving_range', 'golf', 1500), ('golf_course', 'golf', 9000), ('retail', 'retail', 520),
+        ('commercial', 'commercial', 620), ('industrial', 'industry', 480), ('sand', 'beach', 110), ('beach', 'beach', 70), ('driving_school', 'karts', 420), ('university', 'campus', 1100), ('college', 'campus', 800),
+        ('education', 'campus', 1100), ('park', 'park', 1300), ('village_green', 'park', 700), ('orchard', 'pasture', 2600), ('dog_park', 'park', 900), ('pedestrian', 'plaza', 130), ('plaza', 'plaza', 130)]
+WALLED = {'front', 'plaza', 'industry', 'commercial', 'retail', 'courtyard', 'school', 'campus', 'site', 'junk', 'depot', 'farmyard', 'garden', 'garden_large', 'allotment', 'stadium', 'golf', 'hospital', 'fuel', 'station'}
+
+
+def arrange(pack, G, zones, shapes, points, scenery, noise):
+    """Whole arrangements: first what a place is about, then what leans against walls, then rows of the rest."""
+    roll = scenery.roll
+    solid = 255 & ~PATH & ~PUBLIC
+    houses = [G['houses'][index] for index in pack.houses]
+    tree = shapely.STRtree(houses) if houses else None
+    front = pack.front
+    if tree is not None and not front.is_empty:
+        shapely.prepare(front)
+        for k in tree.query(front, predicate='dwithin', distance=1):
+            scenery.along('front', houses[k], bad=solid, within=None, chance=0.6, most=4, pause=3)
+    for x, y in points('subway_station'):
+        for away, turn in ((0, 0), (12, 0), (12, 2), (12, 1), (12, 3), (20, 0.5), (20, 2.5)):
+            if scenery.attempt('station', ('free',), x + math.cos(turn * math.pi / 2) * away, y + math.sin(turn * math.pi / 2) * away, round(roll.random() * 4) * math.pi / 2, solid, 1):
+                break
+    for x, y in points('fuel'):
+        # Entries lie anywhere on the forecourt, often on the shop.
+        straight = direction(houses[tree.nearest(shapely.Point(x, y))]) if tree is not None else 0.0
+        around = [(x + math.cos(turn * math.pi / 4) * away, y + math.sin(turn * math.pi / 4) * away) for away in (0, 8, 14, 20, 27) for turn in range(8 if away else 1)]
+        for stands in (('middle',), ('free',)):
+            if any(scenery.attempt('fuel', stands, px, py, straight, solid, 0.5, tries=1, turns=(0, 1)) for px, py in around):
+                break
+    for name, use, per in USES:
+        for shape in shapes(name):
+            if shape.area < 25:
+                continue
+            inner = shape.buffer(-0.6)
+            if inner.is_empty:
+                continue
+            for part in shapely.get_parts(inner):
+                if part.area < 20:
+                    continue
+                if use in ('plaza', 'park', 'campus', 'cemetery', 'pasture', 'camp', 'fair', 'site', 'beach'):
+                    scenery.centre(use, part, bad=255 & ~PUBLIC & ~PATH)
+                    if part.area > 9000 and use in ('park', 'fair', 'site', 'beach'):
+                        scenery.fill(use, part, 9000 if use == 'park' else 2600, stands=('middle',), gap=3, turns=(0, 1), chance=0.7)
+                if use in WALLED and tree is not None:
+                    chance = {'industry': 0.5, 'retail': 0.5, 'commercial': 0.45}.get(use, 0.4)
+                    for k in tree.query(part, predicate='intersects'):
+                        scenery.along(use, houses[k], chance=chance, most=4, pause=4)
+                if use == 'industry' and part.area > 20000:
+                    scenery.fill('industry_large', part, 2600, gap=3, tries=4)
+                if use == 'plaza' and tree is not None:
+                    for k in tree.query(part, predicate='dwithin', distance=1):
+                        scenery.along('front', houses[k], bad=solid, chance=0.6, most=4, pause=3)
+                scenery.fill(use, part, per, bad=255 & ~PUBLIC & ~PATH, gap=2.4 if use in ('industry', 'commercial', 'site', 'junk') else 1.4, chance=0.95 if use == 'plaza' else 0.85, tries=5 if use == 'plaza' else 3)
+                if use == 'garden' and part.area > 500:
+                    scenery.fill('garden_large', part, 1500)
+    for shape in shapes('retail'):
+        if shape.area > 2500:
+            scenery.fill('fuel', shape.buffer(-1), 5200, stands=('middle', 'free'), gap=2, chance=0.6)
+    if zones.get('apron'):
+        for shape in shapes('apron'):
+            if shape.area > 5000:
+                scenery.fill('apron', shape.buffer(-2), 3200, stands=('middle', 'free'), gap=4)
+    for shape in shapes('helipad'):
+        p = shape.centroid
+        scenery.attempt('helipad', ('middle',), p.x, p.y, 0, HOUSE | ROAD, 0, turns=(0,), tries=1)
+    for shape in shapes('swimming_pool'):
+        around = shape.buffer(9).difference(shape.buffer(0.8))
+        for part in shapely.get_parts(around)[:1]:
+            scenery.fill('beach' if shape.area > 400 else 'pool', part, 70, stands=('free',), chance=0.5)
+    for shape in shapes('pitch'):
+        if shape.area > 450:
+            box = shape.buffer(0.5)
+            if box.geom_type == 'Polygon':
+                scenery.along('pitchside', box, chance=0.3, most=2, away=1.2)
+    for shape in shapes('water', 'lake', 'pond', 'reservoir', 'basin'):
+        if shape.area > 2500:
+            shore(shape, scenery)
+    # Yards inside blocks, in line with the houses around them.
+    blocks = [G['blocks'][index] for index in pack.near(G['blocks_tree'])]
+    for block in blocks:
+        c = block.centroid
+        if not (pack.x <= c.x < pack.x + PACK and pack.y <= c.y < pack.y + PACK):
+            continue
+        near = [houses[k] for k in tree.query(block, predicate='intersects')] if tree is not None else []
+        yard = block.buffer(-3).difference(shapely.union_all(near, grid_size=0.01).buffer(0.8)) if near else block.buffer(-3)
+        for part in shapely.get_parts(yard):
+            if part.geom_type == 'Polygon' and part.area > 45:
+                scenery.fill('courtyard', part, 150, gap=1, chance=0.75, tries=4)
+
+
+def shore(shape, scenery):
+    """Jetties reach out from the edge, boats and beach chairs lie behind it."""
+    ring = shape.exterior
+    s = 20 * scenery.roll.random()
+    sandy = shape.area > 9000
+    while s < ring.length:
+        p, q = ring.interpolate(s), ring.interpolate(min(s + 2, ring.length))
+        d = math.dist(p.coords[0], q.coords[0])
+        if d > 1 and scenery.inside(p.x, p.y):
+            fx, fy = (q.x - p.x) / d, (q.y - p.y) / d
+            side = 1 if shape.contains(shapely.Point(p.x - fy * 2, p.y + fx * 2)) else -1
+            nx, ny = -fy * side, fx * side
+            along = math.atan2(fy, fx)
+            what = scenery.roll.random()
+            if what < 0.16:
+                scenery.attempt('lake', ('free',), p.x + nx * 7, p.y + ny * 7, math.atan2(ny, nx), HOUSE | ROAD | PATH | THING, 0, turns=(0,), tries=1)
+            elif what < 0.75 and sandy:
+                scenery.attempt('beach', ('free',), p.x - nx * 7, p.y - ny * 7, along, 255, 1)
+            elif what < 0.9:
+                scenery.attempt('quay', ('free',), p.x - nx * 4.5, p.y - ny * 4.5, along, 255, 1)
+        s += 17 + 14 * scenery.roll.random()
 
 
 def border(pack, room, words, shape, chance):
@@ -418,14 +483,11 @@ def border(pack, room, words, shape, chance):
             s += long_
 
 
-def allotment(shape, grid, strew):
+def allotment(shape, grid, clumps):
     grid('fence_picket hedge_long fence_ranch', shape, 16, 17, 0.4)
-    grid(BEDS, shape, 5.5, 6, 0.34)
-    strew('shed greenhouse polytunnel', shape, shape.area / 400, turn='zone')
-    strew(GARDEN, shape, shape.area / 110, turn='zone')
-    strew(FRUIT, shape, shape.area / 260)
-    strew(BUSHES, shape, shape.area / 120)
-    strew('scarecrow', shape, shape.area / 4000)
+    grid(BEDS, shape, 5.5, 6, 0.3)
+    grid(FRUIT, shape, 16, 17, 0.5)
+    clumps(BUSHES, shape, shape.area / 700)
 
 
 def pitch(pack, room, shape, pick, strew):
@@ -459,17 +521,14 @@ def pitch(pack, room, shape, pick, strew):
             x, y = at(side * (u + 1), 0)
             goal = SIZE['football_goal']
             room.put('football_goal', x, y, angle + (math.pi / 2 if goal[0] > goal[1] else 0) + (math.pi if side > 0 else 0), 255)
-            strew('dugout bleachers balls_basket', shape.buffer(5).difference(shape), 0.4, turn='zone')
         return
     fits = [name for name in kinds('court pitch_mini boules_court') if max(SIZE[name]) <= long_ + 1.5 and min(SIZE[name]) <= wide + 1.5 and max(SIZE[name]) > long_ * 0.5]
     if fits:
         name = room.random.choice(fits)
         turn = angle + (math.pi / 2 if SIZE[name][1] > SIZE[name][0] else 0)
         room.put(name, middle.x, middle.y, turn, HOUSE | ROAD | WATER, 0)
-        strew('umpire_chair basketball_hoop balls_basket bench_wood', shape.buffer(2.5).difference(shape), 0.8, turn='zone')
     elif long_ > 9 and wide > 5:
         pack.stroke('chalk', shapely.LineString([at(-long_ / 2 + 1, -wide / 2 + 1), at(long_ / 2 - 1, -wide / 2 + 1), at(long_ / 2 - 1, wide / 2 - 1), at(-long_ / 2 + 1, wide / 2 - 1), at(-long_ / 2 + 1, -wide / 2 + 1)]))
-        strew(SPORT, shape.buffer(-1), 1.5, turn='zone')
 
 
 def platform(shape, room, pick, roll):
@@ -483,14 +542,15 @@ def platform(shape, room, pick, roll):
     turn = 0
     while s0 < long_ / 2 - 5:
         words = ('platform_shelter' if wide > 2.6 else 'platform_bench', 'platform_bench', 'ticket_machine', 'litter_bin', 'info_pillar', 'platform_bench', 'vending')[turn % 7]
-        room.put(pick(words), middle.x + c * s0, middle.y + s * s0, angle, HOUSE | ROAD | THING, 0.2)
+        room.put(pick(words), middle.x + c * s0, middle.y + s * s0, angle, HOUSE | ROAD | THING | RAIL, 0.2)
         s0 += 7 + roll.random() * 3
         turn += 1
 
 
-def street_things(pack, G, room, noise, points, nudge, pick, strew):
+def street_things(pack, G, room, noise, points, nudge, pick, scenery):
     """What stands along streets: lamps, signs, bins, stops."""
     edges = G['edges']
+    roll = room.random
     solid = HOUSE | ROAD | THING | RAIL | WATER
     bus = [G['points']['bus_stop'][i] for i in pack.near(G['point_trees']['bus_stop'])] if 'bus_stop' in G['points'] else []
     chosen = [index for index in pack.near_edges if edges[index]['level'] == 0 and edges[index]['rank'] >= 1]
@@ -523,17 +583,24 @@ def street_things(pack, G, room, noise, points, nudge, pick, strew):
         angle = math.atan2(fy, fx)
         for away in (edge['half'] + 1.6, edge['half'] + 2.4, edge['half'] + 1.2):
             if room.put(pick('bus_shelter'), p.x - fy * side * away, p.y + fx * side * away, angle + (math.pi if side > 0 else 0), solid, 0.2):
+                # A bin at one end, sometimes somebody's luggage at the other.
+                room.put(pick('litter_bin_round litter_bin_square'), p.x - fy * side * away + fx * 3, p.y + fx * side * away + fy * 3, angle, solid, 0)
+                if roll.random() < 0.2:
+                    room.put(pick('suitcases pram wheelchair'), p.x - fy * side * away - fx * 3.2, p.y + fx * side * away - fy * 3.2, angle, solid, 0)
                 break
     for name, words in (('bench', 'bench_wood bench_green bench_red bench_blue bench_stone bench_white bench_black bench_long bench_double'),
                         ('waste_basket', 'litter_bin litter_bin_round litter_bin_square bin bin_round'), ('vending_machine', 'vending parcel_lockers'), ('atm', 'vending_white'),
                         ('post_box', 'post_box post_box_square parcel_lockers'), ('street_cabinet', 'power_cabinet traffic_cabinet'), ('charging_station', 'charging_station parking_meter'),
                         ('bicycle_parking', 'bike_rack bike_rack bicycle scooter_electric scooter'), ('recycling', 'bottle_bank bottle_bank_igloo clothes_bank dumpster'),
-                        ('information', 'info_pillar advert_board advert_column'), ('artwork', 'sculpture_rings sundial_plaza wind_chime_tree angel_statue obelisk'), ('toilets', 'toilet_cabin'),
+                        ('information', 'info_pillar info_pillar advert_board'), ('artwork', 'sculpture_rings sundial_plaza wind_chime_tree angel_statue obelisk'), ('toilets', 'toilet_cabin'),
                         ('subway_station', 'subway_stairs elevator_glass'), ('drinking_water', 'drinking_fountain'), ('fountain', 'fountain fountain_square'), ('transformer', 'transformer'),
                         ('mobile_phone_tower', 'cell_tower antenna_mast'), ('bollard', 'bollard -bollard_mooring -bollard_chain'), ('block', 'concrete_block planter_stone'), ('stone', 'rock_mossy rocks_group'),
                         ('waste_disposal', 'dumpster rubbish_bags skip'), ('bicycle_rental', 'bike_rack rickshaw'), ('motorcycle_parking', 'motorcycle motorbike_blue scooter'), ('lift_gate', 'gate_boom'),
                         ('telephone', 'phone_booth phone_box'), ('siren', 'antenna_mast'), ('lighting', 'light_tower'), ('silo', 'silo silos_double'), ('storage_tank', 'tank_steel'), ('planter', 'planter')):
-        for x, y in points(name):
+        for k, (x, y) in enumerate(points(name)):
+            # Boards that hang on every corner of a square would be a crowd.
+            if name == 'information' and any(math.dist((x, y), other) < 14 for other in points(name)[:k]):
+                continue
             found = beside(x, y) if name in ('bench', 'vending_machine', 'post_box', 'bicycle_parking', 'street_cabinet') else None
             angle = math.atan2(found[3], found[2]) if found else None
             nudge(words, x, y, angle, solid if name not in ('lift_gate',) else HOUSE | THING)
@@ -594,25 +661,35 @@ def street_things(pack, G, room, noise, points, nudge, pick, strew):
                 side = 1 if noise(k, index) < 0.5 else -1
                 what = noise(index * 3, k)
                 room_beside = edge['room'] - half
-                if what < 0.38:
-                    place(s, side * (half + max(edge['pave'] - 0.5, 0.6)), 'wheelie_bin rubbish_bags bicycle scooter_electric bike_rack')
-                elif what < 0.6 and rank <= 3:
-                    place(s, side * (half + max(edge['pave'] - 0.4, 0.6)), 'planter flowerbed_strip bench_wood planter_dark planter_square')
+                edge_of = side * (half + max(edge['pave'] - 0.5, 0.6))
+                if what < 0.16:
+                    # The bins of a house, waiting side by side.
+                    for i, word in enumerate(('wheelie_bin_black', 'wheelie_bin_blue', 'wheelie_bin_brown')):
+                        place(s + i * 0.95, edge_of, [word], math.pi / 2)
+                elif what < 0.3:
+                    place(s, edge_of, 'bike_rack -bike_rack_empty', 0 if side > 0 else math.pi)
+                elif what < 0.52 and rank <= 3:
+                    # A bench between two flower boxes.
+                    box = pick('planter_dark planter_square planter_round planter_brick')
+                    if place(s, edge_of, 'bench_wood bench_green bench_black bench_brown'):
+                        place(s - 1.9, edge_of, [box])
+                        place(s + 1.9, edge_of, [box])
                 elif what < 0.7:
                     place(s, side * (half + 0.7), 'parking_meter power_cabinet traffic_cabinet hydrant post_box_square litter_bin dog_waste_station')
-                elif what < 0.8 and rank >= 3 and room_beside > 4:
-                    place(s, side * (half + 1.6), 'advert_column advert_board newspaper_boxes phone_booth kiosk')
+                elif what < 0.78 and rank >= 3 and room_beside > 4:
+                    place(s, side * (half + 1.6), 'advert_column advert_board newspaper_boxes phone_booth')
                 elif what < 0.93:
-                    place(s, side * (half + 0.8), 'suitcases pram wheelchair pigeons litter newspapers leaves petals puddle', bad=HOUSE | THING)
+                    place(s, side * (half + 0.8), 'litter newspapers leaves petals puddle', bad=HOUSE | THING)
             if noise(index, 11) < 0.012 and length > 50:
                 # Somebody digs up the street.
                 s = length * 0.5
                 for k, word in enumerate(('cone', 'barrel_beacon', 'digger_grab', 'heap_sand', 'crash_barrier_red', 'cones_stack', 'pipes_concrete')):
-                    place(s + (k - 3) * 3.4, half - 1, word, bad=HOUSE | THING)
+                    place(s + (k - 3) * 3.4, half - 1, word, bad=HOUSE | THING | RAIL)
 
 
-def gardens(pack, G, room, strew, roll):
+def gardens(pack, G, room, scenery, grid, roll):
     """Gardens around small houses, yards behind large ones."""
+    blocks = G['blocks_tree']
     for index in pack.houses:
         shape = G['houses'][index]
         kind, height, tone, name, chance = G['house'][index]
@@ -620,27 +697,47 @@ def gardens(pack, G, room, strew, roll):
         c = shape.centroid
         if area < 45 or not (pack.x <= c.x < pack.x + PACK and pack.y <= c.y < pack.y + PACK) or name in ('garage', 'garages', 'carport', 'roof', 'shed'):
             continue
-        ring = shape.buffer(9, quad_segs=2).difference(shape.buffer(1.2, quad_segs=2))
+        crowded = len(blocks.query(c, predicate='within')) > 0
         if area < 260:
-            if chance < 0.55:
+            if chance < 0.55 and not crowded:
                 fence = shape.buffer(8 + chance * 4, join_style='mitre')
                 border(pack, room, ('fence_planks', 'wall_brick pillar_brick', 'fence_picket gate_garden pillar_white', 'wall_capped', 'railing', 'hedge_long wall_hedge_stone')[int(chance * 100) % 6], fence, 0.55)
-            strew(GARDEN, ring, 1.7, turn='zone')
-            strew(BUSHES, ring, 2.2)
-            strew('patch flowerbed_strip flowerbed_round_small wheelie_bin', ring, 1.1, turn='zone')
-            if chance < 0.12:
-                strew(FRUIT, ring, 1)
-            if chance > 0.94:
-                strew('caravan camper_van trailer_small boat_trailer car_covered pool_long pool_oval', shape.buffer(14).difference(shape.buffer(2)), 1, turn='zone')
+            # A seat at the wall, one thing further out, and shrubs in a row below the windows.
+            scenery.along('garden', shape, chance=0.8, most=1, pause=4)
+            angle = direction(shape)
+            deep = math.sqrt(area) / 2 + 5
+            for turn in roll.sample(range(4), 4)[:2]:
+                a = angle + turn * math.pi / 2
+                if scenery.attempt('garden_large' if chance > 0.9 and turn % 2 else 'garden', ('free',), c.x + math.cos(a) * (deep + 1), c.y + math.sin(a) * (deep + 1), a + math.pi / 2, 255, 0.8, tries=3):
+                    break
+            hem(room, shape, roll, 'bush -bush_snowy -bush_dry -bush_large', 0.5)
         elif name in ('industrial', 'warehouse', 'commercial', 'retail', 'supermarket'):
-            strew(WORKS, ring, area / 700, turn='zone')
+            scenery.along('retail' if name in ('retail', 'supermarket') else 'industry', shape, chance=0.4, most=3, pause=5)
         else:
-            strew(YARD, ring, 1.6 + area / 900, turn='zone')
-            strew(BUSHES, ring, 1.5)
-            strew('swing_set slide seesaw table_tennis bench_wood bike_rack flowerbed_round', shape.buffer(16).difference(shape.buffer(3)), 0.9, turn='zone')
+            scenery.along('courtyard', shape, chance=0.45, most=1 + int(area / 900), pause=8)
+            hem(room, shape, roll, 'bush -bush_snowy -bush_dry -bush_large flowerbed_strip_mixed', 0.35)
 
 
-def rooftops(pack, G, room, noise, roll):
+def hem(room, shape, roll, words, chance):
+    """The same shrub again and again along a wall."""
+    ring = shapely.get_coordinates(shape.exterior if shape.geom_type == 'Polygon' else shapely.get_parts(shape)[0].exterior)
+    if not shapely.is_ccw(shapely.LinearRing(ring)):
+        ring = ring[::-1]
+    for a, b in zip(ring[:-1], ring[1:]):
+        long_ = math.dist(a, b)
+        if long_ < 4 or roll.random() > chance:
+            continue
+        name = roll.choice(kinds(words))
+        length, width = SIZE[name]
+        fx, fy = (b[0] - a[0]) / long_, (b[1] - a[1]) / long_
+        away = width / 2 + 0.3
+        count = min(int((long_ - 1) / (length + 0.35)), 6)
+        for k in range(count):
+            s = 0.8 + length / 2 + k * (length + 0.35)
+            room.put(name, a[0] + fx * s + fy * away, a[1] + fy * s - fx * away, math.atan2(fy, fx), 255, 0)
+
+
+def rooftops(pack, G, room, scenery, roll):
     """Machines, panels and chimneys, in line with the walls below them."""
     from bake import CANOPY, CHURCH, FLAT_ROOF, GREEN, INDUSTRY, PITCHED
     for index in pack.houses:
@@ -666,21 +763,11 @@ def rooftops(pack, G, room, noise, roll):
         inner = shape.buffer(-2.2)
         if inner.is_empty:
             continue
-        taken = []
-        for _ in range(min(2 + int(area / (90 if kind != INDUSTRY else 260)), 60)):
-            p = random_point(inner, roll)
-            if p is None:
-                continue
-            what = kinds(ROOF_TERRACE) if name in ('hotel', 'apartments') and roll.random() < 0.3 else kinds(ROOF_BIG)
-            word = roll.choice(what)
-            reach = max(SIZE[word]) / 2 + 0.5
-            if any(math.dist(p, other) < reach + far for *other, far in taken) or not inner.contains(shapely.Point(p).buffer(reach * 0.8, quad_segs=2)):
-                continue
-            taken.append((p[0], p[1], reach))
-            room.put(word, p[0], p[1], angle, 0, 0, True, 0, 0)
+        use = 'roof_home' if name in ('hotel', 'apartments', 'residential') and roll.random() < 0.35 else 'roof'
+        taken = scenery.on_roof(use, inner, angle, 0, min(1 + int(area / (170 if kind != INDUSTRY else 420)), 26))
         if area > 1800 and chance > 0.93 and name in ('hospital', 'office', 'hotel', None):
             p = shapely.get_coordinates(inner.representative_point())[0]
-            if not any(math.dist(p, other) < 9 + far for *other, far in taken):
+            if not any(other.distance(shapely.Point(p)) < 9 for other in taken):
                 room.put(roll.choice(kinds('helipad cell_tower')), p[0], p[1], angle, 0, 0, True, 0, 0)
 
 
@@ -694,9 +781,9 @@ def random_point(shape, roll):
 
 
 # Kinds that hardly any zone asks for, and where one of them may stand now and then.
-SELDOM = [('bench_yellow bench_orange bench_teal bench_purple bench_grey bench_brown chess_giant giant_draughts tree_juniper_small_snow', 'park garden cemetery', 'any'),
-          ('ice_rink chess_giant giant_draughts', 'plaza pedestrian', 'zone'), ('water_wheel', 'park meadow farmland', 'any'),
-          ('racing_car track_lanes', 'stadium recreation_ground industrial retail', 'zone'), ('motorbike_blue manhole_open drain_long bollard_chain', 'retail industrial commercial school', 'zone')]
+SELDOM = [('tree_juniper_small_snow', 'park garden cemetery', 'any'),
+          ('water_wheel', 'park meadow farmland', 'any'),
+          ('track_lanes', 'stadium recreation_ground industrial retail', 'zone'), ('drain_long', 'retail industrial commercial school', 'zone')]
 
 
 def seldom(pack, zones, strew, roll):

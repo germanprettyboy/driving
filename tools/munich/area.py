@@ -4,16 +4,21 @@ import os
 
 import numpy as np
 
-LAT, LON = 48.1372, 11.5755
+CITY = os.environ.get('CITY', 'munich')
+# Middle in degrees, then left, top, right and bottom edge in metres from there.
+LAT, LON, LEFT, TOP, RIGHT, BOTTOM = {
+    'munich': (48.1372, 11.5755, -18000, -16000, 16000, 14000),
+    # From the gardens in the west along the river into the hills, from the vineyards in the north to the edge of the valley in the south.
+    'heidelberg': (49.4122, 8.7100, -12000, -10000, 8000, 10000),
+}[CITY]
 EAST = 111320 * math.cos(math.radians(LAT))
 NORTH = 111180
-LEFT, TOP, RIGHT, BOTTOM = -18000, -16000, 16000, 14000
 PACK, TILE = 2000, 500
 PIXELS = 20
 
-CACHE = os.environ.get('MUNICH_CACHE', os.path.join(os.path.dirname(__file__), 'cache'))
+CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache' if CITY == 'munich' else f'cache-{CITY}')
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
-OUT = os.path.join(ROOT, 'public/munich')
+OUT = os.path.join(ROOT, 'public', CITY)
 
 
 def flat(points):
