@@ -1,0 +1,14 @@
+{
+  "asphalt":  { "texture": "asphalt",  "grip": 1, "soft": 0, "rough": 0, "dust": null },
+  "concrete": { "texture": "concrete", "grip": 1, "soft": 0, "rough": 0.05, "dust": null },
+  "pavement": { "texture": "pavement", "grip": 0.97, "soft": 0, "rough": 0.15, "dust": null },
+  "setts":    { "texture": "setts",    "grip": 0.92, "soft": 0.002, "rough": 0.3, "dust": null },
+  "kerb":     { "texture": "kerb",     "grip": 0.95, "soft": 0, "rough": 0.5, "dust": null },
+  "gutter":   { "texture": "gutter",   "grip": 0.97, "soft": 0, "rough": 0.1, "dust": null },
+  "cobble":   { "texture": "cobble",   "grip": 0.85, "soft": 0.004, "rough": 0.6, "dust": null },
+  "paving":   { "texture": "paving",   "grip": 0.95, "soft": 0, "rough": 0.1, "dust": null },
+  "dirt":     { "texture": "dirt",     "grip": 0.7, "soft": 0.02, "rough": 0.5, "dust": "#d0b07c" },
+  "sand":     { "texture": "sand",     "grip": 0.55, "soft": 0.12, "rough": 0.4, "dust": "#f0dcae" },
+  "grass":    { "texture": "grass",    "grip": 0.55, "soft": 0.07, "rough": 0.7, "dust": "#8fae5a" },
+  "water":    { "texture": "water",    "grip": 0.2, "soft": 0.4, "rough": 0.2, "dust": null }
+}

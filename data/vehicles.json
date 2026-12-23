@@ -1,0 +1,38 @@
+{
+  "all": {
+    "force": 2.2,
+    "grip": 1.05,
+    "rearGrip": 1.13,
+    "slideGrip": 0.8,
+    "slipAngle": 6,
+    "frontWeight": 0.52,
+    "height": 0.48,
+    "braking": 1,
+    "frontBraking": 0.64,
+    "engineBraking": 0.24,
+    "shiftTime": 0.09,
+    "steerLock": 38,
+    "steerSpeed": 11,
+    "counterSteer": 0.9,
+    "tractionControl": 0.6,
+    "stability": 0.35
+  },
+  "perHandlingPoint": {
+    "grip": 0.025,
+    "steerSpeed": 0.03,
+    "slipAngle": -0.02,
+    "height": -0.02
+  },
+  "drive": {
+    "RWD": {},
+    "AWD": { "rearGrip": 1.01 },
+    "FWD": { "frontWeight": 1.17, "rearGrip": 1.02 }
+  },
+  "engine": {
+    "front": {},
+    "mid": { "frontWeight": 0.82, "rearGrip": 1.02, "height": 0.94 },
+    "rear": { "frontWeight": 0.77, "rearGrip": 1.03 },
+    "electric": { "frontWeight": 0.95, "height": 0.92 }
+  },
+  "cars": {}
+}

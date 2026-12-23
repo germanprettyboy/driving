@@ -1,0 +1,121 @@
+# Fahrerflucht (working title)
+
+A retro top-down driving game for the browser. Drive, steal cars, cause trouble, get away.
+
+**Status:** milestone 1 of 7, plus crash damage, injuries and police. A hundred cars in a city of 3000 x 800 metres. No other traffic and nobody on
+foot yet.
+
+The city, Hopfenstadt, has three very long roads with six lanes each: an Autobahn of 4.5 km around three sides, a southern ring road
+of 2.2 km without a bend that closes the loop to almost 7 km, and a boulevard of 2.6 km through the middle.
+
+## Start
+
+```
+npm start
+```
+
+Needs [Node.js](https://nodejs.org) 22.12 or later. The first start installs the libraries, then the game opens in Chrome.
+In any other browser, open the address shown in the terminal.
+
+## Controls
+
+| Keyboard | Gamepad | |
+| --- | --- | --- |
+| W A S D or arrows | left stick, triggers | steer, gas, brake and reverse |
+| Space | A or right shoulder | handbrake |
+| C | X (left button) | choose a car |
+| Esc or P | Start | menu |
+| R | | back to start |
+| + and - | | one star more or less |
+| N | | sound on or off |
+| T | | debug view and handling sliders |
+
+## Cars and handling
+
+`data/cars.json` holds the data sheet of every car: power, weight, sprint, stopping distance, top speed, driven wheels, size and outline.
+Engine, gearbox, air resistance and tyres are worked out from it, so a car drives like its sheet says. `data/vehicles.json` adds what sheets do
+not tell: values for all cars, what a rating point, the driven wheels and the place of the engine change, and values set by hand for single cars.
+
+Speeds are real, forces are stronger: `force` 2.2 makes every car pull, brake and turn 2.2 times as hard as in real life. 1 is reality.
+
+- **Drift:** tap the handbrake in a bend, then hold the slide with the gas and little steering. Works best with rear-wheel drive.
+- **Burnout:** gas and brake together while standing.
+- **Speed effects** (streaks on the ground, moving camera) can be switched off in the menu. They start off if the system asks for less motion.
+
+Press T and move the sliders while driving, for this car or for all of them. **Save to file** writes to `data/vehicles.json`; editing
+that file directly also changes the running game.
+
+**Adding a car:** add a line to `data/cars.json`. Its picture is `assets/cars/car_<id with three digits>.png`, seen from above with the nose
+up, 20 pixels per metre. Brake lights are found by their red. Until the picture exists, a plain box in the colour of the class drives
+instead; 86 of the 100 cars still wait for theirs. Prompts for them are in `docs/art/PIXEL_ART_HANDOFF.md`.
+
+## Crashes
+
+Metal gives way where it is hit: how deep follows from weight, speed and direction, as in crash tests. A bent car drives like one: less power, less
+grip, bent wheels, weak brakes, at worst a dead engine. Up to about 28 km/h against a wall only the paint suffers.
+
+- **Bottom left:** a plan of the car appears after a hit for 30 seconds. The redder a part, the deeper it is pushed in.
+- **Red vessels** grow from the corners while the driver is hurt. Eight quiet seconds and the pain fades, but not all of it comes back.
+- **Death** is five seconds of nothing, then a new start. The menu entry "blood" turns the red off, "repair and heal" makes everything good again.
+
+## Police
+
+Two patrols drive around town, by the rules: right lane, speed limit, give way, stop signs. Traffic lights are off for now, so the signs beside them
+count. Racing past a patrol, hitting cars or street furniture and ramming the police bring stars; if no patrol sees it, somebody calls after a few seconds.
+
+| Stars | Cars | What they do |
+| --- | --- | --- |
+| 1 | 2 Patrol Estates | follow at a distance, stop the player from the front, surround them |
+| 2 | 4, also Plain Saloons without livery | hit the tail from the side, which turns a fast car around; box in from all sides |
+| 3 | 6, also Highway Coupes | push and ram, drive head-on, road blocks |
+| 4 | 8, also Ram Wagons | ram in turns, spikes, a helicopter that sees behind houses |
+| 5 | 10, also Interceptors and Siege Trucks | everything, faster, with the best drivers and up to three cars ramming |
+
+- **Captured:** with both ways out blocked and no movement, a bar below the stars fills in 5 to 9 seconds. Moving off empties it again. When it is
+  full, the police keep the car, and it goes on in the first car in front of the nearest police building.
+- **Spikes** burst every tyre that rolls over them, one by one. A flat tyre has little grip, drags to its side and leaves the rim on the road.
+  R or "repair and heal" brings new ones.
+
+Every driver has skill and nerve of their own. Beginners brake late, run wide and crash. All of them know only what somebody has seen: out of sight they
+search, and a star goes after 12 to 24 seconds. They leave the street only if the player does. The last star blinks while nobody sees the player.
+
+`data/police.json` holds cars, numbers, speeds and skill per star. The menu entry "police" switches them off; asking for a star with +
+brings them back.
+
+## Adding a map
+
+Create `maps/<id>/map.json` and `maps/<id>/map.tmj` (made with Tiled), then run `npm run check:maps`. No code is needed.
+[docs/maps.md](docs/maps.md) describes the format. `maps/hopfenstadt` is the start map. Open the others with `?map=<id>` at the end of the
+address: `testyard` is a small course for driving, `roadyard` shows every road class and marking, `roofyard` the 40 city roofs,
+`propyard` the first set of props and trees, `propyard_plants`, `propyard_vehicles`, `propyard_town` and `propyard_works` the second.
+
+`npm run city` builds Hopfenstadt from the plan in `tools/city`: `streets.ts` holds the streets, `landmarks.ts` the buildings with a fixed
+place, `districts.ts` what fills the blocks. It stops if the map was changed in Tiled since; `npm run city -- --force` overwrites those changes.
+
+Road markings, kerbs, turn lanes and traffic signs are never drawn by hand: they follow from the road class, its tags and the junctions, by
+German rules. [docs/roads.md](docs/roads.md) lists the rules and their sources, `data/markings.json` holds the sizes and colours.
+
+## Roofs
+
+`data/roofs.json` lists the finished roofs with size, solid parts and the regions they suit; their pictures are `assets/roofs/<id>.png` at
+20 pixels per metre. To add one, add both; maps can use it at once. Entries with `"stand_in": true` wait for better art under the same file name.
+[docs/art/ROOFS.md](docs/art/ROOFS.md) lists all roofs.
+
+## Replacing art
+
+Every sprite is a PNG in `assets/sprites`. Edit or replace it; `npm run art` regenerates the others and leaves changed files
+alone. Finished art in `assets/cars`, `assets/props` and `assets/roofs` is never generated.
+
+## Commands
+
+| Command | |
+| --- | --- |
+| `npm start` | play and develop |
+| `npm test` | tests for physics, damage, police, maps, camera and more; `UPDATE_PICTURES=1 npm test` renews the reference pictures of road markings |
+| `npm run build` | type check and production build into `dist` |
+| `npm run test:browser` | plays the build in Chrome without a window; `-- webkit` uses Safari's engine |
+| `npm run bench` | measures the frame rate of the build in a Chrome window; `-- 12 roadyard` for 12 seconds on another map, `-- 12 hopfenstadt straight` along its longest road at 300 km/h, `-- 12 hopfenstadt pursuit` with five stars |
+| `npm run check:maps` | checks all maps |
+| `npm run city` | builds the city from its plan |
+| `npm run map:picture -- hopfenstadt` | draws a whole map into `test-results` |
+| `npm run art` | regenerates sprites |

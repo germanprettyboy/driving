@@ -1,0 +1,120 @@
+import { boxPoints, createPolygon, refreshPolygon, type Point, type Polygon } from './polygon.ts';
+
+/** Something movable: vehicle or loose object. Angle 0 points right, positive turns clockwise. */
+export interface Body {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  /** State one step earlier, used to draw between steps. */
+  previousX: number;
+  previousY: number;
+  previousAngle: number;
+  vx: number;
+  vy: number;
+  spin: number;
+  halfLength: number;
+  halfWidth: number;
+  mass: number;
+  /** Inverse values are 0 while the body is anchored to the ground. */
+  inverseMass: number;
+  inverseInertia: number;
+  /** Ground friction in px/s² and rad/s² for bodies nobody drives. */
+  drag: number;
+  spinDrag: number;
+  /** Impact speed that rips the body out of the ground; 0 means it is loose. */
+  anchor: number;
+  resting: boolean;
+  /** Corners seen from the middle of the body, x forward and y to the right. */
+  outline: readonly Point[];
+  /** The same corners where they are right now. */
+  shape: Polygon;
+}
+
+export interface BodyOptions {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  width: number;
+  mass: number;
+  drag?: number;
+  spinDrag?: number;
+  anchor?: number;
+  /** Convex, clockwise on screen. Without it the body is a box. */
+  outline?: readonly Point[] | null;
+}
+
+export function createBody(options: BodyOptions): Body {
+  const { id, x, y, angle, length, width, mass } = options;
+  const anchor = options.anchor ?? 0;
+  const outline = options.outline ?? boxPoints(0, 0, 0, length / 2, width / 2);
+  const body: Body = {
+    id,
+    x,
+    y,
+    angle,
+    previousX: x,
+    previousY: y,
+    previousAngle: angle,
+    vx: 0,
+    vy: 0,
+    spin: 0,
+    halfLength: length / 2,
+    halfWidth: width / 2,
+    mass,
+    inverseMass: 0,
+    inverseInertia: 0,
+    drag: options.drag ?? 1250,
+    spinDrag: options.spinDrag ?? 14,
+    anchor,
+    resting: false,
+    outline,
+    shape: createPolygon(outline),
+  };
+  updateShape(body);
+  if (anchor === 0) releaseBody(body);
+  return body;
+}
+
+/** Gives the body its real mass, so that hits can move it. */
+export function releaseBody(body: Body): void {
+  body.anchor = 0;
+  body.resting = false;
+  body.inverseMass = 1 / body.mass;
+  body.inverseInertia = 3 / (body.mass * (body.halfLength ** 2 + body.halfWidth ** 2));
+}
+
+export function updateShape(body: Body): void {
+  const { shape, outline, x, y } = body;
+  const cos = Math.cos(body.angle);
+  const sin = Math.sin(body.angle);
+  for (let i = 0; i < outline.length; i++) {
+    const corner = outline[i];
+    shape.xs[i] = x + corner.x * cos - corner.y * sin;
+    shape.ys[i] = y + corner.x * sin + corner.y * cos;
+  }
+  refreshPolygon(shape);
+}
+
+/** Gives the body another outline, convex and clockwise on screen. The shape object stays the same, because grids hold on to it. */
+export function reshapeBody(body: Body, outline: readonly Point[]): void {
+  body.outline = outline;
+  const { shape } = body;
+  for (const list of [shape.xs, shape.ys, shape.nxs, shape.nys]) {
+    list.length = outline.length;
+    list.fill(0);
+  }
+  updateShape(body);
+}
+
+export function placeBody(body: Body, x: number, y: number, angle: number): void {
+  body.x = body.previousX = x;
+  body.y = body.previousY = y;
+  body.angle = body.previousAngle = angle;
+  body.vx = body.vy = body.spin = 0;
+  // The solver looks for resting bodies where they came to rest.
+  body.resting = false;
+  updateShape(body);
+}

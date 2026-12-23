@@ -1,0 +1,33 @@
+{
+  "name": "driving",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "prestart": "node tools/ensure-install.mjs",
+    "start": "BROWSER='google chrome' vite --open",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:browser": "node tools/browser-check.ts",
+    "art": "node tools/make-sprites.ts",
+    "check:maps": "node tools/check-maps.ts",
+    "city": "node tools/city/main.ts",
+    "map:picture": "node tools/map-picture.ts",
+    "roofs:request": "node tools/roof-request/main.ts",
+    "bench": "node tools/bench.ts"
+  },
+  "dependencies": {
+    "pixi.js": "8.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,5276 @@
+{
+ "city_bus": {
+  "group": "vehicles",
+  "text": "city bus",
+  "kind": "fixed",
+  "size": [
+   236,
+   50
+  ]
+ },
+ "coach": {
+  "group": "vehicles",
+  "text": "travel coach",
+  "kind": "fixed",
+  "size": [
+   240,
+   50
+  ]
+ },
+ "delivery_van": {
+  "group": "vehicles",
+  "text": "white delivery van",
+  "kind": "fixed",
+  "size": [
+   112,
+   42
+  ]
+ },
+ "post_van": {
+  "group": "vehicles",
+  "text": "yellow post van",
+  "kind": "fixed",
+  "size": [
+   104,
+   40
+  ]
+ },
+ "ambulance": {
+  "group": "vehicles",
+  "text": "ambulance",
+  "kind": "fixed",
+  "size": [
+   124,
+   44
+  ]
+ },
+ "ice_cream_van": {
+  "group": "vehicles",
+  "text": "ice cream van",
+  "kind": "fixed",
+  "size": [
+   108,
+   42
+  ]
+ },
+ "fire_engine": {
+  "group": "vehicles",
+  "text": "fire engine with ladder",
+  "kind": "fixed",
+  "size": [
+   176,
+   50
+  ]
+ },
+ "garbage_truck": {
+  "group": "vehicles",
+  "text": "garbage truck",
+  "kind": "fixed",
+  "size": [
+   168,
+   50
+  ]
+ },
+ "box_truck": {
+  "group": "vehicles",
+  "text": "box lorry",
+  "kind": "fixed",
+  "size": [
+   172,
+   50
+  ]
+ },
+ "flatbed_pipes": {
+  "group": "vehicles",
+  "text": "flatbed lorry with pipes",
+  "kind": "fixed",
+  "size": [
+   170,
+   50
+  ]
+ },
+ "log_truck": {
+  "group": "vehicles",
+  "text": "timber lorry",
+  "kind": "fixed",
+  "size": [
+   190,
+   50
+  ]
+ },
+ "cement_truck": {
+  "group": "vehicles",
+  "text": "concrete mixer lorry",
+  "kind": "fixed",
+  "size": [
+   172,
+   50
+  ]
+ },
+ "tank_truck": {
+  "group": "vehicles",
+  "text": "fuel tanker",
+  "kind": "fixed",
+  "size": [
+   184,
+   50
+  ]
+ },
+ "tow_truck": {
+  "group": "vehicles",
+  "text": "tow truck",
+  "kind": "fixed",
+  "size": [
+   142,
+   46
+  ]
+ },
+ "tipper_truck": {
+  "group": "vehicles",
+  "text": "tipper lorry with gravel",
+  "kind": "fixed",
+  "size": [
+   150,
+   50
+  ]
+ },
+ "trailer_curtain": {
+  "group": "vehicles",
+  "text": "parked lorry trailer",
+  "kind": "fixed",
+  "size": [
+   270,
+   51
+  ]
+ },
+ "trailer_flat_empty": {
+  "group": "vehicles",
+  "text": "empty flat trailer",
+  "kind": "fixed",
+  "size": [
+   200,
+   50
+  ]
+ },
+ "trailer_small": {
+  "group": "vehicles",
+  "text": "small car trailer",
+  "kind": "loose",
+  "size": [
+   74,
+   34
+  ]
+ },
+ "boat_trailer": {
+  "group": "vehicles",
+  "text": "motor boat on a trailer",
+  "kind": "fixed",
+  "size": [
+   130,
+   44
+  ]
+ },
+ "tractor_green": {
+  "group": "vehicles",
+  "text": "farm tractor",
+  "kind": "fixed",
+  "size": [
+   88,
+   48
+  ]
+ },
+ "tractor_red": {
+  "group": "vehicles",
+  "text": "old red tractor",
+  "kind": "fixed",
+  "size": [
+   84,
+   46
+  ]
+ },
+ "excavator": {
+  "group": "vehicles",
+  "text": "tracked excavator",
+  "kind": "fixed",
+  "size": [
+   134,
+   62
+  ]
+ },
+ "mini_digger": {
+  "group": "vehicles",
+  "text": "mini excavator",
+  "kind": "fixed",
+  "size": [
+   84,
+   40
+  ]
+ },
+ "wheel_loader": {
+  "group": "vehicles",
+  "text": "wheel loader",
+  "kind": "fixed",
+  "size": [
+   128,
+   54
+  ]
+ },
+ "road_roller": {
+  "group": "vehicles",
+  "text": "road roller",
+  "kind": "fixed",
+  "size": [
+   100,
+   44
+  ]
+ },
+ "forklift": {
+  "group": "vehicles",
+  "text": "forklift truck",
+  "kind": "loose",
+  "size": [
+   74,
+   34
+  ]
+ },
+ "combine_harvester": {
+  "group": "vehicles",
+  "text": "combine harvester",
+  "kind": "fixed",
+  "size": [
+   176,
+   116
+  ]
+ },
+ "golf_cart": {
+  "group": "vehicles",
+  "text": "golf cart",
+  "kind": "loose",
+  "size": [
+   52,
+   28
+  ]
+ },
+ "quad_bike": {
+  "group": "vehicles",
+  "text": "quad bike",
+  "kind": "loose",
+  "size": [
+   40,
+   26
+  ]
+ },
+ "scooter_red": {
+  "group": "vehicles",
+  "text": "motor scooter",
+  "kind": "loose",
+  "size": [
+   34,
+   16
+  ]
+ },
+ "motorbike_blue": {
+  "group": "vehicles",
+  "text": "motorcycle",
+  "kind": "loose",
+  "size": [
+   42,
+   18
+  ]
+ },
+ "car_wreck": {
+  "group": "vehicles",
+  "text": "burnt-out car",
+  "kind": "loose",
+  "size": [
+   88,
+   38
+  ]
+ },
+ "car_covered": {
+  "group": "vehicles",
+  "text": "car under a tarpaulin",
+  "kind": "loose",
+  "size": [
+   92,
+   42
+  ]
+ },
+ "food_truck": {
+  "group": "vehicles",
+  "text": "food truck with open awning",
+  "kind": "fixed",
+  "size": [
+   126,
+   46
+  ]
+ },
+ "camper_van": {
+  "group": "vehicles",
+  "text": "motorhome",
+  "kind": "fixed",
+  "size": [
+   128,
+   46
+  ]
+ },
+ "horse_trailer": {
+  "group": "vehicles",
+  "text": "horse trailer",
+  "kind": "fixed",
+  "size": [
+   100,
+   42
+  ]
+ },
+ "farm_trailer_hay": {
+  "group": "vehicles",
+  "text": "farm trailer with hay bales",
+  "kind": "fixed",
+  "size": [
+   124,
+   52
+  ]
+ },
+ "plough": {
+  "group": "vehicles",
+  "text": "plough",
+  "kind": "loose",
+  "size": [
+   60,
+   50
+  ]
+ },
+ "tree_oak_a": {
+  "group": "trees",
+  "text": "large oak",
+  "kind": "tree",
+  "size": [
+   102,
+   102
+  ]
+ },
+ "tree_oak_b": {
+  "group": "trees",
+  "text": "very large old oak",
+  "kind": "tree",
+  "size": [
+   114,
+   114
+  ]
+ },
+ "tree_beech": {
+  "group": "trees",
+  "text": "beech",
+  "kind": "tree",
+  "size": [
+   94,
+   94
+  ]
+ },
+ "tree_linden_a": {
+  "group": "trees",
+  "text": "lime tree",
+  "kind": "tree",
+  "size": [
+   86,
+   86
+  ]
+ },
+ "tree_plane": {
+  "group": "trees",
+  "text": "plane tree",
+  "kind": "tree",
+  "size": [
+   106,
+   106
+  ]
+ },
+ "tree_maple_a": {
+  "group": "trees",
+  "text": "maple",
+  "kind": "tree",
+  "size": [
+   82,
+   82
+  ]
+ },
+ "tree_birch": {
+  "group": "trees",
+  "text": "birch",
+  "kind": "tree",
+  "size": [
+   66,
+   66
+  ]
+ },
+ "tree_alder": {
+  "group": "trees",
+  "text": "alder",
+  "kind": "tree",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "tree_young_a": {
+  "group": "trees",
+  "text": "young tree",
+  "kind": "tree",
+  "size": [
+   44,
+   44
+  ]
+ },
+ "tree_young_b": {
+  "group": "trees",
+  "text": "small young tree",
+  "kind": "tree",
+  "size": [
+   36,
+   36
+  ]
+ },
+ "tree_street": {
+  "group": "trees",
+  "text": "street tree",
+  "kind": "tree",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "tree_chestnut": {
+  "group": "trees",
+  "text": "horse chestnut with white blossom",
+  "kind": "tree",
+  "size": [
+   94,
+   94
+  ]
+ },
+ "tree_chestnut_red": {
+  "group": "trees",
+  "text": "horse chestnut with red blossom",
+  "kind": "tree",
+  "size": [
+   90,
+   90
+  ]
+ },
+ "tree_cherry": {
+  "group": "trees",
+  "text": "cherry tree in blossom",
+  "kind": "tree",
+  "size": [
+   74,
+   74
+  ]
+ },
+ "tree_magnolia": {
+  "group": "trees",
+  "text": "magnolia in blossom",
+  "kind": "tree",
+  "size": [
+   62,
+   62
+  ]
+ },
+ "tree_almond": {
+  "group": "trees",
+  "text": "white blossoming fruit tree",
+  "kind": "tree",
+  "size": [
+   58,
+   58
+  ]
+ },
+ "tree_apple": {
+  "group": "trees",
+  "text": "apple tree with fruit",
+  "kind": "tree",
+  "size": [
+   66,
+   66
+  ]
+ },
+ "tree_orange": {
+  "group": "trees",
+  "text": "orange tree with fruit",
+  "kind": "tree",
+  "size": [
+   62,
+   62
+  ]
+ },
+ "tree_lemon": {
+  "group": "trees",
+  "text": "lemon tree with fruit",
+  "kind": "tree",
+  "size": [
+   60,
+   60
+  ]
+ },
+ "tree_plum": {
+  "group": "trees",
+  "text": "purple-leaved plum",
+  "kind": "tree",
+  "size": [
+   58,
+   58
+  ]
+ },
+ "tree_autumn_orange": {
+  "group": "trees",
+  "text": "orange autumn tree",
+  "kind": "tree",
+  "size": [
+   90,
+   90
+  ]
+ },
+ "tree_autumn_yellow": {
+  "group": "trees",
+  "text": "yellow autumn tree",
+  "kind": "tree",
+  "size": [
+   82,
+   82
+  ]
+ },
+ "tree_autumn_red": {
+  "group": "trees",
+  "text": "red autumn tree",
+  "kind": "tree",
+  "size": [
+   86,
+   86
+  ]
+ },
+ "tree_autumn_brown": {
+  "group": "trees",
+  "text": "brown autumn tree",
+  "kind": "tree",
+  "size": [
+   82,
+   82
+  ]
+ },
+ "tree_autumn_mixed": {
+  "group": "trees",
+  "text": "tree turning yellow",
+  "kind": "tree",
+  "size": [
+   94,
+   94
+  ]
+ },
+ "tree_olive": {
+  "group": "trees",
+  "text": "olive tree",
+  "kind": "tree",
+  "size": [
+   66,
+   66
+  ]
+ },
+ "tree_willow": {
+  "group": "trees",
+  "text": "willow",
+  "kind": "tree",
+  "size": [
+   90,
+   90
+  ]
+ },
+ "tree_walnut": {
+  "group": "trees",
+  "text": "walnut",
+  "kind": "tree",
+  "size": [
+   98,
+   98
+  ]
+ },
+ "tree_eucalyptus": {
+  "group": "trees",
+  "text": "eucalyptus",
+  "kind": "tree",
+  "size": [
+   74,
+   74
+  ]
+ },
+ "tree_snowy": {
+  "group": "trees",
+  "text": "tree under snow",
+  "kind": "tree",
+  "size": [
+   86,
+   86
+  ]
+ },
+ "tree_poplar": {
+  "group": "trees",
+  "text": "poplar",
+  "kind": "tree",
+  "size": [
+   40,
+   40
+  ]
+ },
+ "tree_spruce_a": {
+  "group": "trees",
+  "text": "large spruce",
+  "kind": "tree",
+  "size": [
+   82,
+   82
+  ]
+ },
+ "tree_spruce_b": {
+  "group": "trees",
+  "text": "spruce",
+  "kind": "tree",
+  "size": [
+   64,
+   64
+  ]
+ },
+ "tree_spruce_small": {
+  "group": "trees",
+  "text": "small spruce",
+  "kind": "tree",
+  "size": [
+   42,
+   42
+  ]
+ },
+ "tree_fir_blue_a": {
+  "group": "trees",
+  "text": "silver spruce",
+  "kind": "tree",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "tree_larch": {
+  "group": "trees",
+  "text": "larch",
+  "kind": "tree",
+  "size": [
+   66,
+   66
+  ]
+ },
+ "tree_larch_autumn": {
+  "group": "trees",
+  "text": "larch in autumn",
+  "kind": "tree",
+  "size": [
+   66,
+   66
+  ]
+ },
+ "tree_fir_snow_a": {
+  "group": "trees",
+  "text": "snowy spruce",
+  "kind": "tree",
+  "size": [
+   74,
+   74
+  ]
+ },
+ "tree_christmas": {
+  "group": "trees",
+  "text": "Christmas tree with lights",
+  "kind": "tree",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "tree_palm_date": {
+  "group": "trees",
+  "text": "date palm",
+  "kind": "tree",
+  "size": [
+   86,
+   86
+  ]
+ },
+ "tree_palm_coconut": {
+  "group": "trees",
+  "text": "coconut palm",
+  "kind": "tree",
+  "size": [
+   94,
+   94
+  ]
+ },
+ "tree_palm_small": {
+  "group": "trees",
+  "text": "small palm",
+  "kind": "tree",
+  "size": [
+   58,
+   58
+  ]
+ },
+ "tree_bare_a": {
+  "group": "trees",
+  "text": "bare winter tree",
+  "kind": "tree",
+  "size": [
+   90,
+   90
+  ]
+ },
+ "tree_bare_b": {
+  "group": "trees",
+  "text": "small bare tree",
+  "kind": "tree",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "tree_bare_snow": {
+  "group": "trees",
+  "text": "bare tree with snow",
+  "kind": "tree",
+  "size": [
+   86,
+   86
+  ]
+ },
+ "tree_dead": {
+  "group": "trees",
+  "text": "dead grey tree",
+  "kind": "tree",
+  "size": [
+   74,
+   74
+  ]
+ },
+ "bench_wood": {
+  "group": "street",
+  "text": "wood bench with backrest",
+  "kind": "loose",
+  "size": [
+   38,
+   17
+  ]
+ },
+ "bench_green": {
+  "group": "street",
+  "text": "green bench with backrest",
+  "kind": "loose",
+  "size": [
+   38,
+   17
+  ]
+ },
+ "bench_red": {
+  "group": "street",
+  "text": "red bench with backrest",
+  "kind": "loose",
+  "size": [
+   38,
+   17
+  ]
+ },
+ "bench_blue": {
+  "group": "street",
+  "text": "blue bench with backrest",
+  "kind": "loose",
+  "size": [
+   38,
+   17
+  ]
+ },
+ "bench_stone": {
+  "group": "street",
+  "text": "stone bench",
+  "kind": "loose",
+  "size": [
+   40,
+   14
+  ]
+ },
+ "bench_double": {
+  "group": "street",
+  "text": "double bench, back to back",
+  "kind": "loose",
+  "size": [
+   38,
+   30
+  ]
+ },
+ "bench_round": {
+  "group": "street",
+  "text": "round bench around a tree",
+  "kind": "fixed",
+  "size": [
+   72,
+   72
+  ]
+ },
+ "picnic_table": {
+  "group": "street",
+  "text": "picnic table with fixed benches",
+  "kind": "loose",
+  "size": [
+   44,
+   40
+  ]
+ },
+ "litter_bin_round": {
+  "group": "street",
+  "text": "round litter bin",
+  "kind": "loose",
+  "size": [
+   16,
+   16
+  ]
+ },
+ "litter_bin_square": {
+  "group": "street",
+  "text": "square litter bin",
+  "kind": "loose",
+  "size": [
+   16,
+   16
+  ]
+ },
+ "litter_bin_full": {
+  "group": "street",
+  "text": "overflowing litter bin",
+  "kind": "loose",
+  "size": [
+   18,
+   18
+  ]
+ },
+ "wheelie_bin_black": {
+  "group": "street",
+  "text": "black wheelie bin",
+  "kind": "loose",
+  "size": [
+   13,
+   15
+  ]
+ },
+ "wheelie_bin_blue": {
+  "group": "street",
+  "text": "blue wheelie bin",
+  "kind": "loose",
+  "size": [
+   13,
+   15
+  ]
+ },
+ "wheelie_bin_yellow": {
+  "group": "street",
+  "text": "yellow wheelie bin",
+  "kind": "loose",
+  "size": [
+   13,
+   15
+  ]
+ },
+ "wheelie_bin_brown": {
+  "group": "street",
+  "text": "brown wheelie bin",
+  "kind": "loose",
+  "size": [
+   13,
+   15
+  ]
+ },
+ "dumpster_green": {
+  "group": "street",
+  "text": "large bin with a lid",
+  "kind": "loose",
+  "size": [
+   40,
+   26
+  ]
+ },
+ "dumpster_open": {
+  "group": "street",
+  "text": "open bin with rubbish bags",
+  "kind": "loose",
+  "size": [
+   40,
+   26
+  ]
+ },
+ "rubbish_bags": {
+  "group": "street",
+  "text": "pile of rubbish bags",
+  "kind": "loose",
+  "size": [
+   34,
+   26
+  ]
+ },
+ "bottle_bank": {
+  "group": "street",
+  "text": "bottle bank with three containers",
+  "kind": "fixed",
+  "size": [
+   64,
+   30
+  ]
+ },
+ "bottle_bank_igloo": {
+  "group": "street",
+  "text": "round bottle bank",
+  "kind": "fixed",
+  "size": [
+   34,
+   34
+  ]
+ },
+ "clothes_bank": {
+  "group": "street",
+  "text": "used clothes container",
+  "kind": "fixed",
+  "size": [
+   28,
+   26
+  ]
+ },
+ "post_box": {
+  "group": "street",
+  "text": "yellow post box",
+  "kind": "loose",
+  "size": [
+   18,
+   15
+  ]
+ },
+ "post_box_red": {
+  "group": "street",
+  "text": "round red post box",
+  "kind": "loose",
+  "size": [
+   17,
+   17
+  ]
+ },
+ "power_cabinet": {
+  "group": "street",
+  "text": "grey power cabinet",
+  "kind": "loose",
+  "size": [
+   32,
+   15
+  ]
+ },
+ "phone_box_red": {
+  "group": "street",
+  "text": "red telephone box",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "phone_booth": {
+  "group": "street",
+  "text": "glass phone booth",
+  "kind": "loose",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "bus_shelter": {
+  "group": "street",
+  "text": "bus shelter with a glass roof",
+  "kind": "fixed",
+  "size": [
+   92,
+   36
+  ]
+ },
+ "bus_shelter_green": {
+  "group": "street",
+  "text": "bus shelter with a grass roof",
+  "kind": "fixed",
+  "size": [
+   84,
+   34
+  ]
+ },
+ "advert_column": {
+  "group": "street",
+  "text": "round advertising column",
+  "kind": "fixed",
+  "size": [
+   34,
+   34
+  ]
+ },
+ "advert_board": {
+  "group": "street",
+  "text": "glass advert board",
+  "kind": "fixed",
+  "size": [
+   60,
+   12
+  ]
+ },
+ "info_pillar": {
+  "group": "street",
+  "text": "tourist information pillar",
+  "kind": "loose",
+  "size": [
+   16,
+   12
+  ]
+ },
+ "parking_meter": {
+  "group": "street",
+  "text": "parking ticket machine with a solar panel",
+  "kind": "loose",
+  "size": [
+   14,
+   14
+  ]
+ },
+ "charging_station": {
+  "group": "street",
+  "text": "electric car charger with a cable",
+  "kind": "loose",
+  "size": [
+   20,
+   14
+  ]
+ },
+ "hydrant_red": {
+  "group": "street",
+  "text": "fire hydrant",
+  "kind": "loose",
+  "size": [
+   20,
+   20
+  ]
+ },
+ "hydrant_yellow": {
+  "group": "street",
+  "text": "yellow fire hydrant",
+  "kind": "loose",
+  "size": [
+   20,
+   20
+  ]
+ },
+ "planter_round": {
+  "group": "street",
+  "text": "round planter with flowers",
+  "kind": "loose",
+  "size": [
+   38,
+   38
+  ]
+ },
+ "planter_round_violet": {
+  "group": "street",
+  "text": "round planter with violet flowers",
+  "kind": "loose",
+  "size": [
+   38,
+   38
+  ]
+ },
+ "planter_long": {
+  "group": "street",
+  "text": "long wooden planter",
+  "kind": "loose",
+  "size": [
+   64,
+   22
+  ]
+ },
+ "planter_square": {
+  "group": "street",
+  "text": "square concrete planter with yellow flowers",
+  "kind": "loose",
+  "size": [
+   32,
+   32
+  ]
+ },
+ "planter_boxwood": {
+  "group": "street",
+  "text": "planter with a clipped box ball",
+  "kind": "loose",
+  "size": [
+   28,
+   28
+  ]
+ },
+ "planter_palm": {
+  "group": "street",
+  "text": "small potted palm",
+  "kind": "loose",
+  "size": [
+   34,
+   34
+  ]
+ },
+ "bike_rack": {
+  "group": "street",
+  "text": "bicycle stand with four bicycles",
+  "kind": "loose",
+  "size": [
+   52,
+   86
+  ]
+ },
+ "bike_rack_empty": {
+  "group": "street",
+  "text": "empty bicycle stand",
+  "kind": "loose",
+  "size": [
+   20,
+   86
+  ]
+ },
+ "bicycle_red": {
+  "group": "street",
+  "text": "red bicycle lying on the ground",
+  "kind": "loose",
+  "size": [
+   44,
+   28
+  ]
+ },
+ "bicycle_blue": {
+  "group": "street",
+  "text": "blue bicycle lying on the ground",
+  "kind": "loose",
+  "size": [
+   44,
+   28
+  ]
+ },
+ "bicycle_green": {
+  "group": "street",
+  "text": "green bicycle lying on the ground",
+  "kind": "loose",
+  "size": [
+   44,
+   28
+  ]
+ },
+ "scooter_electric": {
+  "group": "street",
+  "text": "electric kick scooter",
+  "kind": "loose",
+  "size": [
+   28,
+   12
+  ]
+ },
+ "traffic_cabinet": {
+  "group": "street",
+  "text": "traffic light control box",
+  "kind": "loose",
+  "size": [
+   24,
+   14
+  ]
+ },
+ "newspaper_boxes": {
+  "group": "street",
+  "text": "three newspaper boxes",
+  "kind": "loose",
+  "size": [
+   44,
+   15
+  ]
+ },
+ "drinking_fountain": {
+  "group": "street",
+  "text": "drinking water fountain",
+  "kind": "loose",
+  "size": [
+   22,
+   22
+  ]
+ },
+ "subway_stairs": {
+  "group": "street",
+  "text": "stairs down to the underground",
+  "kind": "fixed",
+  "size": [
+   60,
+   110
+  ]
+ },
+ "elevator_glass": {
+  "group": "street",
+  "text": "glass lift",
+  "kind": "fixed",
+  "size": [
+   44,
+   44
+  ]
+ },
+ "bollard_steel": {
+  "group": "street",
+  "text": "steel bollard",
+  "kind": "loose",
+  "size": [
+   10,
+   10
+  ]
+ },
+ "bollard_stone": {
+  "group": "street",
+  "text": "round stone bollard",
+  "kind": "loose",
+  "size": [
+   14,
+   14
+  ]
+ },
+ "bollard_chain": {
+  "group": "street",
+  "text": "three posts with chains",
+  "kind": "fixed",
+  "size": [
+   70,
+   10
+  ]
+ },
+ "toilet_cabin": {
+  "group": "street",
+  "text": "automatic public toilet",
+  "kind": "fixed",
+  "size": [
+   64,
+   44
+  ]
+ },
+ "kiosk": {
+  "group": "street",
+  "text": "newspaper kiosk",
+  "kind": "fixed",
+  "size": [
+   84,
+   60
+  ]
+ },
+ "flower_kiosk": {
+  "group": "street",
+  "text": "round flower kiosk",
+  "kind": "fixed",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "stall_fruit": {
+  "group": "market",
+  "text": "fruit stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "stall_vegetables": {
+  "group": "market",
+  "text": "vegetable stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "stall_bread": {
+  "group": "market",
+  "text": "bread stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "stall_cheese": {
+  "group": "market",
+  "text": "cheese stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "stall_fish": {
+  "group": "market",
+  "text": "fish stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "stall_flowers": {
+  "group": "market",
+  "text": "flower stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "stall_clothes": {
+  "group": "market",
+  "text": "clothes stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "stall_books": {
+  "group": "market",
+  "text": "second-hand book stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "stall_pottery": {
+  "group": "market",
+  "text": "pottery stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "stall_spices": {
+  "group": "market",
+  "text": "spice stall",
+  "kind": "loose",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "parasol_red": {
+  "group": "market",
+  "text": "parasol red",
+  "kind": "loose",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "parasol_green": {
+  "group": "market",
+  "text": "parasol green",
+  "kind": "loose",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "parasol_cream": {
+  "group": "market",
+  "text": "parasol cream",
+  "kind": "loose",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "parasol_blue": {
+  "group": "market",
+  "text": "parasol blue",
+  "kind": "loose",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "parasol_yellow": {
+  "group": "market",
+  "text": "parasol yellow",
+  "kind": "loose",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "parasol_orange": {
+  "group": "market",
+  "text": "parasol orange",
+  "kind": "loose",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "parasol_black": {
+  "group": "market",
+  "text": "parasol black",
+  "kind": "loose",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "parasol_beach_rainbow": {
+  "group": "market",
+  "text": "parasol beach_rainbow",
+  "kind": "loose",
+  "size": [
+   52,
+   52
+  ]
+ },
+ "parasol_square": {
+  "group": "market",
+  "text": "large square parasol",
+  "kind": "loose",
+  "size": [
+   60,
+   60
+  ]
+ },
+ "cafe_set_round": {
+  "group": "market",
+  "text": "round cafe table with four chairs",
+  "kind": "loose",
+  "size": [
+   48,
+   48
+  ]
+ },
+ "cafe_set_square": {
+  "group": "market",
+  "text": "small cafe table with two chairs",
+  "kind": "loose",
+  "size": [
+   22,
+   48
+  ]
+ },
+ "cafe_set_bistro": {
+  "group": "market",
+  "text": "bistro table with two green chairs",
+  "kind": "loose",
+  "size": [
+   46,
+   22
+  ]
+ },
+ "restaurant_table": {
+  "group": "market",
+  "text": "set restaurant table for six",
+  "kind": "loose",
+  "size": [
+   60,
+   50
+  ]
+ },
+ "beer_table": {
+  "group": "market",
+  "text": "beer garden table with benches",
+  "kind": "loose",
+  "size": [
+   54,
+   44
+  ]
+ },
+ "standing_table": {
+  "group": "market",
+  "text": "high table with a white cloth",
+  "kind": "loose",
+  "size": [
+   20,
+   20
+  ]
+ },
+ "barrel_table": {
+  "group": "market",
+  "text": "wine barrel as a table",
+  "kind": "loose",
+  "size": [
+   22,
+   22
+  ]
+ },
+ "crate_apples": {
+  "group": "market",
+  "text": "crate of red apples",
+  "kind": "loose",
+  "size": [
+   28,
+   20
+  ]
+ },
+ "crate_green_apples": {
+  "group": "market",
+  "text": "crate of green apples",
+  "kind": "loose",
+  "size": [
+   28,
+   20
+  ]
+ },
+ "crate_oranges": {
+  "group": "market",
+  "text": "crate of oranges",
+  "kind": "loose",
+  "size": [
+   28,
+   20
+  ]
+ },
+ "crate_lemons": {
+  "group": "market",
+  "text": "crate of lemons",
+  "kind": "loose",
+  "size": [
+   28,
+   20
+  ]
+ },
+ "crate_aubergines": {
+  "group": "market",
+  "text": "crate of aubergines",
+  "kind": "loose",
+  "size": [
+   28,
+   20
+  ]
+ },
+ "crate_potatoes": {
+  "group": "market",
+  "text": "crate of potatoes",
+  "kind": "loose",
+  "size": [
+   28,
+   20
+  ]
+ },
+ "crate_bottles": {
+  "group": "market",
+  "text": "crate of beer bottles",
+  "kind": "loose",
+  "size": [
+   28,
+   20
+  ]
+ },
+ "crate_fish": {
+  "group": "market",
+  "text": "crate of fish on ice",
+  "kind": "loose",
+  "size": [
+   28,
+   20
+  ]
+ },
+ "gelato_cart": {
+  "group": "market",
+  "text": "ice cream cart with a striped roof",
+  "kind": "loose",
+  "size": [
+   52,
+   34
+  ]
+ },
+ "hotdog_cart": {
+  "group": "market",
+  "text": "hot dog cart with a parasol",
+  "kind": "loose",
+  "size": [
+   50,
+   32
+  ]
+ },
+ "fountain": {
+  "group": "market",
+  "text": "round fountain with a jet",
+  "kind": "fixed",
+  "size": [
+   124,
+   124
+  ]
+ },
+ "fountain_square": {
+  "group": "market",
+  "text": "rectangular fountain with three jets",
+  "kind": "fixed",
+  "size": [
+   110,
+   80
+  ]
+ },
+ "obelisk": {
+  "group": "market",
+  "text": "obelisk on steps",
+  "kind": "fixed",
+  "size": [
+   64,
+   64
+  ]
+ },
+ "monument_rider": {
+  "group": "market",
+  "text": "statue of a rider on a plinth",
+  "kind": "fixed",
+  "size": [
+   84,
+   56
+  ]
+ },
+ "stage_small": {
+  "group": "market",
+  "text": "open-air stage with speakers",
+  "kind": "fixed",
+  "size": [
+   170,
+   100
+  ]
+ },
+ "swing_set": {
+  "group": "play",
+  "text": "double swing: the seats are below the beam, one swung forward, one back",
+  "kind": "fixed",
+  "size": [
+   88,
+   48
+  ]
+ },
+ "swing_nest": {
+  "group": "play",
+  "text": "nest swing",
+  "kind": "fixed",
+  "size": [
+   70,
+   60
+  ]
+ },
+ "slide_red": {
+  "group": "play",
+  "text": "slide with ladder, platform and side rails",
+  "kind": "fixed",
+  "size": [
+   100,
+   30
+  ]
+ },
+ "slide_blue": {
+  "group": "play",
+  "text": "long blue slide",
+  "kind": "fixed",
+  "size": [
+   116,
+   30
+  ]
+ },
+ "climbing_tower": {
+  "group": "play",
+  "text": "play tower with roof, bridge and slide",
+  "kind": "fixed",
+  "size": [
+   120,
+   84
+  ]
+ },
+ "climbing_dome": {
+  "group": "play",
+  "text": "climbing dome of steel bars",
+  "kind": "fixed",
+  "size": [
+   76,
+   76
+  ]
+ },
+ "seesaw": {
+  "group": "play",
+  "text": "seesaw, right end down",
+  "kind": "fixed",
+  "size": [
+   78,
+   16
+  ]
+ },
+ "merry_go_round": {
+  "group": "play",
+  "text": "playground roundabout with bars",
+  "kind": "fixed",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "sandpit": {
+  "group": "play",
+  "text": "sandpit with toys and a sand castle",
+  "kind": "flat",
+  "size": [
+   88,
+   88
+  ]
+ },
+ "trampoline": {
+  "group": "play",
+  "text": "round trampoline",
+  "kind": "fixed",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "trampoline_ground": {
+  "group": "play",
+  "text": "trampoline sunk into the ground",
+  "kind": "flat",
+  "size": [
+   40,
+   40
+  ]
+ },
+ "balance_beams": {
+  "group": "play",
+  "text": "balance beams and stepping stumps",
+  "kind": "fixed",
+  "size": [
+   90,
+   40
+  ]
+ },
+ "play_train": {
+  "group": "play",
+  "text": "wooden play train",
+  "kind": "fixed",
+  "size": [
+   96,
+   28
+  ]
+ },
+ "table_tennis": {
+  "group": "play",
+  "text": "table tennis table",
+  "kind": "loose",
+  "size": [
+   60,
+   36
+  ]
+ },
+ "football_goal": {
+  "group": "play",
+  "text": "football goal, open to the left",
+  "kind": "loose",
+  "size": [
+   34,
+   112
+  ]
+ },
+ "basketball_hoop": {
+  "group": "play",
+  "text": "basketball hoop on an arm",
+  "kind": "loose",
+  "size": [
+   40,
+   44
+  ]
+ },
+ "volleyball_net": {
+  "group": "play",
+  "text": "volleyball net",
+  "kind": "fixed",
+  "size": [
+   14,
+   180
+  ]
+ },
+ "tennis_net": {
+  "group": "play",
+  "text": "tennis net",
+  "kind": "fixed",
+  "size": [
+   12,
+   220
+  ]
+ },
+ "umpire_chair": {
+  "group": "play",
+  "text": "tennis umpire chair",
+  "kind": "loose",
+  "size": [
+   22,
+   26
+  ]
+ },
+ "skate_quarter": {
+  "group": "play",
+  "text": "quarter pipe",
+  "kind": "fixed",
+  "size": [
+   60,
+   80
+  ]
+ },
+ "skate_funbox": {
+  "group": "play",
+  "text": "skate box with two ramps and a rail",
+  "kind": "fixed",
+  "size": [
+   110,
+   50
+  ]
+ },
+ "skate_rail": {
+  "group": "play",
+  "text": "grind rail",
+  "kind": "fixed",
+  "size": [
+   70,
+   10
+  ]
+ },
+ "pool": {
+  "group": "play",
+  "text": "swimming pool with steps and a ladder",
+  "kind": "fixed",
+  "size": [
+   170,
+   100
+  ]
+ },
+ "pool_round": {
+  "group": "play",
+  "text": "round garden pool with a ladder",
+  "kind": "fixed",
+  "size": [
+   90,
+   90
+  ]
+ },
+ "pool_kids": {
+  "group": "play",
+  "text": "inflatable paddling pool",
+  "kind": "loose",
+  "size": [
+   48,
+   48
+  ]
+ },
+ "lounger_blue": {
+  "group": "play",
+  "text": "sun lounger with a blue towel",
+  "kind": "loose",
+  "size": [
+   44,
+   18
+  ]
+ },
+ "lounger_red": {
+  "group": "play",
+  "text": "sun lounger with a red towel",
+  "kind": "loose",
+  "size": [
+   44,
+   18
+  ]
+ },
+ "lounger_yellow": {
+  "group": "play",
+  "text": "sun lounger with a yellow towel",
+  "kind": "loose",
+  "size": [
+   44,
+   18
+  ]
+ },
+ "bouncy_castle": {
+  "group": "play",
+  "text": "bouncy castle",
+  "kind": "fixed",
+  "size": [
+   110,
+   110
+  ]
+ },
+ "pallet": {
+  "group": "site",
+  "text": "pallet",
+  "kind": "loose",
+  "size": [
+   28,
+   20
+  ]
+ },
+ "pallet_stack": {
+  "group": "site",
+  "text": "stack of pallets",
+  "kind": "loose",
+  "size": [
+   32,
+   24
+  ]
+ },
+ "pallet_boxes": {
+  "group": "site",
+  "text": "pallet of cardboard boxes",
+  "kind": "loose",
+  "size": [
+   28,
+   22
+  ]
+ },
+ "pallet_bricks": {
+  "group": "site",
+  "text": "pallet of bricks",
+  "kind": "loose",
+  "size": [
+   28,
+   22
+  ]
+ },
+ "pallet_blocks": {
+  "group": "site",
+  "text": "pallet of concrete blocks",
+  "kind": "loose",
+  "size": [
+   28,
+   22
+  ]
+ },
+ "pallet_wrapped": {
+  "group": "site",
+  "text": "pallet wrapped in foil",
+  "kind": "loose",
+  "size": [
+   28,
+   22
+  ]
+ },
+ "cement_bags": {
+  "group": "site",
+  "text": "cement bags",
+  "kind": "loose",
+  "size": [
+   30,
+   24
+  ]
+ },
+ "cement_mixer": {
+  "group": "site",
+  "text": "concrete mixer, tilted drum",
+  "kind": "loose",
+  "size": [
+   50,
+   34
+  ]
+ },
+ "container_red": {
+  "group": "site",
+  "text": "red shipping container",
+  "kind": "fixed",
+  "size": [
+   122,
+   49
+  ]
+ },
+ "container_blue": {
+  "group": "site",
+  "text": "blue shipping container",
+  "kind": "fixed",
+  "size": [
+   122,
+   49
+  ]
+ },
+ "container_green": {
+  "group": "site",
+  "text": "green shipping container",
+  "kind": "fixed",
+  "size": [
+   122,
+   49
+  ]
+ },
+ "container_orange": {
+  "group": "site",
+  "text": "orange shipping container",
+  "kind": "fixed",
+  "size": [
+   122,
+   49
+  ]
+ },
+ "container_white": {
+  "group": "site",
+  "text": "white shipping container",
+  "kind": "fixed",
+  "size": [
+   122,
+   49
+  ]
+ },
+ "container_rusty": {
+  "group": "site",
+  "text": "rusty shipping container",
+  "kind": "fixed",
+  "size": [
+   122,
+   49
+  ]
+ },
+ "container_long_teal": {
+  "group": "site",
+  "text": "long teal shipping container",
+  "kind": "fixed",
+  "size": [
+   244,
+   49
+  ]
+ },
+ "container_long_grey": {
+  "group": "site",
+  "text": "long grey shipping container",
+  "kind": "fixed",
+  "size": [
+   244,
+   49
+  ]
+ },
+ "container_open": {
+  "group": "site",
+  "text": "open-top container with scrap",
+  "kind": "fixed",
+  "size": [
+   122,
+   49
+  ]
+ },
+ "skip_rubble": {
+  "group": "site",
+  "text": "skip with rubble",
+  "kind": "loose",
+  "size": [
+   104,
+   56
+  ]
+ },
+ "skip_planks": {
+  "group": "site",
+  "text": "skip with planks",
+  "kind": "loose",
+  "size": [
+   104,
+   56
+  ]
+ },
+ "skip_garden_waste": {
+  "group": "site",
+  "text": "skip with garden_waste",
+  "kind": "loose",
+  "size": [
+   104,
+   56
+  ]
+ },
+ "skip_soil": {
+  "group": "site",
+  "text": "skip with soil",
+  "kind": "loose",
+  "size": [
+   104,
+   56
+  ]
+ },
+ "pipes_concrete": {
+  "group": "site",
+  "text": "stack of concrete pipes",
+  "kind": "loose",
+  "size": [
+   96,
+   50
+  ]
+ },
+ "pipes_blue": {
+  "group": "site",
+  "text": "bundle of blue plastic pipes",
+  "kind": "loose",
+  "size": [
+   110,
+   34
+  ]
+ },
+ "steel_beams": {
+  "group": "site",
+  "text": "stack of steel girders",
+  "kind": "loose",
+  "size": [
+   130,
+   34
+  ]
+ },
+ "rebar": {
+  "group": "site",
+  "text": "bundle of reinforcing steel",
+  "kind": "loose",
+  "size": [
+   120,
+   26
+  ]
+ },
+ "planks_stack": {
+  "group": "site",
+  "text": "stack of planks",
+  "kind": "loose",
+  "size": [
+   110,
+   36
+  ]
+ },
+ "cable_drum": {
+  "group": "site",
+  "text": "cable drum lying flat",
+  "kind": "loose",
+  "size": [
+   40,
+   40
+  ]
+ },
+ "cable_drum_standing": {
+  "group": "site",
+  "text": "cable drum standing upright",
+  "kind": "loose",
+  "size": [
+   26,
+   46
+  ]
+ },
+ "barrier_red": {
+  "group": "site",
+  "text": "red and white road barrier",
+  "kind": "loose",
+  "size": [
+   48,
+   12
+  ]
+ },
+ "barrier_water_red": {
+  "group": "site",
+  "text": "red water-filled barrier",
+  "kind": "loose",
+  "size": [
+   44,
+   18
+  ]
+ },
+ "barrier_water_white": {
+  "group": "site",
+  "text": "white water-filled barrier",
+  "kind": "loose",
+  "size": [
+   44,
+   18
+  ]
+ },
+ "concrete_barrier": {
+  "group": "site",
+  "text": "concrete barrier",
+  "kind": "loose",
+  "size": [
+   64,
+   18
+  ]
+ },
+ "barrel_beacon": {
+  "group": "site",
+  "text": "orange traffic drum with a warning lamp",
+  "kind": "loose",
+  "size": [
+   18,
+   18
+  ]
+ },
+ "cones_stack": {
+  "group": "site",
+  "text": "stack of traffic cones",
+  "kind": "loose",
+  "size": [
+   18,
+   18
+  ]
+ },
+ "portable_toilet": {
+  "group": "site",
+  "text": "portable toilet",
+  "kind": "loose",
+  "size": [
+   30,
+   30
+  ]
+ },
+ "site_office": {
+  "group": "site",
+  "text": "site office",
+  "kind": "fixed",
+  "size": [
+   124,
+   52
+  ]
+ },
+ "generator": {
+  "group": "site",
+  "text": "diesel generator on a trailer",
+  "kind": "loose",
+  "size": [
+   60,
+   32
+  ]
+ },
+ "light_tower": {
+  "group": "site",
+  "text": "mobile floodlight tower",
+  "kind": "fixed",
+  "size": [
+   60,
+   44
+  ]
+ },
+ "scaffold": {
+  "group": "site",
+  "text": "scaffolding with planks",
+  "kind": "fixed",
+  "size": [
+   120,
+   26
+  ]
+ },
+ "ladder": {
+  "group": "site",
+  "text": "ladder lying on the ground",
+  "kind": "loose",
+  "size": [
+   100,
+   14
+  ]
+ },
+ "wheelbarrow": {
+  "group": "site",
+  "text": "wheelbarrow with sand",
+  "kind": "loose",
+  "size": [
+   44,
+   22
+  ]
+ },
+ "tool_box": {
+  "group": "site",
+  "text": "red tool box",
+  "kind": "loose",
+  "size": [
+   24,
+   14
+  ]
+ },
+ "paint_buckets": {
+  "group": "site",
+  "text": "paint buckets",
+  "kind": "loose",
+  "size": [
+   30,
+   24
+  ]
+ },
+ "tyres_stack": {
+  "group": "site",
+  "text": "stacks of old tyres",
+  "kind": "loose",
+  "size": [
+   44,
+   42
+  ]
+ },
+ "tyre": {
+  "group": "site",
+  "text": "old tyre",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "tyre_wall": {
+  "group": "site",
+  "text": "wall of red and white tyres",
+  "kind": "loose",
+  "size": [
+   100,
+   24
+  ]
+ },
+ "crane_base": {
+  "group": "site",
+  "text": "foot of a tower crane",
+  "kind": "fixed",
+  "size": [
+   90,
+   90
+  ]
+ },
+ "manhole_open": {
+  "group": "site",
+  "text": "open manhole with a fence and lid",
+  "kind": "loose",
+  "size": [
+   60,
+   44
+  ]
+ },
+ "tank_white": {
+  "group": "industry",
+  "text": "white storage tank",
+  "kind": "fixed",
+  "size": [
+   96,
+   96
+  ]
+ },
+ "tank_green": {
+  "group": "industry",
+  "text": "green storage tank",
+  "kind": "fixed",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "tank_steel": {
+  "group": "industry",
+  "text": "large steel storage tank",
+  "kind": "fixed",
+  "size": [
+   112,
+   112
+  ]
+ },
+ "silo_steel": {
+  "group": "industry",
+  "text": "steel silo with a cone roof",
+  "kind": "fixed",
+  "size": [
+   64,
+   64
+  ]
+ },
+ "silos_double": {
+  "group": "industry",
+  "text": "two silos with a catwalk",
+  "kind": "fixed",
+  "size": [
+   120,
+   60
+  ]
+ },
+ "gas_tank": {
+  "group": "industry",
+  "text": "lying gas tank",
+  "kind": "fixed",
+  "size": [
+   110,
+   40
+  ]
+ },
+ "gas_bottles": {
+  "group": "industry",
+  "text": "gas bottles in a cage",
+  "kind": "loose",
+  "size": [
+   40,
+   28
+  ]
+ },
+ "drum_blue": {
+  "group": "industry",
+  "text": "blue oil drum",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "drum_red": {
+  "group": "industry",
+  "text": "red oil drum",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "drum_green": {
+  "group": "industry",
+  "text": "green oil drum",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "drum_yellow": {
+  "group": "industry",
+  "text": "yellow oil drum",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "drum_rusty": {
+  "group": "industry",
+  "text": "rusty oil drum",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "drum_fire": {
+  "group": "industry",
+  "text": "burning drum",
+  "kind": "loose",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "drums_pallet": {
+  "group": "industry",
+  "text": "four drums on a pallet",
+  "kind": "loose",
+  "size": [
+   50,
+   50
+  ]
+ },
+ "drums_fallen": {
+  "group": "industry",
+  "text": "fallen drums with a puddle of oil",
+  "kind": "loose",
+  "size": [
+   60,
+   44
+  ]
+ },
+ "ibc_tank": {
+  "group": "industry",
+  "text": "plastic liquid tank in a cage",
+  "kind": "loose",
+  "size": [
+   44,
+   36
+  ]
+ },
+ "transformer": {
+  "group": "industry",
+  "text": "electricity transformer behind insulators",
+  "kind": "fixed",
+  "size": [
+   80,
+   60
+  ]
+ },
+ "pipe_straight": {
+  "group": "industry",
+  "text": "pipeline section",
+  "kind": "fixed",
+  "size": [
+   100,
+   14
+  ]
+ },
+ "pipe_corner": {
+  "group": "industry",
+  "text": "pipeline bend",
+  "kind": "fixed",
+  "size": [
+   60,
+   60
+  ]
+ },
+ "pipe_valve": {
+  "group": "industry",
+  "text": "pipeline with a red valve wheel",
+  "kind": "fixed",
+  "size": [
+   60,
+   34
+  ]
+ },
+ "conveyor": {
+  "group": "industry",
+  "text": "conveyor belt with coal",
+  "kind": "fixed",
+  "size": [
+   150,
+   28
+  ]
+ },
+ "heap_coal": {
+  "group": "industry",
+  "text": "heap of coal",
+  "kind": "fixed",
+  "size": [
+   90,
+   74
+  ]
+ },
+ "scrap_heap": {
+  "group": "industry",
+  "text": "heap of scrap metal",
+  "kind": "fixed",
+  "size": [
+   110,
+   80
+  ]
+ },
+ "car_cubes": {
+  "group": "industry",
+  "text": "crushed car cubes",
+  "kind": "loose",
+  "size": [
+   60,
+   46
+  ]
+ },
+ "cooling_tower": {
+  "group": "industry",
+  "text": "cooling tower",
+  "kind": "fixed",
+  "size": [
+   150,
+   150
+  ]
+ },
+ "chimney_round": {
+  "group": "industry",
+  "text": "factory chimney with red rings",
+  "kind": "fixed",
+  "size": [
+   44,
+   44
+  ]
+ },
+ "pump_unit": {
+  "group": "industry",
+  "text": "water pump with motor",
+  "kind": "fixed",
+  "size": [
+   70,
+   40
+  ]
+ },
+ "weighbridge": {
+  "group": "industry",
+  "text": "lorry weighbridge",
+  "kind": "flat",
+  "size": [
+   200,
+   64
+  ]
+ },
+ "loading_dock": {
+  "group": "industry",
+  "text": "loading dock with rubber buffers",
+  "kind": "fixed",
+  "size": [
+   90,
+   60
+  ]
+ },
+ "ac_unit": {
+  "group": "roofkit",
+  "text": "air conditioner with one fan",
+  "kind": "fixed",
+  "size": [
+   40,
+   32
+  ]
+ },
+ "ac_unit_double": {
+  "group": "roofkit",
+  "text": "air conditioner with two fans",
+  "kind": "fixed",
+  "size": [
+   70,
+   36
+  ]
+ },
+ "vent_pipe": {
+  "group": "roofkit",
+  "text": "vent pipe with a cap",
+  "kind": "fixed",
+  "size": [
+   14,
+   14
+  ]
+ },
+ "vent_turbine": {
+  "group": "roofkit",
+  "text": "turbine ventilator",
+  "kind": "fixed",
+  "size": [
+   22,
+   22
+  ]
+ },
+ "duct": {
+  "group": "roofkit",
+  "text": "ventilation duct with a bend",
+  "kind": "fixed",
+  "size": [
+   90,
+   40
+  ]
+ },
+ "solar_panel": {
+  "group": "roofkit",
+  "text": "tilted solar panel",
+  "kind": "fixed",
+  "size": [
+   52,
+   34
+  ]
+ },
+ "solar_row": {
+  "group": "roofkit",
+  "text": "row of solar panels",
+  "kind": "fixed",
+  "size": [
+   160,
+   36
+  ]
+ },
+ "satellite_dish": {
+  "group": "roofkit",
+  "text": "satellite dish",
+  "kind": "fixed",
+  "size": [
+   34,
+   34
+  ]
+ },
+ "satellite_large": {
+  "group": "roofkit",
+  "text": "large satellite dish on a base",
+  "kind": "fixed",
+  "size": [
+   90,
+   90
+  ]
+ },
+ "antenna_mast": {
+  "group": "roofkit",
+  "text": "antenna mast with guy ropes",
+  "kind": "fixed",
+  "size": [
+   60,
+   60
+  ]
+ },
+ "cell_tower": {
+  "group": "roofkit",
+  "text": "mobile phone mast",
+  "kind": "fixed",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "skylight_dome": {
+  "group": "roofkit",
+  "text": "domed skylight",
+  "kind": "fixed",
+  "size": [
+   32,
+   32
+  ]
+ },
+ "skylight_pyramid": {
+  "group": "roofkit",
+  "text": "glass pyramid",
+  "kind": "fixed",
+  "size": [
+   44,
+   44
+  ]
+ },
+ "skylight_long": {
+  "group": "roofkit",
+  "text": "long glass skylight",
+  "kind": "fixed",
+  "size": [
+   120,
+   30
+  ]
+ },
+ "chimney_brick": {
+  "group": "roofkit",
+  "text": "brick chimney with two pots",
+  "kind": "fixed",
+  "size": [
+   24,
+   18
+  ]
+ },
+ "water_tank_wood": {
+  "group": "roofkit",
+  "text": "wooden water tank on legs",
+  "kind": "fixed",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "stair_head": {
+  "group": "roofkit",
+  "text": "stairwell exit on a flat roof",
+  "kind": "fixed",
+  "size": [
+   64,
+   48
+  ]
+ },
+ "helipad": {
+  "group": "roofkit",
+  "text": "helicopter landing pad",
+  "kind": "flat",
+  "size": [
+   200,
+   200
+  ]
+ },
+ "roof_garden_bed": {
+  "group": "roofkit",
+  "text": "raised bed on a roof terrace",
+  "kind": "fixed",
+  "size": [
+   80,
+   34
+  ]
+ },
+ "jacuzzi": {
+  "group": "roofkit",
+  "text": "hot tub",
+  "kind": "fixed",
+  "size": [
+   48,
+   48
+  ]
+ },
+ "hay_bale_round": {
+  "group": "farm",
+  "text": "round hay bale",
+  "kind": "loose",
+  "size": [
+   34,
+   30
+  ]
+ },
+ "hay_bale_wrapped": {
+  "group": "farm",
+  "text": "silage bale in white foil",
+  "kind": "loose",
+  "size": [
+   34,
+   30
+  ]
+ },
+ "hay_bales_square": {
+  "group": "farm",
+  "text": "stack of square straw bales",
+  "kind": "loose",
+  "size": [
+   66,
+   44
+  ]
+ },
+ "hay_heap": {
+  "group": "farm",
+  "text": "heap of hay with a fork",
+  "kind": "loose",
+  "size": [
+   60,
+   54
+  ]
+ },
+ "manure_heap": {
+  "group": "farm",
+  "text": "manure heap",
+  "kind": "fixed",
+  "size": [
+   80,
+   60
+  ]
+ },
+ "water_trough": {
+  "group": "farm",
+  "text": "steel water trough",
+  "kind": "loose",
+  "size": [
+   56,
+   24
+  ]
+ },
+ "feed_trough": {
+  "group": "farm",
+  "text": "feed trough with grain",
+  "kind": "loose",
+  "size": [
+   80,
+   24
+  ]
+ },
+ "feed_rack": {
+  "group": "farm",
+  "text": "round feed rack with hay",
+  "kind": "loose",
+  "size": [
+   60,
+   60
+  ]
+ },
+ "well": {
+  "group": "farm",
+  "text": "stone well with a beam and bucket",
+  "kind": "fixed",
+  "size": [
+   48,
+   48
+  ]
+ },
+ "scarecrow": {
+  "group": "farm",
+  "text": "scarecrow with a straw hat",
+  "kind": "loose",
+  "size": [
+   50,
+   34
+  ]
+ },
+ "beehives": {
+  "group": "farm",
+  "text": "row of beehives",
+  "kind": "loose",
+  "size": [
+   74,
+   26
+  ]
+ },
+ "chicken_coop": {
+  "group": "farm",
+  "text": "chicken coop with a ramp",
+  "kind": "fixed",
+  "size": [
+   80,
+   56
+  ]
+ },
+ "rabbit_hutch": {
+  "group": "farm",
+  "text": "rabbit hutch",
+  "kind": "loose",
+  "size": [
+   54,
+   26
+  ]
+ },
+ "dog_house": {
+  "group": "farm",
+  "text": "dog house",
+  "kind": "loose",
+  "size": [
+   40,
+   34
+  ]
+ },
+ "milk_churns": {
+  "group": "farm",
+  "text": "three milk churns",
+  "kind": "loose",
+  "size": [
+   34,
+   20
+  ]
+ },
+ "corn_crib": {
+  "group": "farm",
+  "text": "corn crib full of cobs",
+  "kind": "fixed",
+  "size": [
+   90,
+   36
+  ]
+ },
+ "field_cabbage": {
+  "group": "farm",
+  "text": "cabbage field",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "field_lettuce": {
+  "group": "farm",
+  "text": "lettuce field",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "field_potato": {
+  "group": "farm",
+  "text": "potato field",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "field_wheat": {
+  "group": "farm",
+  "text": "ripe wheat field",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "field_corn": {
+  "group": "farm",
+  "text": "maize field",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "field_sunflower": {
+  "group": "farm",
+  "text": "sunflower field",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "field_lavender": {
+  "group": "farm",
+  "text": "lavender field",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "field_vineyard": {
+  "group": "farm",
+  "text": "vineyard rows",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "field_ploughed": {
+  "group": "farm",
+  "text": "ploughed field",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "field_strawberry": {
+  "group": "farm",
+  "text": "strawberry field",
+  "kind": "flat",
+  "size": [
+   80,
+   80
+  ]
+ },
+ "shed_brown": {
+  "group": "garden",
+  "text": "garden shed",
+  "kind": "fixed",
+  "size": [
+   76,
+   60
+  ]
+ },
+ "shed_felt": {
+  "group": "garden",
+  "text": "small garden shed with a felt roof",
+  "kind": "fixed",
+  "size": [
+   60,
+   50
+  ]
+ },
+ "greenhouse": {
+  "group": "garden",
+  "text": "greenhouse with tomato plants",
+  "kind": "fixed",
+  "size": [
+   100,
+   64
+  ]
+ },
+ "polytunnel": {
+  "group": "garden",
+  "text": "polytunnel",
+  "kind": "fixed",
+  "size": [
+   160,
+   60
+  ]
+ },
+ "grill_kettle": {
+  "group": "garden",
+  "text": "kettle grill with sausages",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "grill_gas": {
+  "group": "garden",
+  "text": "gas grill with side shelves",
+  "kind": "loose",
+  "size": [
+   44,
+   24
+  ]
+ },
+ "pizza_oven": {
+  "group": "garden",
+  "text": "stone pizza oven",
+  "kind": "fixed",
+  "size": [
+   44,
+   44
+  ]
+ },
+ "bed_salad": {
+  "group": "garden",
+  "text": "raised bed with lettuce",
+  "kind": "fixed",
+  "size": [
+   80,
+   30
+  ]
+ },
+ "bed_carrots": {
+  "group": "garden",
+  "text": "raised bed with carrots",
+  "kind": "fixed",
+  "size": [
+   80,
+   30
+  ]
+ },
+ "bed_tomatoes": {
+  "group": "garden",
+  "text": "raised bed with tomatoes",
+  "kind": "fixed",
+  "size": [
+   80,
+   30
+  ]
+ },
+ "bed_herbs": {
+  "group": "garden",
+  "text": "raised herb bed",
+  "kind": "fixed",
+  "size": [
+   80,
+   30
+  ]
+ },
+ "compost": {
+  "group": "garden",
+  "text": "slatted compost bin",
+  "kind": "loose",
+  "size": [
+   34,
+   34
+  ]
+ },
+ "rain_barrel": {
+  "group": "garden",
+  "text": "rain barrel",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "watering_can": {
+  "group": "garden",
+  "text": "watering can",
+  "kind": "loose",
+  "size": [
+   24,
+   12
+  ]
+ },
+ "garden_hose": {
+  "group": "garden",
+  "text": "coiled garden hose",
+  "kind": "flat",
+  "size": [
+   36,
+   36
+  ]
+ },
+ "lawn_mower": {
+  "group": "garden",
+  "text": "red lawn mower",
+  "kind": "loose",
+  "size": [
+   48,
+   26
+  ]
+ },
+ "garden_set": {
+  "group": "garden",
+  "text": "garden table with six chairs",
+  "kind": "loose",
+  "size": [
+   70,
+   56
+  ]
+ },
+ "hammock": {
+  "group": "garden",
+  "text": "hammock in a wooden frame",
+  "kind": "fixed",
+  "size": [
+   110,
+   46
+  ]
+ },
+ "pergola": {
+  "group": "garden",
+  "text": "pergola with climbing plants",
+  "kind": "fixed",
+  "size": [
+   90,
+   74
+  ]
+ },
+ "pavilion": {
+  "group": "garden",
+  "text": "octagonal garden pavilion",
+  "kind": "fixed",
+  "size": [
+   100,
+   100
+  ]
+ },
+ "pond": {
+  "group": "garden",
+  "text": "garden pond with water lilies and stones",
+  "kind": "fixed",
+  "size": [
+   110,
+   80
+  ]
+ },
+ "bird_bath": {
+  "group": "garden",
+  "text": "bird bath",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "sundial": {
+  "group": "garden",
+  "text": "sundial",
+  "kind": "loose",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "clothes_dryer": {
+  "group": "garden",
+  "text": "rotary clothes dryer with laundry",
+  "kind": "loose",
+  "size": [
+   66,
+   66
+  ]
+ },
+ "clothes_line": {
+  "group": "garden",
+  "text": "clothes line with laundry",
+  "kind": "fixed",
+  "size": [
+   130,
+   24
+  ]
+ },
+ "firewood_stack": {
+  "group": "garden",
+  "text": "stack of firewood with a cover",
+  "kind": "loose",
+  "size": [
+   74,
+   26
+  ]
+ },
+ "chopping_block": {
+  "group": "garden",
+  "text": "chopping block with an axe",
+  "kind": "loose",
+  "size": [
+   30,
+   26
+  ]
+ },
+ "terracotta_pots": {
+  "group": "garden",
+  "text": "three terracotta pots with flowers",
+  "kind": "loose",
+  "size": [
+   48,
+   20
+  ]
+ },
+ "bush_green": {
+  "group": "bushes",
+  "text": "round bush",
+  "kind": "loose",
+  "size": [
+   38,
+   38
+  ]
+ },
+ "bush_dark": {
+  "group": "bushes",
+  "text": "dark bush",
+  "kind": "loose",
+  "size": [
+   44,
+   44
+  ]
+ },
+ "bush_light": {
+  "group": "bushes",
+  "text": "light bush",
+  "kind": "loose",
+  "size": [
+   34,
+   34
+  ]
+ },
+ "bush_small": {
+  "group": "bushes",
+  "text": "small bush",
+  "kind": "loose",
+  "size": [
+   24,
+   24
+  ]
+ },
+ "bush_large": {
+  "group": "bushes",
+  "text": "large bush",
+  "kind": "loose",
+  "size": [
+   56,
+   56
+  ]
+ },
+ "bush_red_berries": {
+  "group": "bushes",
+  "text": "bush with red berries",
+  "kind": "loose",
+  "size": [
+   38,
+   38
+  ]
+ },
+ "bush_roses_red": {
+  "group": "bushes",
+  "text": "red rose bush",
+  "kind": "loose",
+  "size": [
+   36,
+   36
+  ]
+ },
+ "bush_roses_white": {
+  "group": "bushes",
+  "text": "white rose bush",
+  "kind": "loose",
+  "size": [
+   36,
+   36
+  ]
+ },
+ "bush_hydrangea_blue": {
+  "group": "bushes",
+  "text": "blue hydrangea",
+  "kind": "loose",
+  "size": [
+   38,
+   38
+  ]
+ },
+ "bush_hydrangea_pink": {
+  "group": "bushes",
+  "text": "pink hydrangea",
+  "kind": "loose",
+  "size": [
+   38,
+   38
+  ]
+ },
+ "bush_lavender": {
+  "group": "bushes",
+  "text": "lavender bush",
+  "kind": "loose",
+  "size": [
+   30,
+   30
+  ]
+ },
+ "bush_oleander": {
+  "group": "bushes",
+  "text": "oleander in blossom",
+  "kind": "loose",
+  "size": [
+   46,
+   46
+  ]
+ },
+ "bush_rhododendron": {
+  "group": "bushes",
+  "text": "rhododendron in blossom",
+  "kind": "loose",
+  "size": [
+   50,
+   50
+  ]
+ },
+ "bush_forsythia": {
+  "group": "bushes",
+  "text": "yellow forsythia",
+  "kind": "loose",
+  "size": [
+   42,
+   42
+  ]
+ },
+ "bush_autumn": {
+  "group": "bushes",
+  "text": "bush in autumn",
+  "kind": "loose",
+  "size": [
+   40,
+   40
+  ]
+ },
+ "bush_snowy": {
+  "group": "bushes",
+  "text": "bush under snow",
+  "kind": "loose",
+  "size": [
+   40,
+   40
+  ]
+ },
+ "bush_dry": {
+  "group": "bushes",
+  "text": "dry bush",
+  "kind": "loose",
+  "size": [
+   36,
+   36
+  ]
+ },
+ "hedge_long": {
+  "group": "bushes",
+  "text": "trimmed hedge",
+  "kind": "fixed",
+  "size": [
+   80,
+   20
+  ]
+ },
+ "hedge_long_v": {
+  "group": "bushes",
+  "text": "trimmed hedge, upright",
+  "kind": "fixed",
+  "size": [
+   20,
+   80
+  ]
+ },
+ "hedge_cube": {
+  "group": "bushes",
+  "text": "square hedge",
+  "kind": "fixed",
+  "size": [
+   40,
+   40
+  ]
+ },
+ "topiary_ball": {
+  "group": "bushes",
+  "text": "clipped ball",
+  "kind": "loose",
+  "size": [
+   28,
+   28
+  ]
+ },
+ "topiary_cone": {
+  "group": "bushes",
+  "text": "clipped cone",
+  "kind": "loose",
+  "size": [
+   30,
+   30
+  ]
+ },
+ "topiary_spiral": {
+  "group": "bushes",
+  "text": "clipped spiral",
+  "kind": "loose",
+  "size": [
+   34,
+   34
+  ]
+ },
+ "cactus_round": {
+  "group": "bushes",
+  "text": "barrel cactus",
+  "kind": "loose",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "agave": {
+  "group": "bushes",
+  "text": "agave",
+  "kind": "loose",
+  "size": [
+   44,
+   44
+  ]
+ },
+ "fern": {
+  "group": "bushes",
+  "text": "fern",
+  "kind": "loose",
+  "size": [
+   46,
+   46
+  ]
+ },
+ "grass_tuft": {
+  "group": "bushes",
+  "text": "grass tuft",
+  "kind": "flat",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "grass_dry": {
+  "group": "bushes",
+  "text": "dry grass tuft",
+  "kind": "flat",
+  "size": [
+   28,
+   28
+  ]
+ },
+ "patch_poppies": {
+  "group": "bushes",
+  "text": "poppies",
+  "kind": "flat",
+  "size": [
+   44,
+   36
+  ]
+ },
+ "patch_daisies": {
+  "group": "bushes",
+  "text": "daisies",
+  "kind": "flat",
+  "size": [
+   44,
+   36
+  ]
+ },
+ "patch_dandelions": {
+  "group": "bushes",
+  "text": "dandelions",
+  "kind": "flat",
+  "size": [
+   44,
+   36
+  ]
+ },
+ "patch_cornflowers": {
+  "group": "bushes",
+  "text": "cornflowers",
+  "kind": "flat",
+  "size": [
+   44,
+   36
+  ]
+ },
+ "patch_tulips": {
+  "group": "bushes",
+  "text": "mixed tulips",
+  "kind": "flat",
+  "size": [
+   60,
+   40
+  ]
+ },
+ "patch_clover": {
+  "group": "bushes",
+  "text": "clover patch",
+  "kind": "flat",
+  "size": [
+   44,
+   36
+  ]
+ },
+ "flowerbed_round": {
+  "group": "bushes",
+  "text": "round flower bed",
+  "kind": "flat",
+  "size": [
+   84,
+   84
+  ]
+ },
+ "flowerbed_round_blue": {
+  "group": "bushes",
+  "text": "round flower bed in blue and white",
+  "kind": "flat",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "flowerbed_long": {
+  "group": "bushes",
+  "text": "long flower bed",
+  "kind": "flat",
+  "size": [
+   100,
+   32
+  ]
+ },
+ "flowerbed_long_red": {
+  "group": "bushes",
+  "text": "long bed with red and yellow flowers",
+  "kind": "flat",
+  "size": [
+   100,
+   32
+  ]
+ },
+ "flowerbed_square": {
+  "group": "bushes",
+  "text": "square rose bed",
+  "kind": "flat",
+  "size": [
+   60,
+   60
+  ]
+ },
+ "rock_large": {
+  "group": "nature",
+  "text": "large grey rock",
+  "kind": "fixed",
+  "size": [
+   70,
+   58
+  ]
+ },
+ "rock_grey": {
+  "group": "nature",
+  "text": "grey rock",
+  "kind": "loose",
+  "size": [
+   40,
+   34
+  ]
+ },
+ "rock_small": {
+  "group": "nature",
+  "text": "small stone",
+  "kind": "loose",
+  "size": [
+   22,
+   18
+  ]
+ },
+ "rock_dark": {
+  "group": "nature",
+  "text": "dark rock",
+  "kind": "loose",
+  "size": [
+   46,
+   38
+  ]
+ },
+ "rock_mossy": {
+  "group": "nature",
+  "text": "mossy rock",
+  "kind": "loose",
+  "size": [
+   50,
+   42
+  ]
+ },
+ "rock_sand": {
+  "group": "nature",
+  "text": "sandstone",
+  "kind": "loose",
+  "size": [
+   48,
+   38
+  ]
+ },
+ "rock_red": {
+  "group": "nature",
+  "text": "red desert rock",
+  "kind": "loose",
+  "size": [
+   54,
+   44
+  ]
+ },
+ "rock_snowy": {
+  "group": "nature",
+  "text": "snow-covered rock",
+  "kind": "loose",
+  "size": [
+   46,
+   38
+  ]
+ },
+ "rocks_group": {
+  "group": "nature",
+  "text": "group of rocks",
+  "kind": "fixed",
+  "size": [
+   74,
+   60
+  ]
+ },
+ "stump": {
+  "group": "nature",
+  "text": "tree stump with roots",
+  "kind": "fixed",
+  "size": [
+   36,
+   36
+  ]
+ },
+ "log": {
+  "group": "nature",
+  "text": "felled tree trunk",
+  "kind": "loose",
+  "size": [
+   100,
+   20
+  ]
+ },
+ "log_birch": {
+  "group": "nature",
+  "text": "birch trunk",
+  "kind": "loose",
+  "size": [
+   90,
+   16
+  ]
+ },
+ "log_pile": {
+  "group": "nature",
+  "text": "pile of felled trunks",
+  "kind": "loose",
+  "size": [
+   120,
+   66
+  ]
+ },
+ "tree_fallen": {
+  "group": "nature",
+  "text": "fallen tree with its crown",
+  "kind": "fixed",
+  "size": [
+   170,
+   90
+  ]
+ },
+ "branches": {
+  "group": "nature",
+  "text": "pile of branches",
+  "kind": "loose",
+  "size": [
+   50,
+   40
+  ]
+ },
+ "heap_soil": {
+  "group": "nature",
+  "text": "heap of soil",
+  "kind": "fixed",
+  "size": [
+   80,
+   66
+  ]
+ },
+ "heap_sand": {
+  "group": "nature",
+  "text": "heap of sand",
+  "kind": "fixed",
+  "size": [
+   80,
+   66
+  ]
+ },
+ "heap_gravel": {
+  "group": "nature",
+  "text": "heap of gravel",
+  "kind": "fixed",
+  "size": [
+   80,
+   66
+  ]
+ },
+ "heap_snow": {
+  "group": "nature",
+  "text": "heap of snow",
+  "kind": "fixed",
+  "size": [
+   80,
+   66
+  ]
+ },
+ "heap_leaves": {
+  "group": "nature",
+  "text": "heap of autumn leaves",
+  "kind": "fixed",
+  "size": [
+   60,
+   50
+  ]
+ },
+ "pebbles": {
+  "group": "nature",
+  "text": "scattered pebbles",
+  "kind": "flat",
+  "size": [
+   44,
+   34
+  ]
+ },
+ "fence_picket": {
+  "group": "fences",
+  "text": "white picket fence",
+  "kind": "fixed",
+  "size": [
+   80,
+   8
+  ]
+ },
+ "fence_picket_v": {
+  "group": "fences",
+  "text": "white picket fence, upright",
+  "kind": "fixed",
+  "size": [
+   8,
+   80
+  ]
+ },
+ "fence_planks": {
+  "group": "fences",
+  "text": "wooden board fence",
+  "kind": "fixed",
+  "size": [
+   80,
+   8
+  ]
+ },
+ "fence_planks_v": {
+  "group": "fences",
+  "text": "wooden board fence, upright",
+  "kind": "fixed",
+  "size": [
+   8,
+   80
+  ]
+ },
+ "fence_ranch": {
+  "group": "fences",
+  "text": "ranch fence with two rails",
+  "kind": "fixed",
+  "size": [
+   80,
+   10
+  ]
+ },
+ "fence_ranch_v": {
+  "group": "fences",
+  "text": "ranch fence with two rails, upright",
+  "kind": "fixed",
+  "size": [
+   10,
+   80
+  ]
+ },
+ "fence_iron": {
+  "group": "fences",
+  "text": "wrought iron fence on a stone base",
+  "kind": "fixed",
+  "size": [
+   80,
+   12
+  ]
+ },
+ "fence_iron_v": {
+  "group": "fences",
+  "text": "wrought iron fence on a stone base, upright",
+  "kind": "fixed",
+  "size": [
+   12,
+   80
+  ]
+ },
+ "fence_mesh": {
+  "group": "fences",
+  "text": "green mesh fence",
+  "kind": "fixed",
+  "size": [
+   80,
+   8
+  ]
+ },
+ "fence_mesh_v": {
+  "group": "fences",
+  "text": "green mesh fence, upright",
+  "kind": "fixed",
+  "size": [
+   8,
+   80
+  ]
+ },
+ "fence_razor": {
+  "group": "fences",
+  "text": "security fence with razor wire",
+  "kind": "fixed",
+  "size": [
+   80,
+   14
+  ]
+ },
+ "fence_razor_v": {
+  "group": "fences",
+  "text": "security fence with razor wire, upright",
+  "kind": "fixed",
+  "size": [
+   14,
+   80
+  ]
+ },
+ "wall_capped": {
+  "group": "fences",
+  "text": "wall with a stone cap",
+  "kind": "fixed",
+  "size": [
+   80,
+   14
+  ]
+ },
+ "wall_capped_v": {
+  "group": "fences",
+  "text": "wall with a stone cap, upright",
+  "kind": "fixed",
+  "size": [
+   14,
+   80
+  ]
+ },
+ "wall_brick": {
+  "group": "fences",
+  "text": "brick wall",
+  "kind": "fixed",
+  "size": [
+   80,
+   12
+  ]
+ },
+ "wall_brick_v": {
+  "group": "fences",
+  "text": "brick wall, upright",
+  "kind": "fixed",
+  "size": [
+   12,
+   80
+  ]
+ },
+ "wall_concrete": {
+  "group": "fences",
+  "text": "concrete wall",
+  "kind": "fixed",
+  "size": [
+   80,
+   12
+  ]
+ },
+ "wall_concrete_v": {
+  "group": "fences",
+  "text": "concrete wall, upright",
+  "kind": "fixed",
+  "size": [
+   12,
+   80
+  ]
+ },
+ "wall_hedge_stone": {
+  "group": "fences",
+  "text": "garden wall with plants on top",
+  "kind": "fixed",
+  "size": [
+   80,
+   16
+  ]
+ },
+ "wall_hedge_stone_v": {
+  "group": "fences",
+  "text": "garden wall with plants on top, upright",
+  "kind": "fixed",
+  "size": [
+   16,
+   80
+  ]
+ },
+ "wall_dry_stone": {
+  "group": "fences",
+  "text": "dry stone wall",
+  "kind": "fixed",
+  "size": [
+   80,
+   16
+  ]
+ },
+ "wall_dry_stone_v": {
+  "group": "fences",
+  "text": "dry stone wall, upright",
+  "kind": "fixed",
+  "size": [
+   16,
+   80
+  ]
+ },
+ "gate_garden": {
+  "group": "fences",
+  "text": "wooden garden gate",
+  "kind": "loose",
+  "size": [
+   50,
+   10
+  ]
+ },
+ "gate_garden_v": {
+  "group": "fences",
+  "text": "wooden garden gate, upright",
+  "kind": "loose",
+  "size": [
+   10,
+   50
+  ]
+ },
+ "gate_steel": {
+  "group": "fences",
+  "text": "sliding steel gate",
+  "kind": "fixed",
+  "size": [
+   120,
+   14
+  ]
+ },
+ "gate_steel_v": {
+  "group": "fences",
+  "text": "sliding steel gate, upright",
+  "kind": "fixed",
+  "size": [
+   14,
+   120
+  ]
+ },
+ "gate_boom": {
+  "group": "fences",
+  "text": "barrier with a red and white boom",
+  "kind": "fixed",
+  "size": [
+   120,
+   22
+  ]
+ },
+ "gate_booth": {
+  "group": "fences",
+  "text": "gatekeeper booth",
+  "kind": "fixed",
+  "size": [
+   50,
+   50
+  ]
+ },
+ "arch_roses": {
+  "group": "fences",
+  "text": "rose arch",
+  "kind": "fixed",
+  "size": [
+   64,
+   24
+  ]
+ },
+ "boat_rowing": {
+  "group": "harbour",
+  "text": "rowing boat with oars",
+  "kind": "water",
+  "size": [
+   84,
+   32
+  ]
+ },
+ "boat_rowing_blue": {
+  "group": "harbour",
+  "text": "blue rowing boat",
+  "kind": "water",
+  "size": [
+   84,
+   32
+  ]
+ },
+ "boat_motor": {
+  "group": "harbour",
+  "text": "motor boat",
+  "kind": "water",
+  "size": [
+   124,
+   46
+  ]
+ },
+ "boat_speed": {
+  "group": "harbour",
+  "text": "red speedboat",
+  "kind": "water",
+  "size": [
+   130,
+   38
+  ]
+ },
+ "boat_sailing": {
+  "group": "harbour",
+  "text": "sailing yacht with rolled sail",
+  "kind": "water",
+  "size": [
+   150,
+   48
+  ]
+ },
+ "boat_catamaran": {
+  "group": "harbour",
+  "text": "catamaran",
+  "kind": "water",
+  "size": [
+   140,
+   80
+  ]
+ },
+ "boat_fishing": {
+  "group": "harbour",
+  "text": "fishing boat with nets",
+  "kind": "water",
+  "size": [
+   170,
+   60
+  ]
+ },
+ "boat_barge": {
+  "group": "harbour",
+  "text": "river barge with open hold",
+  "kind": "water",
+  "size": [
+   240,
+   60
+  ]
+ },
+ "boat_kayak_yellow": {
+  "group": "harbour",
+  "text": "yellow kayak",
+  "kind": "water",
+  "size": [
+   84,
+   16
+  ]
+ },
+ "boat_canoe": {
+  "group": "harbour",
+  "text": "red canoe with two seats and a paddle",
+  "kind": "water",
+  "size": [
+   96,
+   24
+  ]
+ },
+ "boat_pedal": {
+  "group": "harbour",
+  "text": "pedal boat",
+  "kind": "water",
+  "size": [
+   72,
+   46
+  ]
+ },
+ "boat_dinghy": {
+  "group": "harbour",
+  "text": "rubber dinghy with outboard motor",
+  "kind": "water",
+  "size": [
+   78,
+   38
+  ]
+ },
+ "boat_jetski": {
+  "group": "harbour",
+  "text": "jet ski",
+  "kind": "water",
+  "size": [
+   50,
+   20
+  ]
+ },
+ "jetty_long": {
+  "group": "harbour",
+  "text": "wooden jetty",
+  "kind": "fixed",
+  "size": [
+   140,
+   40
+  ]
+ },
+ "jetty_end": {
+  "group": "harbour",
+  "text": "jetty platform with a ladder",
+  "kind": "fixed",
+  "size": [
+   60,
+   60
+  ]
+ },
+ "pontoon": {
+  "group": "harbour",
+  "text": "floating pontoon with cleats",
+  "kind": "fixed",
+  "size": [
+   100,
+   44
+  ]
+ },
+ "bollard_mooring": {
+  "group": "harbour",
+  "text": "mooring bollard with a rope",
+  "kind": "fixed",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "buoy_red": {
+  "group": "harbour",
+  "text": "red buoy with a lamp",
+  "kind": "water",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "buoy_green": {
+  "group": "harbour",
+  "text": "green buoy with a lamp",
+  "kind": "water",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "life_ring": {
+  "group": "harbour",
+  "text": "life ring",
+  "kind": "loose",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "lobster_pots": {
+  "group": "harbour",
+  "text": "lobster pots and buoys",
+  "kind": "loose",
+  "size": [
+   60,
+   44
+  ]
+ },
+ "nets_pile": {
+  "group": "harbour",
+  "text": "pile of fishing nets",
+  "kind": "loose",
+  "size": [
+   60,
+   48
+  ]
+ },
+ "rope_coil": {
+  "group": "harbour",
+  "text": "coil of rope",
+  "kind": "loose",
+  "size": [
+   26,
+   26
+  ]
+ },
+ "anchor": {
+  "group": "harbour",
+  "text": "old anchor",
+  "kind": "loose",
+  "size": [
+   44,
+   36
+  ]
+ },
+ "lighthouse": {
+  "group": "harbour",
+  "text": "lighthouse from above",
+  "kind": "fixed",
+  "size": [
+   90,
+   90
+  ]
+ },
+ "harbour_crane": {
+  "group": "harbour",
+  "text": "harbour crane",
+  "kind": "fixed",
+  "size": [
+   180,
+   90
+  ]
+ },
+ "buffer_stop": {
+  "group": "rail",
+  "text": "buffer stop",
+  "kind": "fixed",
+  "size": [
+   34,
+   48
+  ]
+ },
+ "level_crossing_gate": {
+  "group": "rail",
+  "text": "level crossing barrier with counterweight",
+  "kind": "fixed",
+  "size": [
+   110,
+   18
+  ]
+ },
+ "platform_shelter": {
+  "group": "rail",
+  "text": "station platform roof",
+  "kind": "fixed",
+  "size": [
+   180,
+   50
+  ]
+ },
+ "platform_bench": {
+  "group": "rail",
+  "text": "platform bench with a roof edge lamp",
+  "kind": "loose",
+  "size": [
+   60,
+   24
+  ]
+ },
+ "ticket_machine": {
+  "group": "rail",
+  "text": "ticket machine",
+  "kind": "loose",
+  "size": [
+   22,
+   18
+  ]
+ },
+ "sleepers_stack": {
+  "group": "rail",
+  "text": "stack of railway sleepers",
+  "kind": "loose",
+  "size": [
+   70,
+   46
+  ]
+ },
+ "rails_stack": {
+  "group": "rail",
+  "text": "stack of spare rails",
+  "kind": "loose",
+  "size": [
+   160,
+   26
+  ]
+ },
+ "handcar": {
+  "group": "rail",
+  "text": "railway handcar",
+  "kind": "loose",
+  "size": [
+   58,
+   40
+  ]
+ },
+ "wagon_box": {
+  "group": "rail",
+  "text": "closed goods wagon",
+  "kind": "fixed",
+  "size": [
+   210,
+   58
+  ]
+ },
+ "wagon_coal": {
+  "group": "rail",
+  "text": "open wagon with coal",
+  "kind": "fixed",
+  "size": [
+   200,
+   58
+  ]
+ },
+ "wagon_tank": {
+  "group": "rail",
+  "text": "tank wagon",
+  "kind": "fixed",
+  "size": [
+   200,
+   58
+  ]
+ },
+ "wagon_flat_containers": {
+  "group": "rail",
+  "text": "container wagon",
+  "kind": "fixed",
+  "size": [
+   270,
+   58
+  ]
+ },
+ "plane_small": {
+  "group": "air",
+  "text": "small propeller plane",
+  "kind": "fixed",
+  "size": [
+   170,
+   200
+  ]
+ },
+ "helicopter": {
+  "group": "air",
+  "text": "helicopter",
+  "kind": "fixed",
+  "size": [
+   190,
+   150
+  ]
+ },
+ "windsock": {
+  "group": "air",
+  "text": "wind sock",
+  "kind": "fixed",
+  "size": [
+   60,
+   30
+  ]
+ },
+ "airstairs": {
+  "group": "air",
+  "text": "mobile aircraft stairs",
+  "kind": "fixed",
+  "size": [
+   76,
+   34
+  ]
+ },
+ "sandbags_wall": {
+  "group": "guard",
+  "text": "wall of sandbags",
+  "kind": "fixed",
+  "size": [
+   90,
+   22
+  ]
+ },
+ "sandbags_nest": {
+  "group": "guard",
+  "text": "round sandbag position",
+  "kind": "fixed",
+  "size": [
+   84,
+   84
+  ]
+ },
+ "tent_olive": {
+  "group": "guard",
+  "text": "large army tent",
+  "kind": "fixed",
+  "size": [
+   130,
+   90
+  ]
+ },
+ "tent_medical": {
+  "group": "guard",
+  "text": "white first aid tent",
+  "kind": "fixed",
+  "size": [
+   100,
+   80
+  ]
+ },
+ "camo_net": {
+  "group": "guard",
+  "text": "camouflage net on poles",
+  "kind": "fixed",
+  "size": [
+   130,
+   110
+  ]
+ },
+ "watchtower": {
+  "group": "guard",
+  "text": "wooden watchtower with a searchlight",
+  "kind": "fixed",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "spike_strip": {
+  "group": "guard",
+  "text": "police spike strip",
+  "kind": "loose",
+  "size": [
+   110,
+   14
+  ]
+ },
+ "police_barrier": {
+  "group": "guard",
+  "text": "police crowd barrier",
+  "kind": "loose",
+  "size": [
+   52,
+   16
+  ]
+ },
+ "tank_trap": {
+  "group": "guard",
+  "text": "steel anti-tank obstacle",
+  "kind": "fixed",
+  "size": [
+   40,
+   40
+  ]
+ },
+ "concrete_block": {
+  "group": "guard",
+  "text": "concrete road block",
+  "kind": "loose",
+  "size": [
+   40,
+   40
+  ]
+ },
+ "crates_military": {
+  "group": "guard",
+  "text": "stack of military crates",
+  "kind": "loose",
+  "size": [
+   60,
+   46
+  ]
+ },
+ "jerrycans": {
+  "group": "guard",
+  "text": "three jerrycans",
+  "kind": "loose",
+  "size": [
+   40,
+   22
+  ]
+ },
+ "army_truck": {
+  "group": "guard",
+  "text": "army lorry with a canvas cover",
+  "kind": "fixed",
+  "size": [
+   160,
+   52
+  ]
+ },
+ "tank": {
+  "group": "guard",
+  "text": "battle tank",
+  "kind": "fixed",
+  "size": [
+   180,
+   90
+  ]
+ },
+ "snowman": {
+  "group": "winter",
+  "text": "snowman with scarf and hat",
+  "kind": "loose",
+  "size": [
+   34,
+   34
+  ]
+ },
+ "sledge": {
+  "group": "winter",
+  "text": "wooden sledge",
+  "kind": "loose",
+  "size": [
+   46,
+   22
+  ]
+ },
+ "igloo": {
+  "group": "winter",
+  "text": "igloo",
+  "kind": "fixed",
+  "size": [
+   84,
+   64
+  ]
+ },
+ "xmas_stall_gluhwein": {
+  "group": "winter",
+  "text": "Christmas stall with mulled wine",
+  "kind": "fixed",
+  "size": [
+   86,
+   62
+  ]
+ },
+ "xmas_stall_gingerbread": {
+  "group": "winter",
+  "text": "Christmas stall with gingerbread hearts",
+  "kind": "fixed",
+  "size": [
+   86,
+   62
+  ]
+ },
+ "xmas_stall_baubles": {
+  "group": "winter",
+  "text": "Christmas stall with baubles",
+  "kind": "fixed",
+  "size": [
+   86,
+   62
+  ]
+ },
+ "presents": {
+  "group": "winter",
+  "text": "pile of presents",
+  "kind": "loose",
+  "size": [
+   44,
+   34
+  ]
+ },
+ "advent_wreath": {
+  "group": "winter",
+  "text": "large advent wreath with four candles",
+  "kind": "fixed",
+  "size": [
+   60,
+   60
+  ]
+ },
+ "ice_rink": {
+  "group": "winter",
+  "text": "ice rink with a wooden border",
+  "kind": "fixed",
+  "size": [
+   200,
+   120
+  ]
+ },
+ "grit_box": {
+  "group": "winter",
+  "text": "yellow grit box",
+  "kind": "loose",
+  "size": [
+   40,
+   26
+  ]
+ },
+ "carousel": {
+  "group": "festival",
+  "text": "merry-go-round roof",
+  "kind": "fixed",
+  "size": [
+   150,
+   150
+  ]
+ },
+ "bumper_car_red": {
+  "group": "festival",
+  "text": "red bumper car",
+  "kind": "loose",
+  "size": [
+   40,
+   28
+  ]
+ },
+ "bumper_car_blue": {
+  "group": "festival",
+  "text": "blue bumper car",
+  "kind": "loose",
+  "size": [
+   40,
+   28
+  ]
+ },
+ "circus_tent": {
+  "group": "festival",
+  "text": "circus tent",
+  "kind": "fixed",
+  "size": [
+   180,
+   180
+  ]
+ },
+ "tent_round_blue": {
+  "group": "festival",
+  "text": "round blue and yellow tent",
+  "kind": "fixed",
+  "size": [
+   112,
+   112
+  ]
+ },
+ "tent_party": {
+  "group": "festival",
+  "text": "white party tent",
+  "kind": "fixed",
+  "size": [
+   110,
+   80
+  ]
+ },
+ "tent_orange": {
+  "group": "festival",
+  "text": "orange camping tent",
+  "kind": "loose",
+  "size": [
+   58,
+   44
+  ]
+ },
+ "tent_green": {
+  "group": "festival",
+  "text": "green camping tent",
+  "kind": "loose",
+  "size": [
+   58,
+   44
+  ]
+ },
+ "tent_blue": {
+  "group": "festival",
+  "text": "blue camping tent",
+  "kind": "loose",
+  "size": [
+   58,
+   44
+  ]
+ },
+ "tent_dome": {
+  "group": "festival",
+  "text": "dome tent",
+  "kind": "loose",
+  "size": [
+   64,
+   64
+  ]
+ },
+ "campfire": {
+  "group": "festival",
+  "text": "campfire in a ring of stones",
+  "kind": "loose",
+  "size": [
+   44,
+   44
+  ]
+ },
+ "log_seats": {
+  "group": "festival",
+  "text": "log seats around a fire place",
+  "kind": "fixed",
+  "size": [
+   70,
+   70
+  ]
+ },
+ "grave_flowers": {
+  "group": "cemetery",
+  "text": "grave with flowers",
+  "kind": "fixed",
+  "size": [
+   34,
+   62
+  ]
+ },
+ "grave_dark": {
+  "group": "cemetery",
+  "text": "grave with a black stone",
+  "kind": "fixed",
+  "size": [
+   34,
+   62
+  ]
+ },
+ "grave_slab": {
+  "group": "cemetery",
+  "text": "grave slab",
+  "kind": "fixed",
+  "size": [
+   34,
+   62
+  ]
+ },
+ "grave_cross": {
+  "group": "cemetery",
+  "text": "grave with a wooden cross",
+  "kind": "fixed",
+  "size": [
+   34,
+   62
+  ]
+ },
+ "mausoleum": {
+  "group": "cemetery",
+  "text": "small mausoleum",
+  "kind": "fixed",
+  "size": [
+   90,
+   110
+  ]
+ },
+ "angel_statue": {
+  "group": "cemetery",
+  "text": "angel statue",
+  "kind": "fixed",
+  "size": [
+   44,
+   36
+  ]
+ },
+ "chess_table": {
+  "group": "cemetery",
+  "text": "stone chess table with two stools",
+  "kind": "fixed",
+  "size": [
+   56,
+   34
+  ]
+ },
+ "chess_giant": {
+  "group": "cemetery",
+  "text": "giant chess board with pieces",
+  "kind": "flat",
+  "size": [
+   150,
+   150
+  ]
+ },
+ "sandcastle": {
+  "group": "beach",
+  "text": "sand castle",
+  "kind": "flat",
+  "size": [
+   50,
+   50
+  ]
+ },
+ "beach_ball": {
+  "group": "beach",
+  "text": "beach ball",
+  "kind": "loose",
+  "size": [
+   18,
+   18
+  ]
+ },
+ "surfboard_yellow": {
+  "group": "beach",
+  "text": "yellow surfboard",
+  "kind": "loose",
+  "size": [
+   76,
+   18
+  ]
+ },
+ "surfboard_blue": {
+  "group": "beach",
+  "text": "blue surfboard",
+  "kind": "loose",
+  "size": [
+   76,
+   18
+  ]
+ },
+ "surfboard_white": {
+  "group": "beach",
+  "text": "white surfboard",
+  "kind": "loose",
+  "size": [
+   76,
+   18
+  ]
+ },
+ "surfboards_rack": {
+  "group": "beach",
+  "text": "rack with four surfboards",
+  "kind": "loose",
+  "size": [
+   60,
+   84
+  ]
+ },
+ "lifeguard_tower": {
+  "group": "beach",
+  "text": "lifeguard tower with a ramp",
+  "kind": "fixed",
+  "size": [
+   90,
+   70
+  ]
+ },
+ "beach_hut_blue": {
+  "group": "beach",
+  "text": "striped beach hut",
+  "kind": "fixed",
+  "size": [
+   60,
+   56
+  ]
+ },
+ "beach_hut_red": {
+  "group": "beach",
+  "text": "red striped beach hut",
+  "kind": "fixed",
+  "size": [
+   60,
+   56
+  ]
+ },
+ "beach_basket": {
+  "group": "beach",
+  "text": "wicker beach chair",
+  "kind": "loose",
+  "size": [
+   48,
+   44
+  ]
+ },
+ "beach_bar": {
+  "group": "beach",
+  "text": "beach bar with a straw roof",
+  "kind": "fixed",
+  "size": [
+   110,
+   80
+  ]
+ },
+ "cooler": {
+  "group": "beach",
+  "text": "open cool box with drinks",
+  "kind": "loose",
+  "size": [
+   28,
+   18
+  ]
+ },
+ "seashells": {
+  "group": "beach",
+  "text": "shells and a starfish",
+  "kind": "flat",
+  "size": [
+   40,
+   30
+  ]
+ },
+ "towel_blue_stripes": {
+  "group": "beach",
+  "text": "blue striped towel",
+  "kind": "flat",
+  "size": [
+   44,
+   24
+  ]
+ },
+ "towel_red_stripes": {
+  "group": "beach",
+  "text": "red striped towel",
+  "kind": "flat",
+  "size": [
+   44,
+   24
+  ]
+ },
+ "towel_rainbow": {
+  "group": "beach",
+  "text": "rainbow towel",
+  "kind": "flat",
+  "size": [
+   44,
+   24
+  ]
+ },
+ "towel_sun": {
+  "group": "beach",
+  "text": "yellow towel with a sun",
+  "kind": "flat",
+  "size": [
+   44,
+   24
+  ]
+ },
+ "towel_anchor": {
+  "group": "beach",
+  "text": "blue towel with an anchor",
+  "kind": "flat",
+  "size": [
+   44,
+   24
+  ]
+ },
+ "towel_melon": {
+  "group": "beach",
+  "text": "watermelon towel",
+  "kind": "flat",
+  "size": [
+   44,
+   24
+  ]
+ },
+ "picnic_blanket": {
+  "group": "beach",
+  "text": "chequered picnic blanket with a basket",
+  "kind": "flat",
+  "size": [
+   60,
+   50
+  ]
+ },
+ "manhole_grid": {
+  "group": "ground",
+  "text": "manhole cover with a grid",
+  "kind": "flat",
+  "size": [
+   22,
+   22
+  ]
+ },
+ "manhole_rings": {
+  "group": "ground",
+  "text": "manhole cover with rings",
+  "kind": "flat",
+  "size": [
+   22,
+   22
+  ]
+ },
+ "manhole_star": {
+  "group": "ground",
+  "text": "manhole cover with a star",
+  "kind": "flat",
+  "size": [
+   22,
+   22
+  ]
+ },
+ "manhole_studs": {
+  "group": "ground",
+  "text": "manhole cover with studs",
+  "kind": "flat",
+  "size": [
+   22,
+   22
+  ]
+ },
+ "drain_grate": {
+  "group": "ground",
+  "text": "street drain",
+  "kind": "flat",
+  "size": [
+   22,
+   16
+  ]
+ },
+ "drain_long": {
+  "group": "ground",
+  "text": "long drainage channel",
+  "kind": "flat",
+  "size": [
+   60,
+   8
+  ]
+ },
+ "steel_plate": {
+  "group": "ground",
+  "text": "steel road plate",
+  "kind": "flat",
+  "size": [
+   60,
+   44
+  ]
+ },
+ "puddle_big": {
+  "group": "ground",
+  "text": "large puddle",
+  "kind": "flat",
+  "size": [
+   110,
+   70
+  ]
+ },
+ "puddle_medium": {
+  "group": "ground",
+  "text": "puddle",
+  "kind": "flat",
+  "size": [
+   70,
+   46
+  ]
+ },
+ "puddle_little": {
+  "group": "ground",
+  "text": "small puddle",
+  "kind": "flat",
+  "size": [
+   40,
+   26
+  ]
+ },
+ "oil_big": {
+  "group": "ground",
+  "text": "oil stain",
+  "kind": "flat",
+  "size": [
+   60,
+   44
+  ]
+ },
+ "oil_small": {
+  "group": "ground",
+  "text": "small oil stain",
+  "kind": "flat",
+  "size": [
+   28,
+   22
+  ]
+ },
+ "mud": {
+  "group": "ground",
+  "text": "mud patch",
+  "kind": "flat",
+  "size": [
+   90,
+   60
+  ]
+ },
+ "paint_white": {
+  "group": "ground",
+  "text": "spilled white paint",
+  "kind": "flat",
+  "size": [
+   50,
+   36
+  ]
+ },
+ "ice_patch": {
+  "group": "ground",
+  "text": "icy patch",
+  "kind": "flat",
+  "size": [
+   80,
+   54
+  ]
+ },
+ "scorch": {
+  "group": "ground",
+  "text": "scorch mark",
+  "kind": "flat",
+  "size": [
+   80,
+   70
+  ]
+ },
+ "leaves_autumn": {
+  "group": "ground",
+  "text": "scattered autumn leaves",
+  "kind": "flat",
+  "size": [
+   70,
+   56
+  ]
+ },
+ "leaves_fresh": {
+  "group": "ground",
+  "text": "scattered green leaves",
+  "kind": "flat",
+  "size": [
+   56,
+   44
+  ]
+ },
+ "petals": {
+  "group": "ground",
+  "text": "fallen cherry petals",
+  "kind": "flat",
+  "size": [
+   70,
+   56
+  ]
+ },
+ "litter": {
+  "group": "ground",
+  "text": "scattered litter",
+  "kind": "flat",
+  "size": [
+   70,
+   54
+  ]
+ },
+ "newspapers": {
+  "group": "ground",
+  "text": "windblown newspapers",
+  "kind": "flat",
+  "size": [
+   60,
+   46
+  ]
+ },
+ "glass_shards": {
+  "group": "ground",
+  "text": "broken glass",
+  "kind": "flat",
+  "size": [
+   40,
+   32
+  ]
+ },
+ "rubble": {
+  "group": "ground",
+  "text": "scattered rubble",
+  "kind": "flat",
+  "size": [
+   64,
+   50
+  ]
+ },
+ "crack_long": {
+  "group": "ground",
+  "text": "long crack in the road",
+  "kind": "flat",
+  "size": [
+   90,
+   40
+  ]
+ },
+ "asphalt_patch": {
+  "group": "ground",
+  "text": "repaired patch of asphalt",
+  "kind": "flat",
+  "size": [
+   70,
+   48
+  ]
+ },
+ "tyre_marks": {
+  "group": "ground",
+  "text": "curved skid marks",
+  "kind": "flat",
+  "size": [
+   160,
+   44
+  ]
+ },
+ "chalk_hopscotch": {
+  "group": "ground",
+  "text": "chalk hopscotch",
+  "kind": "flat",
+  "size": [
+   42,
+   124
+  ]
+ },
+ "chalk_sun": {
+  "group": "ground",
+  "text": "chalk sun",
+  "kind": "flat",
+  "size": [
+   46,
+   46
+  ]
+ }
+}

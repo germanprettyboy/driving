@@ -1,0 +1,37 @@
+{
+  "residential": {
+    "surface": "asphalt", "profile": "city", "rank": 1, "speed": 30, "lanes": 1, "laneWidth": 55,
+    "pavement": 50, "margin": 0, "shoulder": 0, "median": 0, "corner": 100, "kerbRadius": 120,
+    "centre": "none", "laneLines": false, "edgeLines": false, "wear": "heavy"
+  },
+  "city": {
+    "surface": "asphalt", "profile": "city", "rank": 2, "speed": 50, "lanes": 1, "laneWidth": 65,
+    "pavement": 65, "margin": 0, "shoulder": 0, "median": 0, "corner": 140, "kerbRadius": 160,
+    "centre": "dashed", "laneLines": true, "edgeLines": false, "wear": "light"
+  },
+  "city_main": {
+    "surface": "asphalt", "profile": "city", "rank": 3, "speed": 50, "lanes": 2, "laneWidth": 70,
+    "pavement": 80, "margin": 0, "shoulder": 0, "median": 0, "corner": 240, "kerbRadius": 200,
+    "centre": "double", "laneLines": true, "edgeLines": false, "wear": "light"
+  },
+  "rural": {
+    "surface": "asphalt", "profile": "rural", "rank": 2, "speed": 100, "lanes": 1, "laneWidth": 70,
+    "pavement": 0, "margin": 0, "shoulder": 0, "median": 0, "corner": 400, "kerbRadius": 240,
+    "centre": "dashed", "laneLines": true, "edgeLines": true, "wear": "light"
+  },
+  "autobahn": {
+    "surface": "asphalt", "profile": "autobahn", "rank": 4, "speed": 130, "lanes": 2, "laneWidth": 70,
+    "pavement": 0, "margin": 10, "shoulder": 50, "median": 60, "corner": 1000, "kerbRadius": 0,
+    "centre": "median", "laneLines": true, "edgeLines": true, "wear": "crisp"
+  },
+  "dirt": {
+    "surface": "dirt", "profile": "rural", "rank": 0, "speed": 40, "lanes": 1, "laneWidth": 80, "shared": true,
+    "pavement": 0, "margin": 0, "shoulder": 0, "median": 0, "corner": 225, "kerbRadius": 100,
+    "centre": "none", "laneLines": false, "edgeLines": false, "wear": "crisp", "strip": "grass"
+  },
+  "pedestrian": {
+    "surface": "paving", "profile": "city", "rank": 0, "speed": 7, "lanes": 1, "laneWidth": 140, "shared": true,
+    "pavement": 0, "margin": 0, "shoulder": 0, "median": 0, "corner": 60, "kerbRadius": 60,
+    "centre": "none", "laneLines": false, "edgeLines": false, "wear": "crisp"
+  }
+}

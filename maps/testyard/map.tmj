@@ -1,0 +1,4428 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.11.0",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 400,
+ "height": 300,
+ "tilewidth": 20,
+ "tileheight": 20,
+ "compressionlevel": -1,
+ "nextlayerid": 7,
+ "nextobjectid": 393,
+ "tilesets": [],
+ "layers": [
+  {
+   "id": 1,
+   "name": "areas",
+   "type": "objectgroup",
+   "draworder": "index",
+   "color": "#7a7a7a",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "type": "concrete",
+     "x": 4300,
+     "y": 1000,
+     "width": 2150,
+     "height": 1500,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 2,
+     "name": "",
+     "type": "cobble",
+     "x": 1680,
+     "y": 1530,
+     "width": 740,
+     "height": 590,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 3,
+     "name": "",
+     "type": "asphalt",
+     "x": 3690,
+     "y": 1600,
+     "width": 475,
+     "height": 750,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "name": "",
+     "type": "sand",
+     "x": 5875,
+     "y": 3825,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polygon": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 675,
+       "y": -75
+      },
+      {
+       "x": 925,
+       "y": 275
+      },
+      {
+       "x": 525,
+       "y": 525
+      },
+      {
+       "x": 25,
+       "y": 400
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "roads",
+   "type": "objectgroup",
+   "draworder": "index",
+   "color": "#3a86ff",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 5,
+     "name": "",
+     "type": "city_main",
+     "x": 550,
+     "y": 550,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polygon": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 5850,
+       "y": 0
+      },
+      {
+       "x": 6900,
+       "y": 1050
+      },
+      {
+       "x": 6900,
+       "y": 4900
+      },
+      {
+       "x": 1350,
+       "y": 4900
+      },
+      {
+       "x": 0,
+       "y": 3550
+      }
+     ],
+     "properties": [
+      {
+       "name": "corner",
+       "type": "int",
+       "value": 500
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "",
+     "type": "city",
+     "x": 1550,
+     "y": 550,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 0,
+       "y": 2400
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "",
+     "type": "city",
+     "x": 2550,
+     "y": 550,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 0,
+       "y": 2400
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "",
+     "type": "city",
+     "x": 3550,
+     "y": 550,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 0,
+       "y": 2400
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "",
+     "type": "city",
+     "x": 550,
+     "y": 1400,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 3750,
+       "y": 0
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "name": "",
+     "type": "city",
+     "x": 550,
+     "y": 2250,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 3000,
+       "y": 0
+      }
+     ]
+    },
+    {
+     "id": 11,
+     "name": "",
+     "type": "city",
+     "x": 550,
+     "y": 2950,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 3600,
+       "y": 0
+      },
+      {
+       "x": 4150,
+       "y": 450
+      },
+      {
+       "x": 5050,
+       "y": 150
+      },
+      {
+       "x": 5750,
+       "y": 600
+      },
+      {
+       "x": 6900,
+       "y": 300
+      }
+     ],
+     "properties": [
+      {
+       "name": "corner",
+       "type": "int",
+       "value": 400
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "name": "",
+     "type": "residential",
+     "x": 2550,
+     "y": 1825,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 1000,
+       "y": 0
+      }
+     ],
+     "properties": [
+      {
+       "name": "surface",
+       "type": "string",
+       "value": "cobble"
+      }
+     ]
+    },
+    {
+     "id": 13,
+     "name": "",
+     "type": "city",
+     "x": 5375,
+     "y": 550,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 0,
+       "y": 450
+      }
+     ]
+    },
+    {
+     "id": 14,
+     "name": "",
+     "type": "dirt",
+     "x": 550,
+     "y": 3500,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 750,
+       "y": -50
+      },
+      {
+       "x": 1350,
+       "y": 450
+      },
+      {
+       "x": 2150,
+       "y": 100
+      },
+      {
+       "x": 3000,
+       "y": 500
+      },
+      {
+       "x": 2750,
+       "y": 1200
+      },
+      {
+       "x": 3700,
+       "y": 1450
+      },
+      {
+       "x": 4575,
+       "y": 900
+      },
+      {
+       "x": 5450,
+       "y": 1250
+      },
+      {
+       "x": 6900,
+       "y": 1100
+      }
+     ],
+     "properties": [
+      {
+       "name": "laneWidth",
+       "type": "int",
+       "value": 120
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "name": "",
+     "type": "dirt",
+     "x": 2550,
+     "y": 2950,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 150,
+       "y": 650
+      }
+     ],
+     "properties": [
+      {
+       "name": "laneWidth",
+       "type": "int",
+       "value": 120
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "buildings",
+   "type": "objectgroup",
+   "draworder": "index",
+   "color": "#c1440e",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 39,
+     "name": "",
+     "type": "gravel",
+     "x": 5300,
+     "y": 3550,
+     "width": 275,
+     "height": 175,
+     "rotation": -18,
+     "visible": true,
+     "properties": [
+      {
+       "name": "height",
+       "type": "int",
+       "value": 50
+      }
+     ]
+    },
+    {
+     "id": 357,
+     "name": "",
+     "type": "red_gable",
+     "x": 1005,
+     "y": 915,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 358,
+     "name": "",
+     "type": "slate_hip",
+     "x": 1280,
+     "y": 917,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 359,
+     "name": "",
+     "type": "blue_dormers",
+     "x": 910,
+     "y": 1173,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 360,
+     "name": "",
+     "type": "red_t_gable",
+     "x": 1270,
+     "y": 1146,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 361,
+     "name": "",
+     "type": "modern_deck",
+     "x": 1850,
+     "y": 902,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 362,
+     "name": "",
+     "type": "slate_cross",
+     "x": 2265,
+     "y": 906,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 363,
+     "name": "",
+     "type": "brown_skylights",
+     "x": 1805,
+     "y": 1182,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 364,
+     "name": "",
+     "type": "us_garage",
+     "x": 2035,
+     "y": 1220,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 365,
+     "name": "",
+     "type": "blue_dormers",
+     "x": 2280,
+     "y": 1178,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 366,
+     "name": "",
+     "type": "tower_dome",
+     "x": 2897,
+     "y": 1022,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 367,
+     "name": "",
+     "type": "solar_block",
+     "x": 3266,
+     "y": 882,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 368,
+     "name": "",
+     "type": "grey_solar",
+     "x": 3266,
+     "y": 1164,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 369,
+     "name": "",
+     "type": "grey_solar",
+     "x": 910,
+     "y": 1641,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 370,
+     "name": "",
+     "type": "red_gable",
+     "x": 1290,
+     "y": 1635,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 371,
+     "name": "",
+     "type": "slate_cross",
+     "x": 925,
+     "y": 1978,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 372,
+     "name": "",
+     "type": "brown_skylights",
+     "x": 1295,
+     "y": 2017,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 373,
+     "name": "",
+     "type": "red_gable",
+     "x": 2810,
+     "y": 1635,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 374,
+     "name": "",
+     "type": "us_garage",
+     "x": 3040,
+     "y": 1594,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 375,
+     "name": "",
+     "type": "blue_dormers",
+     "x": 3280,
+     "y": 1637,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 376,
+     "name": "",
+     "type": "slate_hip",
+     "x": 2820,
+     "y": 2013,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 377,
+     "name": "",
+     "type": "green_pyramid",
+     "x": 3065,
+     "y": 2045,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 378,
+     "name": "",
+     "type": "brown_skylights",
+     "x": 3295,
+     "y": 2017,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 379,
+     "name": "",
+     "type": "red_t_gable",
+     "x": 920,
+     "y": 2514,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 380,
+     "name": "",
+     "type": "slate_hip",
+     "x": 1280,
+     "y": 2487,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 381,
+     "name": "",
+     "type": "green_pyramid",
+     "x": 905,
+     "y": 2750,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 382,
+     "name": "",
+     "type": "us_garage",
+     "x": 1280,
+     "y": 2760,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 383,
+     "name": "",
+     "type": "solar_block",
+     "x": 1833,
+     "y": 2492,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 384,
+     "name": "",
+     "type": "grey_solar",
+     "x": 2280,
+     "y": 2491,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 385,
+     "name": "",
+     "type": "red_gable",
+     "x": 1810,
+     "y": 2720,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 386,
+     "name": "",
+     "type": "slate_hip",
+     "x": 2280,
+     "y": 2718,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 387,
+     "name": "",
+     "type": "tower_helipad",
+     "x": 2897,
+     "y": 2600,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 388,
+     "name": "",
+     "type": "grey_solar",
+     "x": 3266,
+     "y": 2491,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 389,
+     "name": "",
+     "type": "blue_dormers",
+     "x": 3266,
+     "y": 2713,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 390,
+     "name": "",
+     "type": "solar_block",
+     "x": 3888,
+     "y": 882,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 391,
+     "name": "",
+     "type": "red_t_gable",
+     "x": 3888,
+     "y": 1110,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 392,
+     "name": "",
+     "type": "green_pyramid",
+     "x": 2060,
+     "y": 1820,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "barriers",
+   "type": "objectgroup",
+   "draworder": "index",
+   "color": "#ffbe0b",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 40,
+     "name": "",
+     "type": "rail",
+     "x": 6725,
+     "y": 525,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 750,
+       "y": 750
+      }
+     ]
+    },
+    {
+     "id": 41,
+     "name": "",
+     "type": "wall",
+     "x": 4300,
+     "y": 2515,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 2165,
+       "y": 0
+      },
+      {
+       "x": 2165,
+       "y": -915
+      }
+     ]
+    },
+    {
+     "id": 42,
+     "name": "",
+     "type": "wall",
+     "x": 3690,
+     "y": 2365,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 490,
+       "y": 0
+      },
+      {
+       "x": 490,
+       "y": -765
+      }
+     ]
+    },
+    {
+     "id": 43,
+     "name": "",
+     "type": "rail",
+     "x": 525,
+     "y": 4525,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 950,
+       "y": 950
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "name": "props",
+   "type": "objectgroup",
+   "draworder": "index",
+   "color": "#2a9d8f",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 44,
+     "name": "",
+     "type": "lamp",
+     "x": 1050,
+     "y": 365,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 45,
+     "name": "",
+     "type": "lamp",
+     "x": 1200,
+     "y": 735,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 46,
+     "name": "",
+     "type": "lamp",
+     "x": 2050,
+     "y": 365,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 47,
+     "name": "",
+     "type": "lamp",
+     "x": 2200,
+     "y": 735,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 48,
+     "name": "",
+     "type": "lamp",
+     "x": 3050,
+     "y": 365,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 49,
+     "name": "",
+     "type": "lamp",
+     "x": 3200,
+     "y": 735,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 50,
+     "name": "",
+     "type": "lamp",
+     "x": 4050,
+     "y": 365,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 51,
+     "name": "",
+     "type": "lamp",
+     "x": 4200,
+     "y": 735,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 52,
+     "name": "",
+     "type": "lamp",
+     "x": 4550,
+     "y": 365,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 53,
+     "name": "",
+     "type": "lamp",
+     "x": 4700,
+     "y": 735,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 54,
+     "name": "",
+     "type": "lamp",
+     "x": 5050,
+     "y": 365,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 55,
+     "name": "",
+     "type": "lamp",
+     "x": 5200,
+     "y": 735,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 56,
+     "name": "",
+     "type": "lamp",
+     "x": 5550,
+     "y": 365,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 57,
+     "name": "",
+     "type": "lamp",
+     "x": 5700,
+     "y": 735,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 58,
+     "name": "",
+     "type": "lamp",
+     "x": 6050,
+     "y": 365,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 59,
+     "name": "",
+     "type": "lamp",
+     "x": 6200,
+     "y": 735,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 60,
+     "name": "",
+     "type": "lamp",
+     "x": 1450,
+     "y": 1175,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 61,
+     "name": "",
+     "type": "lamp",
+     "x": 1650,
+     "y": 1175,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 62,
+     "name": "",
+     "type": "lamp",
+     "x": 2450,
+     "y": 1175,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 63,
+     "name": "",
+     "type": "lamp",
+     "x": 2650,
+     "y": 1175,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 64,
+     "name": "",
+     "type": "lamp",
+     "x": 3450,
+     "y": 1175,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 65,
+     "name": "",
+     "type": "lamp",
+     "x": 3650,
+     "y": 1175,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 66,
+     "name": "",
+     "type": "lamp",
+     "x": 1450,
+     "y": 2475,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 67,
+     "name": "",
+     "type": "lamp",
+     "x": 1650,
+     "y": 2475,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 68,
+     "name": "",
+     "type": "lamp",
+     "x": 2450,
+     "y": 2475,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 69,
+     "name": "",
+     "type": "lamp",
+     "x": 2650,
+     "y": 2475,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 70,
+     "name": "",
+     "type": "lamp",
+     "x": 3450,
+     "y": 2475,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 71,
+     "name": "",
+     "type": "lamp",
+     "x": 3650,
+     "y": 2475,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 72,
+     "name": "",
+     "type": "lamp",
+     "x": 7265,
+     "y": 1900,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 73,
+     "name": "",
+     "type": "lamp",
+     "x": 7635,
+     "y": 2125,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 74,
+     "name": "",
+     "type": "lamp",
+     "x": 7265,
+     "y": 2450,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 75,
+     "name": "",
+     "type": "lamp",
+     "x": 7635,
+     "y": 2675,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 76,
+     "name": "",
+     "type": "lamp",
+     "x": 7265,
+     "y": 3000,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 77,
+     "name": "",
+     "type": "lamp",
+     "x": 7635,
+     "y": 3225,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 78,
+     "name": "",
+     "type": "lamp",
+     "x": 7265,
+     "y": 3550,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 79,
+     "name": "",
+     "type": "lamp",
+     "x": 7635,
+     "y": 3775,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 80,
+     "name": "",
+     "type": "lamp",
+     "x": 7265,
+     "y": 4100,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 81,
+     "name": "",
+     "type": "lamp",
+     "x": 7635,
+     "y": 4325,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 82,
+     "name": "",
+     "type": "lamp",
+     "x": 7265,
+     "y": 4650,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 83,
+     "name": "",
+     "type": "lamp",
+     "x": 7635,
+     "y": 4875,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 84,
+     "name": "",
+     "type": "lamp",
+     "x": 2250,
+     "y": 5265,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 85,
+     "name": "",
+     "type": "lamp",
+     "x": 2800,
+     "y": 5265,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 86,
+     "name": "",
+     "type": "lamp",
+     "x": 3350,
+     "y": 5265,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 87,
+     "name": "",
+     "type": "lamp",
+     "x": 4450,
+     "y": 5265,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 88,
+     "name": "",
+     "type": "lamp",
+     "x": 5000,
+     "y": 5265,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 89,
+     "name": "",
+     "type": "lamp",
+     "x": 5550,
+     "y": 5265,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 90,
+     "name": "",
+     "type": "lamp",
+     "x": 6100,
+     "y": 5265,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 91,
+     "name": "",
+     "type": "lamp",
+     "x": 6650,
+     "y": 5265,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 92,
+     "name": "",
+     "type": "bin",
+     "x": 1100,
+     "y": 1515,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 93,
+     "name": "",
+     "type": "bin",
+     "x": 1900,
+     "y": 1295,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 94,
+     "name": "",
+     "type": "bin",
+     "x": 2825,
+     "y": 1515,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 95,
+     "name": "",
+     "type": "bin",
+     "x": 3250,
+     "y": 2355,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 96,
+     "name": "",
+     "type": "bin",
+     "x": 1750,
+     "y": 2355,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 97,
+     "name": "",
+     "type": "bin",
+     "x": 900,
+     "y": 2845,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 98,
+     "name": "",
+     "type": "bin",
+     "x": 3750,
+     "y": 1295,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 99,
+     "name": "",
+     "type": "bin",
+     "x": 3045,
+     "y": 1750,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 100,
+     "name": "",
+     "type": "bin",
+     "x": 2750,
+     "y": 1900,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 101,
+     "name": "",
+     "type": "crate",
+     "x": 2725,
+     "y": 1760,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 102,
+     "name": "",
+     "type": "crate",
+     "x": 3325,
+     "y": 1760,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 103,
+     "name": "",
+     "type": "crate",
+     "x": 3375,
+     "y": 1890,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 104,
+     "name": "",
+     "type": "bollard",
+     "x": 1720,
+     "y": 1545,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 105,
+     "name": "",
+     "type": "bollard",
+     "x": 1720,
+     "y": 2105,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 106,
+     "name": "",
+     "type": "bollard",
+     "x": 1805,
+     "y": 1545,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 107,
+     "name": "",
+     "type": "bollard",
+     "x": 1805,
+     "y": 2105,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 108,
+     "name": "",
+     "type": "bollard",
+     "x": 1890,
+     "y": 1545,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 109,
+     "name": "",
+     "type": "bollard",
+     "x": 1890,
+     "y": 2105,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 110,
+     "name": "",
+     "type": "bollard",
+     "x": 1975,
+     "y": 1545,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 111,
+     "name": "",
+     "type": "bollard",
+     "x": 1975,
+     "y": 2105,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 112,
+     "name": "",
+     "type": "bollard",
+     "x": 2060,
+     "y": 1545,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 113,
+     "name": "",
+     "type": "bollard",
+     "x": 2060,
+     "y": 2105,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 114,
+     "name": "",
+     "type": "bollard",
+     "x": 2145,
+     "y": 1545,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 115,
+     "name": "",
+     "type": "bollard",
+     "x": 2145,
+     "y": 2105,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 116,
+     "name": "",
+     "type": "bollard",
+     "x": 2230,
+     "y": 1545,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 117,
+     "name": "",
+     "type": "bollard",
+     "x": 2230,
+     "y": 2105,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 118,
+     "name": "",
+     "type": "bollard",
+     "x": 2315,
+     "y": 1545,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 119,
+     "name": "",
+     "type": "bollard",
+     "x": 2315,
+     "y": 2105,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 120,
+     "name": "",
+     "type": "bollard",
+     "x": 2400,
+     "y": 1545,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 121,
+     "name": "",
+     "type": "bollard",
+     "x": 2400,
+     "y": 2105,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 122,
+     "name": "",
+     "type": "tree",
+     "x": 1775,
+     "y": 1650,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 123,
+     "name": "",
+     "type": "tree",
+     "x": 2312.5,
+     "y": 1650,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 124,
+     "name": "",
+     "type": "tree",
+     "x": 1775,
+     "y": 2000,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 125,
+     "name": "",
+     "type": "tree",
+     "x": 2312.5,
+     "y": 2000,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 126,
+     "name": "",
+     "type": "tree",
+     "x": 2200,
+     "y": 1750,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 127,
+     "name": "",
+     "type": "cone",
+     "x": 4500,
+     "y": 2300,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 128,
+     "name": "",
+     "type": "cone",
+     "x": 4700,
+     "y": 2300,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 129,
+     "name": "",
+     "type": "cone",
+     "x": 4900,
+     "y": 2300,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 130,
+     "name": "",
+     "type": "cone",
+     "x": 5100,
+     "y": 2300,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 131,
+     "name": "",
+     "type": "cone",
+     "x": 5300,
+     "y": 2300,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 132,
+     "name": "",
+     "type": "cone",
+     "x": 5500,
+     "y": 2300,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 133,
+     "name": "",
+     "type": "cone",
+     "x": 5700,
+     "y": 2300,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 134,
+     "name": "",
+     "type": "cone",
+     "x": 5900,
+     "y": 2300,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 135,
+     "name": "",
+     "type": "cone",
+     "x": 6100,
+     "y": 2300,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 136,
+     "name": "",
+     "type": "cone",
+     "x": 5350,
+     "y": 1725,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 137,
+     "name": "",
+     "type": "cone",
+     "x": 5335,
+     "y": 1825,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 138,
+     "name": "",
+     "type": "cone",
+     "x": 5287.5,
+     "y": 1915,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 139,
+     "name": "",
+     "type": "cone",
+     "x": 5215,
+     "y": 1987.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 140,
+     "name": "",
+     "type": "cone",
+     "x": 5125,
+     "y": 2035,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 141,
+     "name": "",
+     "type": "cone",
+     "x": 5025,
+     "y": 2050,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 142,
+     "name": "",
+     "type": "cone",
+     "x": 4925,
+     "y": 2035,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 143,
+     "name": "",
+     "type": "cone",
+     "x": 4835,
+     "y": 1987.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 144,
+     "name": "",
+     "type": "cone",
+     "x": 4762.5,
+     "y": 1915,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 145,
+     "name": "",
+     "type": "cone",
+     "x": 4715,
+     "y": 1825,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 146,
+     "name": "",
+     "type": "cone",
+     "x": 4700,
+     "y": 1725,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 147,
+     "name": "",
+     "type": "cone",
+     "x": 4715,
+     "y": 1625,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 148,
+     "name": "",
+     "type": "cone",
+     "x": 4762.5,
+     "y": 1535,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 149,
+     "name": "",
+     "type": "cone",
+     "x": 4835,
+     "y": 1462.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 150,
+     "name": "",
+     "type": "cone",
+     "x": 4925,
+     "y": 1415,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 151,
+     "name": "",
+     "type": "cone",
+     "x": 5025,
+     "y": 1400,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 152,
+     "name": "",
+     "type": "cone",
+     "x": 5125,
+     "y": 1415,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 153,
+     "name": "",
+     "type": "cone",
+     "x": 5215,
+     "y": 1462.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 154,
+     "name": "",
+     "type": "cone",
+     "x": 5287.5,
+     "y": 1535,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 155,
+     "name": "",
+     "type": "cone",
+     "x": 5335,
+     "y": 1625,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 156,
+     "name": "",
+     "type": "crate",
+     "x": 6000,
+     "y": 1400,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 157,
+     "name": "",
+     "type": "crate",
+     "x": 6000,
+     "y": 1445,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 158,
+     "name": "",
+     "type": "crate",
+     "x": 6000,
+     "y": 1490,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 159,
+     "name": "",
+     "type": "crate",
+     "x": 6000,
+     "y": 1535,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 160,
+     "name": "",
+     "type": "crate",
+     "x": 6042.5,
+     "y": 1422.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 161,
+     "name": "",
+     "type": "crate",
+     "x": 6042.5,
+     "y": 1467.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 162,
+     "name": "",
+     "type": "crate",
+     "x": 6042.5,
+     "y": 1512.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 163,
+     "name": "",
+     "type": "crate",
+     "x": 6085,
+     "y": 1445,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 164,
+     "name": "",
+     "type": "crate",
+     "x": 6085,
+     "y": 1490,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 165,
+     "name": "",
+     "type": "crate",
+     "x": 6127.5,
+     "y": 1467.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 166,
+     "name": "",
+     "type": "barrel",
+     "x": 5950,
+     "y": 1950,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 167,
+     "name": "",
+     "type": "barrel",
+     "x": 5985,
+     "y": 1950,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 168,
+     "name": "",
+     "type": "barrel",
+     "x": 6020,
+     "y": 1950,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 169,
+     "name": "",
+     "type": "barrel",
+     "x": 6055,
+     "y": 1950,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 170,
+     "name": "",
+     "type": "barrel",
+     "x": 5950,
+     "y": 1985,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 171,
+     "name": "",
+     "type": "barrel",
+     "x": 5985,
+     "y": 1985,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 172,
+     "name": "",
+     "type": "barrel",
+     "x": 6020,
+     "y": 1985,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 173,
+     "name": "",
+     "type": "barrel",
+     "x": 6055,
+     "y": 1985,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 174,
+     "name": "",
+     "type": "skip",
+     "x": 6200,
+     "y": 2150,
+     "width": 0,
+     "height": 0,
+     "rotation": 20,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 175,
+     "name": "",
+     "type": "skip",
+     "x": 4475,
+     "y": 1175,
+     "width": 0,
+     "height": 0,
+     "rotation": 90,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 176,
+     "name": "",
+     "type": "tree",
+     "x": 2335,
+     "y": 4695,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 177,
+     "name": "",
+     "type": "tree",
+     "x": 2817.5,
+     "y": 4447.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 178,
+     "name": "",
+     "type": "tree",
+     "x": 1205,
+     "y": 4207.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 179,
+     "name": "",
+     "type": "tree",
+     "x": 2385,
+     "y": 5060,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 180,
+     "name": "",
+     "type": "tree",
+     "x": 2385,
+     "y": 4922.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 181,
+     "name": "",
+     "type": "tree",
+     "x": 2797.5,
+     "y": 4315,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 182,
+     "name": "",
+     "type": "tree",
+     "x": 2630,
+     "y": 4110,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 183,
+     "name": "",
+     "type": "tree",
+     "x": 2610,
+     "y": 4272.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 184,
+     "name": "",
+     "type": "tree",
+     "x": 2362.5,
+     "y": 4137.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 185,
+     "name": "",
+     "type": "tree",
+     "x": 1497.5,
+     "y": 4237.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 186,
+     "name": "",
+     "type": "tree",
+     "x": 2025,
+     "y": 4715,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 187,
+     "name": "",
+     "type": "tree",
+     "x": 1782.5,
+     "y": 4567.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 188,
+     "name": "",
+     "type": "tree",
+     "x": 1652.5,
+     "y": 4357.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 189,
+     "name": "",
+     "type": "tree",
+     "x": 2612.5,
+     "y": 3900,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 190,
+     "name": "",
+     "type": "tree",
+     "x": 2665,
+     "y": 4822.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 191,
+     "name": "",
+     "type": "tree",
+     "x": 2520,
+     "y": 5010,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 192,
+     "name": "",
+     "type": "tree",
+     "x": 3025,
+     "y": 4552.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 193,
+     "name": "",
+     "type": "tree",
+     "x": 1182.5,
+     "y": 3867.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 194,
+     "name": "",
+     "type": "tree",
+     "x": 1970,
+     "y": 4310,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 195,
+     "name": "",
+     "type": "tree",
+     "x": 3087.5,
+     "y": 4910,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 196,
+     "name": "",
+     "type": "tree",
+     "x": 987.5,
+     "y": 3917.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 197,
+     "name": "",
+     "type": "tree",
+     "x": 2935,
+     "y": 4332.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 198,
+     "name": "",
+     "type": "tree",
+     "x": 2737.5,
+     "y": 4687.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 199,
+     "name": "",
+     "type": "tree",
+     "x": 3025,
+     "y": 5027.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 200,
+     "name": "",
+     "type": "tree",
+     "x": 2775,
+     "y": 4555,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 201,
+     "name": "",
+     "type": "tree",
+     "x": 1375,
+     "y": 4235,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 202,
+     "name": "",
+     "type": "tree",
+     "x": 2445,
+     "y": 4030,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 203,
+     "name": "",
+     "type": "tree",
+     "x": 3122.5,
+     "y": 4347.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 204,
+     "name": "",
+     "type": "tree",
+     "x": 2332.5,
+     "y": 4540,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 205,
+     "name": "",
+     "type": "tree",
+     "x": 2237.5,
+     "y": 5045,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 206,
+     "name": "",
+     "type": "tree",
+     "x": 2235,
+     "y": 4895,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 207,
+     "name": "",
+     "type": "tree",
+     "x": 2142.5,
+     "y": 4525,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 208,
+     "name": "",
+     "type": "tree",
+     "x": 1367.5,
+     "y": 4435,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 209,
+     "name": "",
+     "type": "tree",
+     "x": 830,
+     "y": 5007.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 210,
+     "name": "",
+     "type": "tree",
+     "x": 4107.5,
+     "y": 4412.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 211,
+     "name": "",
+     "type": "tree",
+     "x": 3780,
+     "y": 3892.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 212,
+     "name": "",
+     "type": "tree",
+     "x": 4680,
+     "y": 4065,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 213,
+     "name": "",
+     "type": "tree",
+     "x": 3690,
+     "y": 4435,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 214,
+     "name": "",
+     "type": "tree",
+     "x": 4630,
+     "y": 3687.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 215,
+     "name": "",
+     "type": "tree",
+     "x": 4980,
+     "y": 4172.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 216,
+     "name": "",
+     "type": "tree",
+     "x": 4920,
+     "y": 3687.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 217,
+     "name": "",
+     "type": "tree",
+     "x": 4337.5,
+     "y": 3937.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 218,
+     "name": "",
+     "type": "tree",
+     "x": 4425,
+     "y": 4155,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 219,
+     "name": "",
+     "type": "tree",
+     "x": 3705,
+     "y": 4202.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 220,
+     "name": "",
+     "type": "tree",
+     "x": 4555,
+     "y": 4507.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 221,
+     "name": "",
+     "type": "tree",
+     "x": 3940,
+     "y": 3692.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 222,
+     "name": "",
+     "type": "tree",
+     "x": 3835,
+     "y": 4187.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 223,
+     "name": "",
+     "type": "tree",
+     "x": 4222.5,
+     "y": 4697.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 224,
+     "name": "",
+     "type": "tree",
+     "x": 4095,
+     "y": 4200,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 225,
+     "name": "",
+     "type": "tree",
+     "x": 4250,
+     "y": 4222.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 226,
+     "name": "",
+     "type": "tree",
+     "x": 4695,
+     "y": 4340,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 227,
+     "name": "",
+     "type": "tree",
+     "x": 4567.5,
+     "y": 3792.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 228,
+     "name": "",
+     "type": "tree",
+     "x": 4742.5,
+     "y": 4190,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 229,
+     "name": "",
+     "type": "tree",
+     "x": 3655,
+     "y": 4572.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 230,
+     "name": "",
+     "type": "tree",
+     "x": 3765,
+     "y": 4065,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 231,
+     "name": "",
+     "type": "tree",
+     "x": 4225,
+     "y": 3775,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 232,
+     "name": "",
+     "type": "tree",
+     "x": 6617.5,
+     "y": 2077.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 233,
+     "name": "",
+     "type": "tree",
+     "x": 6662.5,
+     "y": 2847.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 234,
+     "name": "",
+     "type": "tree",
+     "x": 6902.5,
+     "y": 2685,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 235,
+     "name": "",
+     "type": "tree",
+     "x": 6932.5,
+     "y": 2857.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 236,
+     "name": "",
+     "type": "tree",
+     "x": 6792.5,
+     "y": 2020,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 237,
+     "name": "",
+     "type": "tree",
+     "x": 6820,
+     "y": 2450,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 238,
+     "name": "",
+     "type": "tree",
+     "x": 7047.5,
+     "y": 2435,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 239,
+     "name": "",
+     "type": "tree",
+     "x": 6902.5,
+     "y": 1910,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 240,
+     "name": "",
+     "type": "tree",
+     "x": 6720,
+     "y": 2332.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 241,
+     "name": "",
+     "type": "tree",
+     "x": 6700,
+     "y": 2532.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 242,
+     "name": "",
+     "type": "tree",
+     "x": 7072.5,
+     "y": 1925,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 243,
+     "name": "",
+     "type": "tree",
+     "x": 6700,
+     "y": 1910,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 244,
+     "name": "",
+     "type": "tree",
+     "x": 7020,
+     "y": 1805,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 245,
+     "name": "",
+     "type": "tree",
+     "x": 6847.5,
+     "y": 1772.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 246,
+     "name": "",
+     "type": "tree",
+     "x": 7120,
+     "y": 2682.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 247,
+     "name": "",
+     "type": "tree",
+     "x": 6940,
+     "y": 2087.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 248,
+     "name": "",
+     "type": "tree",
+     "x": 6472.5,
+     "y": 5060,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 249,
+     "name": "",
+     "type": "tree",
+     "x": 4822.5,
+     "y": 5080,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 250,
+     "name": "",
+     "type": "tree",
+     "x": 6125,
+     "y": 5052.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 251,
+     "name": "",
+     "type": "tree",
+     "x": 6285,
+     "y": 5140,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 252,
+     "name": "",
+     "type": "tree",
+     "x": 5235,
+     "y": 5085,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 253,
+     "name": "",
+     "type": "tree",
+     "x": 6697.5,
+     "y": 5070,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 254,
+     "name": "",
+     "type": "tree",
+     "x": 7900,
+     "y": 115,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 255,
+     "name": "",
+     "type": "tree",
+     "x": 7057.5,
+     "y": 130,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 256,
+     "name": "",
+     "type": "tree",
+     "x": 7277.5,
+     "y": 137.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 257,
+     "name": "",
+     "type": "tree",
+     "x": 7487.5,
+     "y": 110,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 258,
+     "name": "",
+     "type": "tree",
+     "x": 6765,
+     "y": 135,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 259,
+     "name": "",
+     "type": "tree",
+     "x": 6882.5,
+     "y": 115,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 260,
+     "name": "",
+     "type": "tree",
+     "x": 6602.5,
+     "y": 207.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 261,
+     "name": "",
+     "type": "tree",
+     "x": 7872.5,
+     "y": 242.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 262,
+     "name": "",
+     "type": "tree",
+     "x": 6727.5,
+     "y": 247.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 263,
+     "name": "",
+     "type": "tree",
+     "x": 7347.5,
+     "y": 232.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 264,
+     "name": "",
+     "type": "tree",
+     "x": 7632.5,
+     "y": 125,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 265,
+     "name": "",
+     "type": "tree",
+     "x": 6850,
+     "y": 240,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 266,
+     "name": "",
+     "type": "tree",
+     "x": 6977.5,
+     "y": 235,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 267,
+     "name": "",
+     "type": "tree",
+     "x": 7752.5,
+     "y": 150,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 268,
+     "name": "",
+     "type": "tree",
+     "x": 7192.5,
+     "y": 217.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 269,
+     "name": "",
+     "type": "tree",
+     "x": 7537.5,
+     "y": 232.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 270,
+     "name": "",
+     "type": "tree",
+     "x": 7657.5,
+     "y": 250,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 271,
+     "name": "",
+     "type": "tree",
+     "x": 7772.5,
+     "y": 3012.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 272,
+     "name": "",
+     "type": "tree",
+     "x": 7752.5,
+     "y": 2115,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 273,
+     "name": "",
+     "type": "tree",
+     "x": 7872.5,
+     "y": 4997.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 274,
+     "name": "",
+     "type": "tree",
+     "x": 7890,
+     "y": 2565,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 275,
+     "name": "",
+     "type": "tree",
+     "x": 7917.5,
+     "y": 1215,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 276,
+     "name": "",
+     "type": "tree",
+     "x": 7820,
+     "y": 3620,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 277,
+     "name": "",
+     "type": "tree",
+     "x": 7890,
+     "y": 5277.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 278,
+     "name": "",
+     "type": "tree",
+     "x": 7710,
+     "y": 5732.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 279,
+     "name": "",
+     "type": "tree",
+     "x": 7845,
+     "y": 3215,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 280,
+     "name": "",
+     "type": "tree",
+     "x": 7792.5,
+     "y": 1842.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 281,
+     "name": "",
+     "type": "tree",
+     "x": 7882.5,
+     "y": 4095,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 282,
+     "name": "",
+     "type": "tree",
+     "x": 7862.5,
+     "y": 1622.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 283,
+     "name": "",
+     "type": "tree",
+     "x": 7832.5,
+     "y": 4802.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 284,
+     "name": "",
+     "type": "tree",
+     "x": 7915,
+     "y": 2875,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 285,
+     "name": "",
+     "type": "tree",
+     "x": 7807.5,
+     "y": 2235,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 286,
+     "name": "",
+     "type": "tree",
+     "x": 7862.5,
+     "y": 2752.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 287,
+     "name": "",
+     "type": "tree",
+     "x": 257.5,
+     "y": 5505,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 288,
+     "name": "",
+     "type": "tree",
+     "x": 245,
+     "y": 5742.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 289,
+     "name": "",
+     "type": "tree",
+     "x": 105,
+     "y": 3490,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 290,
+     "name": "",
+     "type": "tree",
+     "x": 112.5,
+     "y": 5005,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 291,
+     "name": "",
+     "type": "tree",
+     "x": 147.5,
+     "y": 4602.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 292,
+     "name": "",
+     "type": "tree",
+     "x": 182.5,
+     "y": 5397.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 293,
+     "name": "",
+     "type": "tree",
+     "x": 235,
+     "y": 3750,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 294,
+     "name": "",
+     "type": "tree",
+     "x": 225,
+     "y": 4157.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 295,
+     "name": "",
+     "type": "tree",
+     "x": 107.5,
+     "y": 5652.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 296,
+     "name": "",
+     "type": "tree",
+     "x": 187.5,
+     "y": 3377.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 297,
+     "name": "",
+     "type": "tree",
+     "x": 107.5,
+     "y": 3960,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 298,
+     "name": "",
+     "type": "tree",
+     "x": 205,
+     "y": 3862.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 299,
+     "name": "",
+     "type": "tree",
+     "x": 82.5,
+     "y": 3795,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 300,
+     "name": "",
+     "type": "tree",
+     "x": 140,
+     "y": 3180,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 301,
+     "name": "",
+     "type": "tree",
+     "x": 195,
+     "y": 4730,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 302,
+     "name": "",
+     "type": "tree",
+     "x": 235,
+     "y": 4920,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 303,
+     "name": "",
+     "type": "tree",
+     "x": 212.5,
+     "y": 4395,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 304,
+     "name": "",
+     "type": "tree",
+     "x": 202.5,
+     "y": 5217.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 305,
+     "name": "",
+     "type": "tree",
+     "x": 7002.5,
+     "y": 727.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 306,
+     "name": "",
+     "type": "tree",
+     "x": 7025,
+     "y": 440,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 307,
+     "name": "",
+     "type": "tree",
+     "x": 7475,
+     "y": 645,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 308,
+     "name": "",
+     "type": "tree",
+     "x": 7170,
+     "y": 557.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 309,
+     "name": "",
+     "type": "tree",
+     "x": 7595,
+     "y": 455,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 310,
+     "name": "",
+     "type": "tree",
+     "x": 7505,
+     "y": 377.5,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "name": "spawns",
+   "type": "objectgroup",
+   "draworder": "index",
+   "color": "#ff006e",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 311,
+     "name": "",
+     "type": "player",
+     "x": 1900,
+     "y": 655,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "aal"
+      }
+     ]
+    },
+    {
+     "id": 312,
+     "name": "",
+     "type": "vehicle",
+     "x": 3750,
+     "y": 1725,
+     "width": 0,
+     "height": 0,
+     "rotation": 90,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "flitzer"
+      }
+     ]
+    },
+    {
+     "id": 313,
+     "name": "",
+     "type": "vehicle",
+     "x": 3830,
+     "y": 1725,
+     "width": 0,
+     "height": 0,
+     "rotation": 90,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "kaiser"
+      }
+     ]
+    },
+    {
+     "id": 314,
+     "name": "",
+     "type": "vehicle",
+     "x": 3910,
+     "y": 1725,
+     "width": 0,
+     "height": 0,
+     "rotation": 90,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "ferro"
+      }
+     ]
+    },
+    {
+     "id": 315,
+     "name": "",
+     "type": "vehicle",
+     "x": 3990,
+     "y": 1725,
+     "width": 0,
+     "height": 0,
+     "rotation": 90,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "zephyr"
+      }
+     ]
+    },
+    {
+     "id": 316,
+     "name": "",
+     "type": "vehicle",
+     "x": 4070,
+     "y": 1725,
+     "width": 0,
+     "height": 0,
+     "rotation": 90,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "libelle"
+      }
+     ]
+    },
+    {
+     "id": 317,
+     "name": "",
+     "type": "vehicle",
+     "x": 2595,
+     "y": 2500,
+     "width": 0,
+     "height": 0,
+     "rotation": -90,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "stier"
+      }
+     ]
+    },
+    {
+     "id": 318,
+     "name": "",
+     "type": "vehicle",
+     "x": 1595,
+     "y": 1900,
+     "width": 0,
+     "height": 0,
+     "rotation": -90,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "tern"
+      }
+     ]
+    },
+    {
+     "id": 319,
+     "name": "",
+     "type": "vehicle",
+     "x": 1100,
+     "y": 1355,
+     "width": 0,
+     "height": 0,
+     "rotation": 180,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "comet"
+      }
+     ]
+    },
+    {
+     "id": 320,
+     "name": "",
+     "type": "vehicle",
+     "x": 5750,
+     "y": 1175,
+     "width": 0,
+     "height": 0,
+     "rotation": 200,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vehicle",
+       "type": "string",
+       "value": "sommer"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

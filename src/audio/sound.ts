@@ -1,0 +1,69 @@
+import { clamp } from '../core/math.ts';
+import { PIXELS_PER_METRE } from '../core/units.ts';
+import type { World } from '../sim/world.ts';
+import { engineVoice } from './engine-voice.ts';
+import { Rig } from './rig.ts';
+import { rotorVolume, sirenVoices } from './sirens.ts';
+
+const MASTER_VOLUME = 0.5;
+/** Crashes further away than this are silent, in px. */
+const EARSHOT = 1050;
+
+/** All sounds are made on the spot from simple waves and noise, no files involved. */
+export class Sound {
+  private rig: Rig | null = null;
+  private quiet = false;
+  private shifts = 0;
+
+  /** Browsers allow sound only after a key press or click. Safari insists on being asked right inside that event. */
+  constructor(target: Window) {
+    const unlock = (): void => {
+      this.rig ??= new Rig(new AudioContext(), this.quiet ? 0 : MASTER_VOLUME);
+      if (this.rig.context.state !== 'running') void this.rig.context.resume();
+    };
+    target.addEventListener('keydown', unlock);
+    target.addEventListener('pointerdown', unlock);
+  }
+
+  get muted(): boolean {
+    return this.quiet;
+  }
+
+  set muted(value: boolean) {
+    this.quiet = value;
+    this.rig?.setVolume(value ? 0 : MASTER_VOLUME);
+  }
+
+  /** Cuts everything off in the middle of a wave, or brings it back. */
+  set cut(value: boolean) {
+    this.rig?.jumpTo(value || this.quiet ? 0 : MASTER_VOLUME);
+  }
+
+  update(world: World, running: boolean): void {
+    const { rig } = this;
+    if (!rig) return;
+    if (!running) {
+      rig.silence();
+      return;
+    }
+    const { player } = world;
+    const { body } = player;
+    const speed = Math.hypot(body.vx, body.vy);
+    const { dust, rough } = world.surfaceAt(body.x, body.y);
+    rig.setEngine(engineVoice(player));
+    rig.setTyres(player.skid, speed / PIXELS_PER_METRE, rough, dust !== null);
+    // Bare rims on the road sound much like an edge line.
+    rig.setRumble(world.rumble || player.damage.flats.includes(1) ? speed : 0);
+    if (player.shifts !== this.shifts && player.gear > 0 && player.throttle > 0.6) rig.shift(player.spec.cylinders);
+    this.shifts = player.shifts;
+    rig.setSirens(sirenVoices(world));
+    rig.setRotor(rotorVolume(world));
+    for (const event of world.events) {
+      if (event.type === 'puncture') rig.burst();
+      if (event.type !== 'crash') continue;
+      const { x, y, force, involvesPlayer } = event;
+      const near = involvesPlayer ? 1 : 1 - Math.hypot(x - body.x, y - body.y) / EARSHOT;
+      if (near > 0 && force > 0.03) rig.crash(clamp(force * near, 0, 1));
+    }
+  }
+}

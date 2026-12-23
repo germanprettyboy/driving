@@ -1,0 +1,3974 @@
+{
+ "city_bus": {
+  "sprite": "props/city_bus",
+  "length": 236,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "coach": {
+  "sprite": "props/coach",
+  "length": 240,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "delivery_van": {
+  "sprite": "props/delivery_van",
+  "length": 112,
+  "width": 42,
+  "mass": 20000,
+  "fixed": true
+ },
+ "post_van": {
+  "sprite": "props/post_van",
+  "length": 104,
+  "width": 40,
+  "mass": 20000,
+  "fixed": true
+ },
+ "ambulance": {
+  "sprite": "props/ambulance",
+  "length": 124,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "ice_cream_van": {
+  "sprite": "props/ice_cream_van",
+  "length": 108,
+  "width": 42,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fire_engine": {
+  "sprite": "props/fire_engine",
+  "length": 176,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "garbage_truck": {
+  "sprite": "props/garbage_truck",
+  "length": 168,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "box_truck": {
+  "sprite": "props/box_truck",
+  "length": 172,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "flatbed_pipes": {
+  "sprite": "props/flatbed_pipes",
+  "length": 170,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "log_truck": {
+  "sprite": "props/log_truck",
+  "length": 190,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "cement_truck": {
+  "sprite": "props/cement_truck",
+  "length": 172,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tank_truck": {
+  "sprite": "props/tank_truck",
+  "length": 184,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tow_truck": {
+  "sprite": "props/tow_truck",
+  "length": 142,
+  "width": 46,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tipper_truck": {
+  "sprite": "props/tipper_truck",
+  "length": 150,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "trailer_curtain": {
+  "sprite": "props/trailer_curtain",
+  "length": 270,
+  "width": 51,
+  "mass": 20000,
+  "fixed": true
+ },
+ "trailer_flat_empty": {
+  "sprite": "props/trailer_flat_empty",
+  "length": 200,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "trailer_small": {
+  "sprite": "props/trailer_small",
+  "length": 74,
+  "width": 34,
+  "mass": 260
+ },
+ "boat_trailer": {
+  "sprite": "props/boat_trailer",
+  "length": 130,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tractor_green": {
+  "sprite": "props/tractor_green",
+  "length": 88,
+  "width": 48,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tractor_red": {
+  "sprite": "props/tractor_red",
+  "length": 84,
+  "width": 46,
+  "mass": 20000,
+  "fixed": true
+ },
+ "excavator": {
+  "sprite": "props/excavator",
+  "length": 134,
+  "width": 62,
+  "mass": 20000,
+  "fixed": true
+ },
+ "mini_digger": {
+  "sprite": "props/mini_digger",
+  "length": 84,
+  "width": 40,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wheel_loader": {
+  "sprite": "props/wheel_loader",
+  "length": 128,
+  "width": 54,
+  "mass": 20000,
+  "fixed": true
+ },
+ "road_roller": {
+  "sprite": "props/road_roller",
+  "length": 100,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "forklift": {
+  "sprite": "props/forklift",
+  "length": 74,
+  "width": 34,
+  "mass": 2400
+ },
+ "combine_harvester": {
+  "sprite": "props/combine_harvester",
+  "length": 176,
+  "width": 116,
+  "mass": 20000,
+  "fixed": true
+ },
+ "golf_cart": {
+  "sprite": "props/golf_cart",
+  "length": 52,
+  "width": 28,
+  "mass": 420
+ },
+ "quad_bike": {
+  "sprite": "props/quad_bike",
+  "length": 40,
+  "width": 26,
+  "mass": 280
+ },
+ "scooter_red": {
+  "sprite": "props/scooter_red",
+  "length": 34,
+  "width": 16,
+  "mass": 95
+ },
+ "motorbike_blue": {
+  "sprite": "props/motorbike_blue",
+  "length": 42,
+  "width": 18,
+  "mass": 190
+ },
+ "car_wreck": {
+  "sprite": "props/car_wreck",
+  "length": 88,
+  "width": 38,
+  "mass": 800
+ },
+ "car_covered": {
+  "sprite": "props/car_covered",
+  "length": 92,
+  "width": 42,
+  "mass": 1100
+ },
+ "food_truck": {
+  "sprite": "props/food_truck",
+  "length": 126,
+  "width": 46,
+  "mass": 20000,
+  "fixed": true
+ },
+ "camper_van": {
+  "sprite": "props/camper_van",
+  "length": 128,
+  "width": 46,
+  "mass": 20000,
+  "fixed": true
+ },
+ "horse_trailer": {
+  "sprite": "props/horse_trailer",
+  "length": 100,
+  "width": 42,
+  "mass": 20000,
+  "fixed": true
+ },
+ "farm_trailer_hay": {
+  "sprite": "props/farm_trailer_hay",
+  "length": 124,
+  "width": 52,
+  "mass": 20000,
+  "fixed": true
+ },
+ "plough": {
+  "sprite": "props/plough",
+  "length": 60,
+  "width": 50,
+  "mass": 700
+ },
+ "tree_oak_a": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_oak_a"
+ },
+ "tree_oak_b": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_oak_b"
+ },
+ "tree_beech": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_beech"
+ },
+ "tree_linden_a": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_linden_a"
+ },
+ "tree_plane": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_plane"
+ },
+ "tree_maple_a": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_maple_a"
+ },
+ "tree_birch": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_birch"
+ },
+ "tree_alder": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_alder"
+ },
+ "tree_young_a": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_young_a"
+ },
+ "tree_young_b": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_young_b"
+ },
+ "tree_street": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_street"
+ },
+ "tree_chestnut": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_chestnut"
+ },
+ "tree_chestnut_red": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_chestnut_red"
+ },
+ "tree_cherry": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_cherry"
+ },
+ "tree_magnolia": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_magnolia"
+ },
+ "tree_almond": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_almond"
+ },
+ "tree_apple": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_apple"
+ },
+ "tree_orange": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_orange"
+ },
+ "tree_lemon": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_lemon"
+ },
+ "tree_plum": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_plum"
+ },
+ "tree_autumn_orange": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_autumn_orange"
+ },
+ "tree_autumn_yellow": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_autumn_yellow"
+ },
+ "tree_autumn_red": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_autumn_red"
+ },
+ "tree_autumn_brown": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_autumn_brown"
+ },
+ "tree_autumn_mixed": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_autumn_mixed"
+ },
+ "tree_olive": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_olive"
+ },
+ "tree_willow": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_willow"
+ },
+ "tree_walnut": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_walnut"
+ },
+ "tree_eucalyptus": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_eucalyptus"
+ },
+ "tree_snowy": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_snowy"
+ },
+ "tree_poplar": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_poplar"
+ },
+ "tree_spruce_a": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_spruce_a"
+ },
+ "tree_spruce_b": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_spruce_b"
+ },
+ "tree_spruce_small": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_spruce_small"
+ },
+ "tree_fir_blue_a": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_fir_blue_a"
+ },
+ "tree_larch": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_larch"
+ },
+ "tree_larch_autumn": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_larch_autumn"
+ },
+ "tree_fir_snow_a": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_fir_snow_a"
+ },
+ "tree_christmas": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_christmas"
+ },
+ "tree_palm_date": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_palm_date"
+ },
+ "tree_palm_coconut": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_palm_coconut"
+ },
+ "tree_palm_small": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_palm_small"
+ },
+ "tree_bare_a": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_bare_a"
+ },
+ "tree_bare_b": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_bare_b"
+ },
+ "tree_bare_snow": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_bare_snow"
+ },
+ "tree_dead": {
+  "sprite": "props/trunk",
+  "length": 12,
+  "width": 12,
+  "mass": 2000,
+  "fixed": true,
+  "canopy": "props/tree_dead"
+ },
+ "bench_wood": {
+  "sprite": "props/bench_wood",
+  "length": 38,
+  "width": 17,
+  "mass": 60,
+  "anchor": 90
+ },
+ "bench_green": {
+  "sprite": "props/bench_green",
+  "length": 38,
+  "width": 17,
+  "mass": 60,
+  "anchor": 90
+ },
+ "bench_red": {
+  "sprite": "props/bench_red",
+  "length": 38,
+  "width": 17,
+  "mass": 60,
+  "anchor": 90
+ },
+ "bench_blue": {
+  "sprite": "props/bench_blue",
+  "length": 38,
+  "width": 17,
+  "mass": 60,
+  "anchor": 90
+ },
+ "bench_stone": {
+  "sprite": "props/bench_stone",
+  "length": 40,
+  "width": 14,
+  "mass": 420
+ },
+ "bench_double": {
+  "sprite": "props/bench_double",
+  "length": 38,
+  "width": 30,
+  "mass": 110,
+  "anchor": 90
+ },
+ "bench_round": {
+  "sprite": "props/bench_round",
+  "length": 72,
+  "width": 72,
+  "mass": 20000,
+  "fixed": true
+ },
+ "picnic_table": {
+  "sprite": "props/picnic_table",
+  "length": 44,
+  "width": 40,
+  "mass": 80
+ },
+ "litter_bin_round": {
+  "sprite": "props/litter_bin_round",
+  "length": 16,
+  "width": 16,
+  "mass": 30,
+  "anchor": 60
+ },
+ "litter_bin_square": {
+  "sprite": "props/litter_bin_square",
+  "length": 16,
+  "width": 16,
+  "mass": 30,
+  "anchor": 60
+ },
+ "litter_bin_full": {
+  "sprite": "props/litter_bin_full",
+  "length": 18,
+  "width": 18,
+  "mass": 35,
+  "anchor": 60
+ },
+ "wheelie_bin_black": {
+  "sprite": "props/wheelie_bin_black",
+  "length": 13,
+  "width": 15,
+  "mass": 18
+ },
+ "wheelie_bin_blue": {
+  "sprite": "props/wheelie_bin_blue",
+  "length": 13,
+  "width": 15,
+  "mass": 18
+ },
+ "wheelie_bin_yellow": {
+  "sprite": "props/wheelie_bin_yellow",
+  "length": 13,
+  "width": 15,
+  "mass": 18
+ },
+ "wheelie_bin_brown": {
+  "sprite": "props/wheelie_bin_brown",
+  "length": 13,
+  "width": 15,
+  "mass": 18
+ },
+ "dumpster_green": {
+  "sprite": "props/dumpster_green",
+  "length": 40,
+  "width": 26,
+  "mass": 180
+ },
+ "dumpster_open": {
+  "sprite": "props/dumpster_open",
+  "length": 40,
+  "width": 26,
+  "mass": 200
+ },
+ "rubbish_bags": {
+  "sprite": "props/rubbish_bags",
+  "length": 34,
+  "width": 26,
+  "mass": 25
+ },
+ "bottle_bank": {
+  "sprite": "props/bottle_bank",
+  "length": 64,
+  "width": 30,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bottle_bank_igloo": {
+  "sprite": "props/bottle_bank_igloo",
+  "length": 34,
+  "width": 34,
+  "mass": 20000,
+  "fixed": true
+ },
+ "clothes_bank": {
+  "sprite": "props/clothes_bank",
+  "length": 28,
+  "width": 26,
+  "mass": 20000,
+  "fixed": true
+ },
+ "post_box": {
+  "sprite": "props/post_box",
+  "length": 18,
+  "width": 15,
+  "mass": 45,
+  "anchor": 150
+ },
+ "post_box_red": {
+  "sprite": "props/post_box_red",
+  "length": 17,
+  "width": 17,
+  "mass": 60,
+  "anchor": 150
+ },
+ "power_cabinet": {
+  "sprite": "props/power_cabinet",
+  "length": 32,
+  "width": 15,
+  "mass": 190,
+  "anchor": 220
+ },
+ "phone_box_red": {
+  "sprite": "props/phone_box_red",
+  "length": 24,
+  "width": 24,
+  "mass": 320,
+  "anchor": 220
+ },
+ "phone_booth": {
+  "sprite": "props/phone_booth",
+  "length": 26,
+  "width": 26,
+  "mass": 240,
+  "anchor": 180
+ },
+ "bus_shelter": {
+  "sprite": "props/bus_shelter",
+  "length": 92,
+  "width": 36,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bus_shelter_green": {
+  "sprite": "props/bus_shelter_green",
+  "length": 84,
+  "width": 34,
+  "mass": 20000,
+  "fixed": true
+ },
+ "advert_column": {
+  "sprite": "props/advert_column",
+  "length": 34,
+  "width": 34,
+  "mass": 20000,
+  "fixed": true
+ },
+ "advert_board": {
+  "sprite": "props/advert_board",
+  "length": 60,
+  "width": 12,
+  "mass": 20000,
+  "fixed": true
+ },
+ "info_pillar": {
+  "sprite": "props/info_pillar",
+  "length": 16,
+  "width": 12,
+  "mass": 120,
+  "anchor": 200
+ },
+ "parking_meter": {
+  "sprite": "props/parking_meter",
+  "length": 14,
+  "width": 14,
+  "mass": 90,
+  "anchor": 200
+ },
+ "charging_station": {
+  "sprite": "props/charging_station",
+  "length": 20,
+  "width": 14,
+  "mass": 130,
+  "anchor": 220
+ },
+ "hydrant_red": {
+  "sprite": "props/hydrant_red",
+  "length": 20,
+  "width": 20,
+  "mass": 110,
+  "anchor": 260
+ },
+ "hydrant_yellow": {
+  "sprite": "props/hydrant_yellow",
+  "length": 20,
+  "width": 20,
+  "mass": 110,
+  "anchor": 260
+ },
+ "planter_round": {
+  "sprite": "props/planter_round",
+  "length": 38,
+  "width": 38,
+  "mass": 420
+ },
+ "planter_round_violet": {
+  "sprite": "props/planter_round_violet",
+  "length": 38,
+  "width": 38,
+  "mass": 420
+ },
+ "planter_long": {
+  "sprite": "props/planter_long",
+  "length": 64,
+  "width": 22,
+  "mass": 260
+ },
+ "planter_square": {
+  "sprite": "props/planter_square",
+  "length": 32,
+  "width": 32,
+  "mass": 380
+ },
+ "planter_boxwood": {
+  "sprite": "props/planter_boxwood",
+  "length": 28,
+  "width": 28,
+  "mass": 220
+ },
+ "planter_palm": {
+  "sprite": "props/planter_palm",
+  "length": 34,
+  "width": 34,
+  "mass": 160
+ },
+ "bike_rack": {
+  "sprite": "props/bike_rack",
+  "length": 52,
+  "width": 86,
+  "mass": 120,
+  "anchor": 120
+ },
+ "bike_rack_empty": {
+  "sprite": "props/bike_rack_empty",
+  "length": 20,
+  "width": 86,
+  "mass": 60,
+  "anchor": 120
+ },
+ "bicycle_red": {
+  "sprite": "props/bicycle_red",
+  "length": 44,
+  "width": 28,
+  "mass": 14
+ },
+ "bicycle_blue": {
+  "sprite": "props/bicycle_blue",
+  "length": 44,
+  "width": 28,
+  "mass": 14
+ },
+ "bicycle_green": {
+  "sprite": "props/bicycle_green",
+  "length": 44,
+  "width": 28,
+  "mass": 14
+ },
+ "scooter_electric": {
+  "sprite": "props/scooter_electric",
+  "length": 28,
+  "width": 12,
+  "mass": 14
+ },
+ "traffic_cabinet": {
+  "sprite": "props/traffic_cabinet",
+  "length": 24,
+  "width": 14,
+  "mass": 130,
+  "anchor": 220
+ },
+ "newspaper_boxes": {
+  "sprite": "props/newspaper_boxes",
+  "length": 44,
+  "width": 15,
+  "mass": 60,
+  "anchor": 60
+ },
+ "drinking_fountain": {
+  "sprite": "props/drinking_fountain",
+  "length": 22,
+  "width": 22,
+  "mass": 260
+ },
+ "subway_stairs": {
+  "sprite": "props/subway_stairs",
+  "length": 60,
+  "width": 110,
+  "mass": 20000,
+  "fixed": true
+ },
+ "elevator_glass": {
+  "sprite": "props/elevator_glass",
+  "length": 44,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bollard_steel": {
+  "sprite": "props/bollard_steel",
+  "length": 10,
+  "width": 10,
+  "mass": 80,
+  "anchor": 380
+ },
+ "bollard_stone": {
+  "sprite": "props/bollard_stone",
+  "length": 14,
+  "width": 14,
+  "mass": 300,
+  "anchor": 425
+ },
+ "bollard_chain": {
+  "sprite": "props/bollard_chain",
+  "length": 70,
+  "width": 10,
+  "mass": 20000,
+  "fixed": true
+ },
+ "toilet_cabin": {
+  "sprite": "props/toilet_cabin",
+  "length": 64,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "kiosk": {
+  "sprite": "props/kiosk",
+  "length": 84,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "flower_kiosk": {
+  "sprite": "props/flower_kiosk",
+  "length": 70,
+  "width": 70,
+  "mass": 20000,
+  "fixed": true
+ },
+ "stall_fruit": {
+  "sprite": "props/stall_fruit",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "stall_vegetables": {
+  "sprite": "props/stall_vegetables",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "stall_bread": {
+  "sprite": "props/stall_bread",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "stall_cheese": {
+  "sprite": "props/stall_cheese",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "stall_fish": {
+  "sprite": "props/stall_fish",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "stall_flowers": {
+  "sprite": "props/stall_flowers",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "stall_clothes": {
+  "sprite": "props/stall_clothes",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "stall_books": {
+  "sprite": "props/stall_books",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "stall_pottery": {
+  "sprite": "props/stall_pottery",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "stall_spices": {
+  "sprite": "props/stall_spices",
+  "length": 80,
+  "width": 56,
+  "mass": 240,
+  "anchor": 80
+ },
+ "parasol_red": {
+  "sprite": "props/parasol_red",
+  "length": 56,
+  "width": 56,
+  "mass": 18
+ },
+ "parasol_green": {
+  "sprite": "props/parasol_green",
+  "length": 56,
+  "width": 56,
+  "mass": 18
+ },
+ "parasol_cream": {
+  "sprite": "props/parasol_cream",
+  "length": 56,
+  "width": 56,
+  "mass": 18
+ },
+ "parasol_blue": {
+  "sprite": "props/parasol_blue",
+  "length": 56,
+  "width": 56,
+  "mass": 18
+ },
+ "parasol_yellow": {
+  "sprite": "props/parasol_yellow",
+  "length": 56,
+  "width": 56,
+  "mass": 18
+ },
+ "parasol_orange": {
+  "sprite": "props/parasol_orange",
+  "length": 56,
+  "width": 56,
+  "mass": 18
+ },
+ "parasol_black": {
+  "sprite": "props/parasol_black",
+  "length": 56,
+  "width": 56,
+  "mass": 18
+ },
+ "parasol_beach_rainbow": {
+  "sprite": "props/parasol_beach_rainbow",
+  "length": 52,
+  "width": 52,
+  "mass": 18
+ },
+ "parasol_square": {
+  "sprite": "props/parasol_square",
+  "length": 60,
+  "width": 60,
+  "mass": 30
+ },
+ "cafe_set_round": {
+  "sprite": "props/cafe_set_round",
+  "length": 48,
+  "width": 48,
+  "mass": 35
+ },
+ "cafe_set_square": {
+  "sprite": "props/cafe_set_square",
+  "length": 22,
+  "width": 48,
+  "mass": 22
+ },
+ "cafe_set_bistro": {
+  "sprite": "props/cafe_set_bistro",
+  "length": 46,
+  "width": 22,
+  "mass": 20
+ },
+ "restaurant_table": {
+  "sprite": "props/restaurant_table",
+  "length": 60,
+  "width": 50,
+  "mass": 50
+ },
+ "beer_table": {
+  "sprite": "props/beer_table",
+  "length": 54,
+  "width": 44,
+  "mass": 70
+ },
+ "standing_table": {
+  "sprite": "props/standing_table",
+  "length": 20,
+  "width": 20,
+  "mass": 18
+ },
+ "barrel_table": {
+  "sprite": "props/barrel_table",
+  "length": 22,
+  "width": 22,
+  "mass": 60
+ },
+ "crate_apples": {
+  "sprite": "props/crate_apples",
+  "length": 28,
+  "width": 20,
+  "mass": 14
+ },
+ "crate_green_apples": {
+  "sprite": "props/crate_green_apples",
+  "length": 28,
+  "width": 20,
+  "mass": 14
+ },
+ "crate_oranges": {
+  "sprite": "props/crate_oranges",
+  "length": 28,
+  "width": 20,
+  "mass": 14
+ },
+ "crate_lemons": {
+  "sprite": "props/crate_lemons",
+  "length": 28,
+  "width": 20,
+  "mass": 14
+ },
+ "crate_aubergines": {
+  "sprite": "props/crate_aubergines",
+  "length": 28,
+  "width": 20,
+  "mass": 14
+ },
+ "crate_potatoes": {
+  "sprite": "props/crate_potatoes",
+  "length": 28,
+  "width": 20,
+  "mass": 14
+ },
+ "crate_bottles": {
+  "sprite": "props/crate_bottles",
+  "length": 28,
+  "width": 20,
+  "mass": 20
+ },
+ "crate_fish": {
+  "sprite": "props/crate_fish",
+  "length": 28,
+  "width": 20,
+  "mass": 16
+ },
+ "gelato_cart": {
+  "sprite": "props/gelato_cart",
+  "length": 52,
+  "width": 34,
+  "mass": 130
+ },
+ "hotdog_cart": {
+  "sprite": "props/hotdog_cart",
+  "length": 50,
+  "width": 32,
+  "mass": 120
+ },
+ "fountain": {
+  "sprite": "props/fountain",
+  "length": 124,
+  "width": 124,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fountain_square": {
+  "sprite": "props/fountain_square",
+  "length": 110,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "obelisk": {
+  "sprite": "props/obelisk",
+  "length": 64,
+  "width": 64,
+  "mass": 20000,
+  "fixed": true
+ },
+ "monument_rider": {
+  "sprite": "props/monument_rider",
+  "length": 84,
+  "width": 56,
+  "mass": 20000,
+  "fixed": true
+ },
+ "stage_small": {
+  "sprite": "props/stage_small",
+  "length": 170,
+  "width": 100,
+  "mass": 20000,
+  "fixed": true
+ },
+ "swing_set": {
+  "sprite": "props/swing_set",
+  "length": 88,
+  "width": 48,
+  "mass": 20000,
+  "fixed": true
+ },
+ "swing_nest": {
+  "sprite": "props/swing_nest",
+  "length": 70,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "slide_red": {
+  "sprite": "props/slide_red",
+  "length": 100,
+  "width": 30,
+  "mass": 20000,
+  "fixed": true
+ },
+ "slide_blue": {
+  "sprite": "props/slide_blue",
+  "length": 116,
+  "width": 30,
+  "mass": 20000,
+  "fixed": true
+ },
+ "climbing_tower": {
+  "sprite": "props/climbing_tower",
+  "length": 120,
+  "width": 84,
+  "mass": 20000,
+  "fixed": true
+ },
+ "climbing_dome": {
+  "sprite": "props/climbing_dome",
+  "length": 76,
+  "width": 76,
+  "mass": 20000,
+  "fixed": true
+ },
+ "seesaw": {
+  "sprite": "props/seesaw",
+  "length": 78,
+  "width": 16,
+  "mass": 20000,
+  "fixed": true
+ },
+ "merry_go_round": {
+  "sprite": "props/merry_go_round",
+  "length": 56,
+  "width": 56,
+  "mass": 20000,
+  "fixed": true
+ },
+ "sandpit": {
+  "sprite": "props/sandpit",
+  "length": 88,
+  "width": 88,
+  "mass": 1,
+  "flat": true
+ },
+ "trampoline": {
+  "sprite": "props/trampoline",
+  "length": 70,
+  "width": 70,
+  "mass": 20000,
+  "fixed": true
+ },
+ "trampoline_ground": {
+  "sprite": "props/trampoline_ground",
+  "length": 40,
+  "width": 40,
+  "mass": 1,
+  "flat": true
+ },
+ "balance_beams": {
+  "sprite": "props/balance_beams",
+  "length": 90,
+  "width": 40,
+  "mass": 20000,
+  "fixed": true
+ },
+ "play_train": {
+  "sprite": "props/play_train",
+  "length": 96,
+  "width": 28,
+  "mass": 20000,
+  "fixed": true
+ },
+ "table_tennis": {
+  "sprite": "props/table_tennis",
+  "length": 60,
+  "width": 36,
+  "mass": 110
+ },
+ "football_goal": {
+  "sprite": "props/football_goal",
+  "length": 34,
+  "width": 112,
+  "mass": 70,
+  "anchor": 60
+ },
+ "basketball_hoop": {
+  "sprite": "props/basketball_hoop",
+  "length": 40,
+  "width": 44,
+  "mass": 130,
+  "anchor": 120
+ },
+ "volleyball_net": {
+  "sprite": "props/volleyball_net",
+  "length": 14,
+  "width": 180,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tennis_net": {
+  "sprite": "props/tennis_net",
+  "length": 12,
+  "width": 220,
+  "mass": 20000,
+  "fixed": true
+ },
+ "umpire_chair": {
+  "sprite": "props/umpire_chair",
+  "length": 22,
+  "width": 26,
+  "mass": 30
+ },
+ "skate_quarter": {
+  "sprite": "props/skate_quarter",
+  "length": 60,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "skate_funbox": {
+  "sprite": "props/skate_funbox",
+  "length": 110,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "skate_rail": {
+  "sprite": "props/skate_rail",
+  "length": 70,
+  "width": 10,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pool": {
+  "sprite": "props/pool",
+  "length": 170,
+  "width": 100,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pool_round": {
+  "sprite": "props/pool_round",
+  "length": 90,
+  "width": 90,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pool_kids": {
+  "sprite": "props/pool_kids",
+  "length": 48,
+  "width": 48,
+  "mass": 40
+ },
+ "lounger_blue": {
+  "sprite": "props/lounger_blue",
+  "length": 44,
+  "width": 18,
+  "mass": 9
+ },
+ "lounger_red": {
+  "sprite": "props/lounger_red",
+  "length": 44,
+  "width": 18,
+  "mass": 9
+ },
+ "lounger_yellow": {
+  "sprite": "props/lounger_yellow",
+  "length": 44,
+  "width": 18,
+  "mass": 9
+ },
+ "bouncy_castle": {
+  "sprite": "props/bouncy_castle",
+  "length": 110,
+  "width": 110,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pallet": {
+  "sprite": "props/pallet",
+  "length": 28,
+  "width": 20,
+  "mass": 22
+ },
+ "pallet_stack": {
+  "sprite": "props/pallet_stack",
+  "length": 32,
+  "width": 24,
+  "mass": 120
+ },
+ "pallet_boxes": {
+  "sprite": "props/pallet_boxes",
+  "length": 28,
+  "width": 22,
+  "mass": 110
+ },
+ "pallet_bricks": {
+  "sprite": "props/pallet_bricks",
+  "length": 28,
+  "width": 22,
+  "mass": 900
+ },
+ "pallet_blocks": {
+  "sprite": "props/pallet_blocks",
+  "length": 28,
+  "width": 22,
+  "mass": 900
+ },
+ "pallet_wrapped": {
+  "sprite": "props/pallet_wrapped",
+  "length": 28,
+  "width": 22,
+  "mass": 400
+ },
+ "cement_bags": {
+  "sprite": "props/cement_bags",
+  "length": 30,
+  "width": 24,
+  "mass": 700
+ },
+ "cement_mixer": {
+  "sprite": "props/cement_mixer",
+  "length": 50,
+  "width": 34,
+  "mass": 170
+ },
+ "container_red": {
+  "sprite": "props/container_red",
+  "length": 122,
+  "width": 49,
+  "mass": 20000,
+  "fixed": true
+ },
+ "container_blue": {
+  "sprite": "props/container_blue",
+  "length": 122,
+  "width": 49,
+  "mass": 20000,
+  "fixed": true
+ },
+ "container_green": {
+  "sprite": "props/container_green",
+  "length": 122,
+  "width": 49,
+  "mass": 20000,
+  "fixed": true
+ },
+ "container_orange": {
+  "sprite": "props/container_orange",
+  "length": 122,
+  "width": 49,
+  "mass": 20000,
+  "fixed": true
+ },
+ "container_white": {
+  "sprite": "props/container_white",
+  "length": 122,
+  "width": 49,
+  "mass": 20000,
+  "fixed": true
+ },
+ "container_rusty": {
+  "sprite": "props/container_rusty",
+  "length": 122,
+  "width": 49,
+  "mass": 20000,
+  "fixed": true
+ },
+ "container_long_teal": {
+  "sprite": "props/container_long_teal",
+  "length": 244,
+  "width": 49,
+  "mass": 20000,
+  "fixed": true
+ },
+ "container_long_grey": {
+  "sprite": "props/container_long_grey",
+  "length": 244,
+  "width": 49,
+  "mass": 20000,
+  "fixed": true
+ },
+ "container_open": {
+  "sprite": "props/container_open",
+  "length": 122,
+  "width": 49,
+  "mass": 20000,
+  "fixed": true
+ },
+ "skip_rubble": {
+  "sprite": "props/skip_rubble",
+  "length": 104,
+  "width": 56,
+  "mass": 5200
+ },
+ "skip_planks": {
+  "sprite": "props/skip_planks",
+  "length": 104,
+  "width": 56,
+  "mass": 5200
+ },
+ "skip_garden_waste": {
+  "sprite": "props/skip_garden_waste",
+  "length": 104,
+  "width": 56,
+  "mass": 5200
+ },
+ "skip_soil": {
+  "sprite": "props/skip_soil",
+  "length": 104,
+  "width": 56,
+  "mass": 5200
+ },
+ "pipes_concrete": {
+  "sprite": "props/pipes_concrete",
+  "length": 96,
+  "width": 50,
+  "mass": 2600
+ },
+ "pipes_blue": {
+  "sprite": "props/pipes_blue",
+  "length": 110,
+  "width": 34,
+  "mass": 260
+ },
+ "steel_beams": {
+  "sprite": "props/steel_beams",
+  "length": 130,
+  "width": 34,
+  "mass": 2400
+ },
+ "rebar": {
+  "sprite": "props/rebar",
+  "length": 120,
+  "width": 26,
+  "mass": 900
+ },
+ "planks_stack": {
+  "sprite": "props/planks_stack",
+  "length": 110,
+  "width": 36,
+  "mass": 900
+ },
+ "cable_drum": {
+  "sprite": "props/cable_drum",
+  "length": 40,
+  "width": 40,
+  "mass": 140
+ },
+ "cable_drum_standing": {
+  "sprite": "props/cable_drum_standing",
+  "length": 26,
+  "width": 46,
+  "mass": 260
+ },
+ "barrier_red": {
+  "sprite": "props/barrier_red",
+  "length": 48,
+  "width": 12,
+  "mass": 16
+ },
+ "barrier_water_red": {
+  "sprite": "props/barrier_water_red",
+  "length": 44,
+  "width": 18,
+  "mass": 300
+ },
+ "barrier_water_white": {
+  "sprite": "props/barrier_water_white",
+  "length": 44,
+  "width": 18,
+  "mass": 300
+ },
+ "concrete_barrier": {
+  "sprite": "props/concrete_barrier",
+  "length": 64,
+  "width": 18,
+  "mass": 1500
+ },
+ "barrel_beacon": {
+  "sprite": "props/barrel_beacon",
+  "length": 18,
+  "width": 18,
+  "mass": 20
+ },
+ "cones_stack": {
+  "sprite": "props/cones_stack",
+  "length": 18,
+  "width": 18,
+  "mass": 14
+ },
+ "portable_toilet": {
+  "sprite": "props/portable_toilet",
+  "length": 30,
+  "width": 30,
+  "mass": 90
+ },
+ "site_office": {
+  "sprite": "props/site_office",
+  "length": 124,
+  "width": 52,
+  "mass": 20000,
+  "fixed": true
+ },
+ "generator": {
+  "sprite": "props/generator",
+  "length": 60,
+  "width": 32,
+  "mass": 900
+ },
+ "light_tower": {
+  "sprite": "props/light_tower",
+  "length": 60,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "scaffold": {
+  "sprite": "props/scaffold",
+  "length": 120,
+  "width": 26,
+  "mass": 20000,
+  "fixed": true
+ },
+ "ladder": {
+  "sprite": "props/ladder",
+  "length": 100,
+  "width": 14,
+  "mass": 12
+ },
+ "wheelbarrow": {
+  "sprite": "props/wheelbarrow",
+  "length": 44,
+  "width": 22,
+  "mass": 25
+ },
+ "tool_box": {
+  "sprite": "props/tool_box",
+  "length": 24,
+  "width": 14,
+  "mass": 18
+ },
+ "paint_buckets": {
+  "sprite": "props/paint_buckets",
+  "length": 30,
+  "width": 24,
+  "mass": 24
+ },
+ "tyres_stack": {
+  "sprite": "props/tyres_stack",
+  "length": 44,
+  "width": 42,
+  "mass": 60
+ },
+ "tyre": {
+  "sprite": "props/tyre",
+  "length": 24,
+  "width": 24,
+  "mass": 9
+ },
+ "tyre_wall": {
+  "sprite": "props/tyre_wall",
+  "length": 100,
+  "width": 24,
+  "mass": 160
+ },
+ "crane_base": {
+  "sprite": "props/crane_base",
+  "length": 90,
+  "width": 90,
+  "mass": 20000,
+  "fixed": true
+ },
+ "manhole_open": {
+  "sprite": "props/manhole_open",
+  "length": 60,
+  "width": 44,
+  "mass": 60,
+  "anchor": 60
+ },
+ "tank_white": {
+  "sprite": "props/tank_white",
+  "length": 96,
+  "width": 96,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tank_green": {
+  "sprite": "props/tank_green",
+  "length": 80,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tank_steel": {
+  "sprite": "props/tank_steel",
+  "length": 112,
+  "width": 112,
+  "mass": 20000,
+  "fixed": true
+ },
+ "silo_steel": {
+  "sprite": "props/silo_steel",
+  "length": 64,
+  "width": 64,
+  "mass": 20000,
+  "fixed": true
+ },
+ "silos_double": {
+  "sprite": "props/silos_double",
+  "length": 120,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "gas_tank": {
+  "sprite": "props/gas_tank",
+  "length": 110,
+  "width": 40,
+  "mass": 20000,
+  "fixed": true
+ },
+ "gas_bottles": {
+  "sprite": "props/gas_bottles",
+  "length": 40,
+  "width": 28,
+  "mass": 260
+ },
+ "drum_blue": {
+  "sprite": "props/drum_blue",
+  "length": 24,
+  "width": 24,
+  "mass": 110
+ },
+ "drum_red": {
+  "sprite": "props/drum_red",
+  "length": 24,
+  "width": 24,
+  "mass": 110
+ },
+ "drum_green": {
+  "sprite": "props/drum_green",
+  "length": 24,
+  "width": 24,
+  "mass": 110
+ },
+ "drum_yellow": {
+  "sprite": "props/drum_yellow",
+  "length": 24,
+  "width": 24,
+  "mass": 110
+ },
+ "drum_rusty": {
+  "sprite": "props/drum_rusty",
+  "length": 24,
+  "width": 24,
+  "mass": 110
+ },
+ "drum_fire": {
+  "sprite": "props/drum_fire",
+  "length": 26,
+  "width": 26,
+  "mass": 80
+ },
+ "drums_pallet": {
+  "sprite": "props/drums_pallet",
+  "length": 50,
+  "width": 50,
+  "mass": 460
+ },
+ "drums_fallen": {
+  "sprite": "props/drums_fallen",
+  "length": 60,
+  "width": 44,
+  "mass": 200
+ },
+ "ibc_tank": {
+  "sprite": "props/ibc_tank",
+  "length": 44,
+  "width": 36,
+  "mass": 700
+ },
+ "transformer": {
+  "sprite": "props/transformer",
+  "length": 80,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pipe_straight": {
+  "sprite": "props/pipe_straight",
+  "length": 100,
+  "width": 14,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pipe_corner": {
+  "sprite": "props/pipe_corner",
+  "length": 60,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pipe_valve": {
+  "sprite": "props/pipe_valve",
+  "length": 60,
+  "width": 34,
+  "mass": 20000,
+  "fixed": true
+ },
+ "conveyor": {
+  "sprite": "props/conveyor",
+  "length": 150,
+  "width": 28,
+  "mass": 20000,
+  "fixed": true
+ },
+ "heap_coal": {
+  "sprite": "props/heap_coal",
+  "length": 90,
+  "width": 74,
+  "mass": 20000,
+  "fixed": true
+ },
+ "scrap_heap": {
+  "sprite": "props/scrap_heap",
+  "length": 110,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "car_cubes": {
+  "sprite": "props/car_cubes",
+  "length": 60,
+  "width": 46,
+  "mass": 2600
+ },
+ "cooling_tower": {
+  "sprite": "props/cooling_tower",
+  "length": 150,
+  "width": 150,
+  "mass": 20000,
+  "fixed": true
+ },
+ "chimney_round": {
+  "sprite": "props/chimney_round",
+  "length": 44,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pump_unit": {
+  "sprite": "props/pump_unit",
+  "length": 70,
+  "width": 40,
+  "mass": 20000,
+  "fixed": true
+ },
+ "weighbridge": {
+  "sprite": "props/weighbridge",
+  "length": 200,
+  "width": 64,
+  "mass": 1,
+  "flat": true
+ },
+ "loading_dock": {
+  "sprite": "props/loading_dock",
+  "length": 90,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "ac_unit": {
+  "sprite": "props/ac_unit",
+  "length": 40,
+  "width": 32,
+  "mass": 20000,
+  "fixed": true
+ },
+ "ac_unit_double": {
+  "sprite": "props/ac_unit_double",
+  "length": 70,
+  "width": 36,
+  "mass": 20000,
+  "fixed": true
+ },
+ "vent_pipe": {
+  "sprite": "props/vent_pipe",
+  "length": 14,
+  "width": 14,
+  "mass": 20000,
+  "fixed": true
+ },
+ "vent_turbine": {
+  "sprite": "props/vent_turbine",
+  "length": 22,
+  "width": 22,
+  "mass": 20000,
+  "fixed": true
+ },
+ "duct": {
+  "sprite": "props/duct",
+  "length": 90,
+  "width": 40,
+  "mass": 20000,
+  "fixed": true
+ },
+ "solar_panel": {
+  "sprite": "props/solar_panel",
+  "length": 52,
+  "width": 34,
+  "mass": 20000,
+  "fixed": true
+ },
+ "solar_row": {
+  "sprite": "props/solar_row",
+  "length": 160,
+  "width": 36,
+  "mass": 20000,
+  "fixed": true
+ },
+ "satellite_dish": {
+  "sprite": "props/satellite_dish",
+  "length": 34,
+  "width": 34,
+  "mass": 20000,
+  "fixed": true
+ },
+ "satellite_large": {
+  "sprite": "props/satellite_large",
+  "length": 90,
+  "width": 90,
+  "mass": 20000,
+  "fixed": true
+ },
+ "antenna_mast": {
+  "sprite": "props/antenna_mast",
+  "length": 60,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "cell_tower": {
+  "sprite": "props/cell_tower",
+  "length": 70,
+  "width": 70,
+  "mass": 20000,
+  "fixed": true
+ },
+ "skylight_dome": {
+  "sprite": "props/skylight_dome",
+  "length": 32,
+  "width": 32,
+  "mass": 20000,
+  "fixed": true
+ },
+ "skylight_pyramid": {
+  "sprite": "props/skylight_pyramid",
+  "length": 44,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "skylight_long": {
+  "sprite": "props/skylight_long",
+  "length": 120,
+  "width": 30,
+  "mass": 20000,
+  "fixed": true
+ },
+ "chimney_brick": {
+  "sprite": "props/chimney_brick",
+  "length": 24,
+  "width": 18,
+  "mass": 20000,
+  "fixed": true
+ },
+ "water_tank_wood": {
+  "sprite": "props/water_tank_wood",
+  "length": 70,
+  "width": 70,
+  "mass": 20000,
+  "fixed": true
+ },
+ "stair_head": {
+  "sprite": "props/stair_head",
+  "length": 64,
+  "width": 48,
+  "mass": 20000,
+  "fixed": true
+ },
+ "helipad": {
+  "sprite": "props/helipad",
+  "length": 200,
+  "width": 200,
+  "mass": 1,
+  "flat": true
+ },
+ "roof_garden_bed": {
+  "sprite": "props/roof_garden_bed",
+  "length": 80,
+  "width": 34,
+  "mass": 20000,
+  "fixed": true
+ },
+ "jacuzzi": {
+  "sprite": "props/jacuzzi",
+  "length": 48,
+  "width": 48,
+  "mass": 20000,
+  "fixed": true
+ },
+ "hay_bale_round": {
+  "sprite": "props/hay_bale_round",
+  "length": 34,
+  "width": 30,
+  "mass": 300
+ },
+ "hay_bale_wrapped": {
+  "sprite": "props/hay_bale_wrapped",
+  "length": 34,
+  "width": 30,
+  "mass": 500
+ },
+ "hay_bales_square": {
+  "sprite": "props/hay_bales_square",
+  "length": 66,
+  "width": 44,
+  "mass": 180
+ },
+ "hay_heap": {
+  "sprite": "props/hay_heap",
+  "length": 60,
+  "width": 54,
+  "mass": 90
+ },
+ "manure_heap": {
+  "sprite": "props/manure_heap",
+  "length": 80,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "water_trough": {
+  "sprite": "props/water_trough",
+  "length": 56,
+  "width": 24,
+  "mass": 110
+ },
+ "feed_trough": {
+  "sprite": "props/feed_trough",
+  "length": 80,
+  "width": 24,
+  "mass": 90
+ },
+ "feed_rack": {
+  "sprite": "props/feed_rack",
+  "length": 60,
+  "width": 60,
+  "mass": 160
+ },
+ "well": {
+  "sprite": "props/well",
+  "length": 48,
+  "width": 48,
+  "mass": 20000,
+  "fixed": true
+ },
+ "scarecrow": {
+  "sprite": "props/scarecrow",
+  "length": 50,
+  "width": 34,
+  "mass": 12,
+  "anchor": 60
+ },
+ "beehives": {
+  "sprite": "props/beehives",
+  "length": 74,
+  "width": 26,
+  "mass": 80
+ },
+ "chicken_coop": {
+  "sprite": "props/chicken_coop",
+  "length": 80,
+  "width": 56,
+  "mass": 20000,
+  "fixed": true
+ },
+ "rabbit_hutch": {
+  "sprite": "props/rabbit_hutch",
+  "length": 54,
+  "width": 26,
+  "mass": 40
+ },
+ "dog_house": {
+  "sprite": "props/dog_house",
+  "length": 40,
+  "width": 34,
+  "mass": 35
+ },
+ "milk_churns": {
+  "sprite": "props/milk_churns",
+  "length": 34,
+  "width": 20,
+  "mass": 60
+ },
+ "corn_crib": {
+  "sprite": "props/corn_crib",
+  "length": 90,
+  "width": 36,
+  "mass": 20000,
+  "fixed": true
+ },
+ "field_cabbage": {
+  "sprite": "props/field_cabbage",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "field_lettuce": {
+  "sprite": "props/field_lettuce",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "field_potato": {
+  "sprite": "props/field_potato",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "field_wheat": {
+  "sprite": "props/field_wheat",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "field_corn": {
+  "sprite": "props/field_corn",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "field_sunflower": {
+  "sprite": "props/field_sunflower",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "field_lavender": {
+  "sprite": "props/field_lavender",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "field_vineyard": {
+  "sprite": "props/field_vineyard",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "field_ploughed": {
+  "sprite": "props/field_ploughed",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "field_strawberry": {
+  "sprite": "props/field_strawberry",
+  "length": 80,
+  "width": 80,
+  "mass": 1,
+  "flat": true
+ },
+ "shed_brown": {
+  "sprite": "props/shed_brown",
+  "length": 76,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "shed_felt": {
+  "sprite": "props/shed_felt",
+  "length": 60,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "greenhouse": {
+  "sprite": "props/greenhouse",
+  "length": 100,
+  "width": 64,
+  "mass": 20000,
+  "fixed": true
+ },
+ "polytunnel": {
+  "sprite": "props/polytunnel",
+  "length": 160,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "grill_kettle": {
+  "sprite": "props/grill_kettle",
+  "length": 24,
+  "width": 24,
+  "mass": 20
+ },
+ "grill_gas": {
+  "sprite": "props/grill_gas",
+  "length": 44,
+  "width": 24,
+  "mass": 60
+ },
+ "pizza_oven": {
+  "sprite": "props/pizza_oven",
+  "length": 44,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bed_salad": {
+  "sprite": "props/bed_salad",
+  "length": 80,
+  "width": 30,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bed_carrots": {
+  "sprite": "props/bed_carrots",
+  "length": 80,
+  "width": 30,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bed_tomatoes": {
+  "sprite": "props/bed_tomatoes",
+  "length": 80,
+  "width": 30,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bed_herbs": {
+  "sprite": "props/bed_herbs",
+  "length": 80,
+  "width": 30,
+  "mass": 20000,
+  "fixed": true
+ },
+ "compost": {
+  "sprite": "props/compost",
+  "length": 34,
+  "width": 34,
+  "mass": 200
+ },
+ "rain_barrel": {
+  "sprite": "props/rain_barrel",
+  "length": 24,
+  "width": 24,
+  "mass": 220
+ },
+ "watering_can": {
+  "sprite": "props/watering_can",
+  "length": 24,
+  "width": 12,
+  "mass": 4
+ },
+ "garden_hose": {
+  "sprite": "props/garden_hose",
+  "length": 36,
+  "width": 36,
+  "mass": 1,
+  "flat": true
+ },
+ "lawn_mower": {
+  "sprite": "props/lawn_mower",
+  "length": 48,
+  "width": 26,
+  "mass": 30
+ },
+ "garden_set": {
+  "sprite": "props/garden_set",
+  "length": 70,
+  "width": 56,
+  "mass": 70
+ },
+ "hammock": {
+  "sprite": "props/hammock",
+  "length": 110,
+  "width": 46,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pergola": {
+  "sprite": "props/pergola",
+  "length": 90,
+  "width": 74,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pavilion": {
+  "sprite": "props/pavilion",
+  "length": 100,
+  "width": 100,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pond": {
+  "sprite": "props/pond",
+  "length": 110,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bird_bath": {
+  "sprite": "props/bird_bath",
+  "length": 24,
+  "width": 24,
+  "mass": 60
+ },
+ "sundial": {
+  "sprite": "props/sundial",
+  "length": 26,
+  "width": 26,
+  "mass": 90
+ },
+ "clothes_dryer": {
+  "sprite": "props/clothes_dryer",
+  "length": 66,
+  "width": 66,
+  "mass": 18,
+  "anchor": 60
+ },
+ "clothes_line": {
+  "sprite": "props/clothes_line",
+  "length": 130,
+  "width": 24,
+  "mass": 20000,
+  "fixed": true
+ },
+ "firewood_stack": {
+  "sprite": "props/firewood_stack",
+  "length": 74,
+  "width": 26,
+  "mass": 500
+ },
+ "chopping_block": {
+  "sprite": "props/chopping_block",
+  "length": 30,
+  "width": 26,
+  "mass": 70
+ },
+ "terracotta_pots": {
+  "sprite": "props/terracotta_pots",
+  "length": 48,
+  "width": 20,
+  "mass": 24
+ },
+ "bush_green": {
+  "sprite": "props/bush_green",
+  "length": 38,
+  "width": 38,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_dark": {
+  "sprite": "props/bush_dark",
+  "length": 44,
+  "width": 44,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_light": {
+  "sprite": "props/bush_light",
+  "length": 34,
+  "width": 34,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_small": {
+  "sprite": "props/bush_small",
+  "length": 24,
+  "width": 24,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_large": {
+  "sprite": "props/bush_large",
+  "length": 56,
+  "width": 56,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_red_berries": {
+  "sprite": "props/bush_red_berries",
+  "length": 38,
+  "width": 38,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_roses_red": {
+  "sprite": "props/bush_roses_red",
+  "length": 36,
+  "width": 36,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_roses_white": {
+  "sprite": "props/bush_roses_white",
+  "length": 36,
+  "width": 36,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_hydrangea_blue": {
+  "sprite": "props/bush_hydrangea_blue",
+  "length": 38,
+  "width": 38,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_hydrangea_pink": {
+  "sprite": "props/bush_hydrangea_pink",
+  "length": 38,
+  "width": 38,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_lavender": {
+  "sprite": "props/bush_lavender",
+  "length": 30,
+  "width": 30,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_oleander": {
+  "sprite": "props/bush_oleander",
+  "length": 46,
+  "width": 46,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_rhododendron": {
+  "sprite": "props/bush_rhododendron",
+  "length": 50,
+  "width": 50,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_forsythia": {
+  "sprite": "props/bush_forsythia",
+  "length": 42,
+  "width": 42,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_autumn": {
+  "sprite": "props/bush_autumn",
+  "length": 40,
+  "width": 40,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_snowy": {
+  "sprite": "props/bush_snowy",
+  "length": 40,
+  "width": 40,
+  "mass": 8,
+  "anchor": 60
+ },
+ "bush_dry": {
+  "sprite": "props/bush_dry",
+  "length": 36,
+  "width": 36,
+  "mass": 8,
+  "anchor": 60
+ },
+ "hedge_long": {
+  "sprite": "props/hedge_long",
+  "length": 80,
+  "width": 20,
+  "mass": 20000,
+  "fixed": true
+ },
+ "hedge_long_v": {
+  "sprite": "props/hedge_long_v",
+  "length": 20,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "hedge_cube": {
+  "sprite": "props/hedge_cube",
+  "length": 40,
+  "width": 40,
+  "mass": 20000,
+  "fixed": true
+ },
+ "topiary_ball": {
+  "sprite": "props/topiary_ball",
+  "length": 28,
+  "width": 28,
+  "mass": 40
+ },
+ "topiary_cone": {
+  "sprite": "props/topiary_cone",
+  "length": 30,
+  "width": 30,
+  "mass": 50
+ },
+ "topiary_spiral": {
+  "sprite": "props/topiary_spiral",
+  "length": 34,
+  "width": 34,
+  "mass": 60
+ },
+ "cactus_round": {
+  "sprite": "props/cactus_round",
+  "length": 26,
+  "width": 26,
+  "mass": 40
+ },
+ "agave": {
+  "sprite": "props/agave",
+  "length": 44,
+  "width": 44,
+  "mass": 30
+ },
+ "fern": {
+  "sprite": "props/fern",
+  "length": 46,
+  "width": 46,
+  "mass": 5
+ },
+ "grass_tuft": {
+  "sprite": "props/grass_tuft",
+  "length": 26,
+  "width": 26,
+  "mass": 1,
+  "flat": true
+ },
+ "grass_dry": {
+  "sprite": "props/grass_dry",
+  "length": 28,
+  "width": 28,
+  "mass": 1,
+  "flat": true
+ },
+ "patch_poppies": {
+  "sprite": "props/patch_poppies",
+  "length": 44,
+  "width": 36,
+  "mass": 1,
+  "flat": true
+ },
+ "patch_daisies": {
+  "sprite": "props/patch_daisies",
+  "length": 44,
+  "width": 36,
+  "mass": 1,
+  "flat": true
+ },
+ "patch_dandelions": {
+  "sprite": "props/patch_dandelions",
+  "length": 44,
+  "width": 36,
+  "mass": 1,
+  "flat": true
+ },
+ "patch_cornflowers": {
+  "sprite": "props/patch_cornflowers",
+  "length": 44,
+  "width": 36,
+  "mass": 1,
+  "flat": true
+ },
+ "patch_tulips": {
+  "sprite": "props/patch_tulips",
+  "length": 60,
+  "width": 40,
+  "mass": 1,
+  "flat": true
+ },
+ "patch_clover": {
+  "sprite": "props/patch_clover",
+  "length": 44,
+  "width": 36,
+  "mass": 1,
+  "flat": true
+ },
+ "flowerbed_round": {
+  "sprite": "props/flowerbed_round",
+  "length": 84,
+  "width": 84,
+  "mass": 1,
+  "flat": true
+ },
+ "flowerbed_round_blue": {
+  "sprite": "props/flowerbed_round_blue",
+  "length": 70,
+  "width": 70,
+  "mass": 1,
+  "flat": true
+ },
+ "flowerbed_long": {
+  "sprite": "props/flowerbed_long",
+  "length": 100,
+  "width": 32,
+  "mass": 1,
+  "flat": true
+ },
+ "flowerbed_long_red": {
+  "sprite": "props/flowerbed_long_red",
+  "length": 100,
+  "width": 32,
+  "mass": 1,
+  "flat": true
+ },
+ "flowerbed_square": {
+  "sprite": "props/flowerbed_square",
+  "length": 60,
+  "width": 60,
+  "mass": 1,
+  "flat": true
+ },
+ "rock_large": {
+  "sprite": "props/rock_large",
+  "length": 70,
+  "width": 58,
+  "mass": 20000,
+  "fixed": true
+ },
+ "rock_grey": {
+  "sprite": "props/rock_grey",
+  "length": 40,
+  "width": 34,
+  "mass": 900
+ },
+ "rock_small": {
+  "sprite": "props/rock_small",
+  "length": 22,
+  "width": 18,
+  "mass": 60
+ },
+ "rock_dark": {
+  "sprite": "props/rock_dark",
+  "length": 46,
+  "width": 38,
+  "mass": 1200
+ },
+ "rock_mossy": {
+  "sprite": "props/rock_mossy",
+  "length": 50,
+  "width": 42,
+  "mass": 1300
+ },
+ "rock_sand": {
+  "sprite": "props/rock_sand",
+  "length": 48,
+  "width": 38,
+  "mass": 1000
+ },
+ "rock_red": {
+  "sprite": "props/rock_red",
+  "length": 54,
+  "width": 44,
+  "mass": 1400
+ },
+ "rock_snowy": {
+  "sprite": "props/rock_snowy",
+  "length": 46,
+  "width": 38,
+  "mass": 1000
+ },
+ "rocks_group": {
+  "sprite": "props/rocks_group",
+  "length": 74,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "stump": {
+  "sprite": "props/stump",
+  "length": 36,
+  "width": 36,
+  "mass": 20000,
+  "fixed": true
+ },
+ "log": {
+  "sprite": "props/log",
+  "length": 100,
+  "width": 20,
+  "mass": 340
+ },
+ "log_birch": {
+  "sprite": "props/log_birch",
+  "length": 90,
+  "width": 16,
+  "mass": 240
+ },
+ "log_pile": {
+  "sprite": "props/log_pile",
+  "length": 120,
+  "width": 66,
+  "mass": 3200
+ },
+ "tree_fallen": {
+  "sprite": "props/tree_fallen",
+  "length": 170,
+  "width": 90,
+  "mass": 20000,
+  "fixed": true
+ },
+ "branches": {
+  "sprite": "props/branches",
+  "length": 50,
+  "width": 40,
+  "mass": 30
+ },
+ "heap_soil": {
+  "sprite": "props/heap_soil",
+  "length": 80,
+  "width": 66,
+  "mass": 20000,
+  "fixed": true
+ },
+ "heap_sand": {
+  "sprite": "props/heap_sand",
+  "length": 80,
+  "width": 66,
+  "mass": 20000,
+  "fixed": true
+ },
+ "heap_gravel": {
+  "sprite": "props/heap_gravel",
+  "length": 80,
+  "width": 66,
+  "mass": 20000,
+  "fixed": true
+ },
+ "heap_snow": {
+  "sprite": "props/heap_snow",
+  "length": 80,
+  "width": 66,
+  "mass": 20000,
+  "fixed": true
+ },
+ "heap_leaves": {
+  "sprite": "props/heap_leaves",
+  "length": 60,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pebbles": {
+  "sprite": "props/pebbles",
+  "length": 44,
+  "width": 34,
+  "mass": 1,
+  "flat": true
+ },
+ "fence_picket": {
+  "sprite": "props/fence_picket",
+  "length": 80,
+  "width": 8,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_picket_v": {
+  "sprite": "props/fence_picket_v",
+  "length": 8,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_planks": {
+  "sprite": "props/fence_planks",
+  "length": 80,
+  "width": 8,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_planks_v": {
+  "sprite": "props/fence_planks_v",
+  "length": 8,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_ranch": {
+  "sprite": "props/fence_ranch",
+  "length": 80,
+  "width": 10,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_ranch_v": {
+  "sprite": "props/fence_ranch_v",
+  "length": 10,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_iron": {
+  "sprite": "props/fence_iron",
+  "length": 80,
+  "width": 12,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_iron_v": {
+  "sprite": "props/fence_iron_v",
+  "length": 12,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_mesh": {
+  "sprite": "props/fence_mesh",
+  "length": 80,
+  "width": 8,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_mesh_v": {
+  "sprite": "props/fence_mesh_v",
+  "length": 8,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_razor": {
+  "sprite": "props/fence_razor",
+  "length": 80,
+  "width": 14,
+  "mass": 20000,
+  "fixed": true
+ },
+ "fence_razor_v": {
+  "sprite": "props/fence_razor_v",
+  "length": 14,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_capped": {
+  "sprite": "props/wall_capped",
+  "length": 80,
+  "width": 14,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_capped_v": {
+  "sprite": "props/wall_capped_v",
+  "length": 14,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_brick": {
+  "sprite": "props/wall_brick",
+  "length": 80,
+  "width": 12,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_brick_v": {
+  "sprite": "props/wall_brick_v",
+  "length": 12,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_concrete": {
+  "sprite": "props/wall_concrete",
+  "length": 80,
+  "width": 12,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_concrete_v": {
+  "sprite": "props/wall_concrete_v",
+  "length": 12,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_hedge_stone": {
+  "sprite": "props/wall_hedge_stone",
+  "length": 80,
+  "width": 16,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_hedge_stone_v": {
+  "sprite": "props/wall_hedge_stone_v",
+  "length": 16,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_dry_stone": {
+  "sprite": "props/wall_dry_stone",
+  "length": 80,
+  "width": 16,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wall_dry_stone_v": {
+  "sprite": "props/wall_dry_stone_v",
+  "length": 16,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "gate_garden": {
+  "sprite": "props/gate_garden",
+  "length": 50,
+  "width": 10,
+  "mass": 25,
+  "anchor": 80
+ },
+ "gate_garden_v": {
+  "sprite": "props/gate_garden_v",
+  "length": 10,
+  "width": 50,
+  "mass": 25,
+  "anchor": 80
+ },
+ "gate_steel": {
+  "sprite": "props/gate_steel",
+  "length": 120,
+  "width": 14,
+  "mass": 20000,
+  "fixed": true
+ },
+ "gate_steel_v": {
+  "sprite": "props/gate_steel_v",
+  "length": 14,
+  "width": 120,
+  "mass": 20000,
+  "fixed": true
+ },
+ "gate_boom": {
+  "sprite": "props/gate_boom",
+  "length": 120,
+  "width": 22,
+  "mass": 20000,
+  "fixed": true
+ },
+ "gate_booth": {
+  "sprite": "props/gate_booth",
+  "length": 50,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "arch_roses": {
+  "sprite": "props/arch_roses",
+  "length": 64,
+  "width": 24,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_rowing": {
+  "sprite": "props/boat_rowing",
+  "length": 84,
+  "width": 32,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_rowing_blue": {
+  "sprite": "props/boat_rowing_blue",
+  "length": 84,
+  "width": 32,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_motor": {
+  "sprite": "props/boat_motor",
+  "length": 124,
+  "width": 46,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_speed": {
+  "sprite": "props/boat_speed",
+  "length": 130,
+  "width": 38,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_sailing": {
+  "sprite": "props/boat_sailing",
+  "length": 150,
+  "width": 48,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_catamaran": {
+  "sprite": "props/boat_catamaran",
+  "length": 140,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_fishing": {
+  "sprite": "props/boat_fishing",
+  "length": 170,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_barge": {
+  "sprite": "props/boat_barge",
+  "length": 240,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_kayak_yellow": {
+  "sprite": "props/boat_kayak_yellow",
+  "length": 84,
+  "width": 16,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_canoe": {
+  "sprite": "props/boat_canoe",
+  "length": 96,
+  "width": 24,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_pedal": {
+  "sprite": "props/boat_pedal",
+  "length": 72,
+  "width": 46,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_dinghy": {
+  "sprite": "props/boat_dinghy",
+  "length": 78,
+  "width": 38,
+  "mass": 20000,
+  "fixed": true
+ },
+ "boat_jetski": {
+  "sprite": "props/boat_jetski",
+  "length": 50,
+  "width": 20,
+  "mass": 20000,
+  "fixed": true
+ },
+ "jetty_long": {
+  "sprite": "props/jetty_long",
+  "length": 140,
+  "width": 40,
+  "mass": 20000,
+  "fixed": true
+ },
+ "jetty_end": {
+  "sprite": "props/jetty_end",
+  "length": 60,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "pontoon": {
+  "sprite": "props/pontoon",
+  "length": 100,
+  "width": 44,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bollard_mooring": {
+  "sprite": "props/bollard_mooring",
+  "length": 26,
+  "width": 26,
+  "mass": 20000,
+  "fixed": true
+ },
+ "buoy_red": {
+  "sprite": "props/buoy_red",
+  "length": 26,
+  "width": 26,
+  "mass": 20000,
+  "fixed": true
+ },
+ "buoy_green": {
+  "sprite": "props/buoy_green",
+  "length": 26,
+  "width": 26,
+  "mass": 20000,
+  "fixed": true
+ },
+ "life_ring": {
+  "sprite": "props/life_ring",
+  "length": 26,
+  "width": 26,
+  "mass": 3
+ },
+ "lobster_pots": {
+  "sprite": "props/lobster_pots",
+  "length": 60,
+  "width": 44,
+  "mass": 60
+ },
+ "nets_pile": {
+  "sprite": "props/nets_pile",
+  "length": 60,
+  "width": 48,
+  "mass": 120
+ },
+ "rope_coil": {
+  "sprite": "props/rope_coil",
+  "length": 26,
+  "width": 26,
+  "mass": 14
+ },
+ "anchor": {
+  "sprite": "props/anchor",
+  "length": 44,
+  "width": 36,
+  "mass": 400
+ },
+ "lighthouse": {
+  "sprite": "props/lighthouse",
+  "length": 90,
+  "width": 90,
+  "mass": 20000,
+  "fixed": true
+ },
+ "harbour_crane": {
+  "sprite": "props/harbour_crane",
+  "length": 180,
+  "width": 90,
+  "mass": 20000,
+  "fixed": true
+ },
+ "buffer_stop": {
+  "sprite": "props/buffer_stop",
+  "length": 34,
+  "width": 48,
+  "mass": 20000,
+  "fixed": true
+ },
+ "level_crossing_gate": {
+  "sprite": "props/level_crossing_gate",
+  "length": 110,
+  "width": 18,
+  "mass": 20000,
+  "fixed": true
+ },
+ "platform_shelter": {
+  "sprite": "props/platform_shelter",
+  "length": 180,
+  "width": 50,
+  "mass": 20000,
+  "fixed": true
+ },
+ "platform_bench": {
+  "sprite": "props/platform_bench",
+  "length": 60,
+  "width": 24,
+  "mass": 90,
+  "anchor": 160
+ },
+ "ticket_machine": {
+  "sprite": "props/ticket_machine",
+  "length": 22,
+  "width": 18,
+  "mass": 240,
+  "anchor": 240
+ },
+ "sleepers_stack": {
+  "sprite": "props/sleepers_stack",
+  "length": 70,
+  "width": 46,
+  "mass": 2200
+ },
+ "rails_stack": {
+  "sprite": "props/rails_stack",
+  "length": 160,
+  "width": 26,
+  "mass": 4000
+ },
+ "handcar": {
+  "sprite": "props/handcar",
+  "length": 58,
+  "width": 40,
+  "mass": 420
+ },
+ "wagon_box": {
+  "sprite": "props/wagon_box",
+  "length": 210,
+  "width": 58,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wagon_coal": {
+  "sprite": "props/wagon_coal",
+  "length": 200,
+  "width": 58,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wagon_tank": {
+  "sprite": "props/wagon_tank",
+  "length": 200,
+  "width": 58,
+  "mass": 20000,
+  "fixed": true
+ },
+ "wagon_flat_containers": {
+  "sprite": "props/wagon_flat_containers",
+  "length": 270,
+  "width": 58,
+  "mass": 20000,
+  "fixed": true
+ },
+ "plane_small": {
+  "sprite": "props/plane_small",
+  "length": 170,
+  "width": 200,
+  "mass": 20000,
+  "fixed": true
+ },
+ "helicopter": {
+  "sprite": "props/helicopter",
+  "length": 190,
+  "width": 150,
+  "mass": 20000,
+  "fixed": true
+ },
+ "windsock": {
+  "sprite": "props/windsock",
+  "length": 60,
+  "width": 30,
+  "mass": 20000,
+  "fixed": true
+ },
+ "airstairs": {
+  "sprite": "props/airstairs",
+  "length": 76,
+  "width": 34,
+  "mass": 20000,
+  "fixed": true
+ },
+ "sandbags_wall": {
+  "sprite": "props/sandbags_wall",
+  "length": 90,
+  "width": 22,
+  "mass": 20000,
+  "fixed": true
+ },
+ "sandbags_nest": {
+  "sprite": "props/sandbags_nest",
+  "length": 84,
+  "width": 84,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tent_olive": {
+  "sprite": "props/tent_olive",
+  "length": 130,
+  "width": 90,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tent_medical": {
+  "sprite": "props/tent_medical",
+  "length": 100,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "camo_net": {
+  "sprite": "props/camo_net",
+  "length": 130,
+  "width": 110,
+  "mass": 20000,
+  "fixed": true
+ },
+ "watchtower": {
+  "sprite": "props/watchtower",
+  "length": 70,
+  "width": 70,
+  "mass": 20000,
+  "fixed": true
+ },
+ "spike_strip": {
+  "sprite": "props/spike_strip",
+  "length": 110,
+  "width": 14,
+  "mass": 12
+ },
+ "police_barrier": {
+  "sprite": "props/police_barrier",
+  "length": 52,
+  "width": 16,
+  "mass": 18
+ },
+ "tank_trap": {
+  "sprite": "props/tank_trap",
+  "length": 40,
+  "width": 40,
+  "mass": 20000,
+  "fixed": true
+ },
+ "concrete_block": {
+  "sprite": "props/concrete_block",
+  "length": 40,
+  "width": 40,
+  "mass": 3800
+ },
+ "crates_military": {
+  "sprite": "props/crates_military",
+  "length": 60,
+  "width": 46,
+  "mass": 320
+ },
+ "jerrycans": {
+  "sprite": "props/jerrycans",
+  "length": 40,
+  "width": 22,
+  "mass": 50
+ },
+ "army_truck": {
+  "sprite": "props/army_truck",
+  "length": 160,
+  "width": 52,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tank": {
+  "sprite": "props/tank",
+  "length": 180,
+  "width": 90,
+  "mass": 20000,
+  "fixed": true
+ },
+ "snowman": {
+  "sprite": "props/snowman",
+  "length": 34,
+  "width": 34,
+  "mass": 80
+ },
+ "sledge": {
+  "sprite": "props/sledge",
+  "length": 46,
+  "width": 22,
+  "mass": 6
+ },
+ "igloo": {
+  "sprite": "props/igloo",
+  "length": 84,
+  "width": 64,
+  "mass": 20000,
+  "fixed": true
+ },
+ "xmas_stall_gluhwein": {
+  "sprite": "props/xmas_stall_gluhwein",
+  "length": 86,
+  "width": 62,
+  "mass": 20000,
+  "fixed": true
+ },
+ "xmas_stall_gingerbread": {
+  "sprite": "props/xmas_stall_gingerbread",
+  "length": 86,
+  "width": 62,
+  "mass": 20000,
+  "fixed": true
+ },
+ "xmas_stall_baubles": {
+  "sprite": "props/xmas_stall_baubles",
+  "length": 86,
+  "width": 62,
+  "mass": 20000,
+  "fixed": true
+ },
+ "presents": {
+  "sprite": "props/presents",
+  "length": 44,
+  "width": 34,
+  "mass": 8
+ },
+ "advent_wreath": {
+  "sprite": "props/advent_wreath",
+  "length": 60,
+  "width": 60,
+  "mass": 20000,
+  "fixed": true
+ },
+ "ice_rink": {
+  "sprite": "props/ice_rink",
+  "length": 200,
+  "width": 120,
+  "mass": 20000,
+  "fixed": true
+ },
+ "grit_box": {
+  "sprite": "props/grit_box",
+  "length": 40,
+  "width": 26,
+  "mass": 260
+ },
+ "carousel": {
+  "sprite": "props/carousel",
+  "length": 150,
+  "width": 150,
+  "mass": 20000,
+  "fixed": true
+ },
+ "bumper_car_red": {
+  "sprite": "props/bumper_car_red",
+  "length": 40,
+  "width": 28,
+  "mass": 180
+ },
+ "bumper_car_blue": {
+  "sprite": "props/bumper_car_blue",
+  "length": 40,
+  "width": 28,
+  "mass": 180
+ },
+ "circus_tent": {
+  "sprite": "props/circus_tent",
+  "length": 180,
+  "width": 180,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tent_round_blue": {
+  "sprite": "props/tent_round_blue",
+  "length": 112,
+  "width": 112,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tent_party": {
+  "sprite": "props/tent_party",
+  "length": 110,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "tent_orange": {
+  "sprite": "props/tent_orange",
+  "length": 58,
+  "width": 44,
+  "mass": 9
+ },
+ "tent_green": {
+  "sprite": "props/tent_green",
+  "length": 58,
+  "width": 44,
+  "mass": 9
+ },
+ "tent_blue": {
+  "sprite": "props/tent_blue",
+  "length": 58,
+  "width": 44,
+  "mass": 9
+ },
+ "tent_dome": {
+  "sprite": "props/tent_dome",
+  "length": 64,
+  "width": 64,
+  "mass": 10
+ },
+ "campfire": {
+  "sprite": "props/campfire",
+  "length": 44,
+  "width": 44,
+  "mass": 40
+ },
+ "log_seats": {
+  "sprite": "props/log_seats",
+  "length": 70,
+  "width": 70,
+  "mass": 20000,
+  "fixed": true
+ },
+ "grave_flowers": {
+  "sprite": "props/grave_flowers",
+  "length": 34,
+  "width": 62,
+  "mass": 20000,
+  "fixed": true
+ },
+ "grave_dark": {
+  "sprite": "props/grave_dark",
+  "length": 34,
+  "width": 62,
+  "mass": 20000,
+  "fixed": true
+ },
+ "grave_slab": {
+  "sprite": "props/grave_slab",
+  "length": 34,
+  "width": 62,
+  "mass": 20000,
+  "fixed": true
+ },
+ "grave_cross": {
+  "sprite": "props/grave_cross",
+  "length": 34,
+  "width": 62,
+  "mass": 20000,
+  "fixed": true
+ },
+ "mausoleum": {
+  "sprite": "props/mausoleum",
+  "length": 90,
+  "width": 110,
+  "mass": 20000,
+  "fixed": true
+ },
+ "angel_statue": {
+  "sprite": "props/angel_statue",
+  "length": 44,
+  "width": 36,
+  "mass": 20000,
+  "fixed": true
+ },
+ "chess_table": {
+  "sprite": "props/chess_table",
+  "length": 56,
+  "width": 34,
+  "mass": 20000,
+  "fixed": true
+ },
+ "chess_giant": {
+  "sprite": "props/chess_giant",
+  "length": 150,
+  "width": 150,
+  "mass": 1,
+  "flat": true
+ },
+ "sandcastle": {
+  "sprite": "props/sandcastle",
+  "length": 50,
+  "width": 50,
+  "mass": 1,
+  "flat": true
+ },
+ "beach_ball": {
+  "sprite": "props/beach_ball",
+  "length": 18,
+  "width": 18,
+  "mass": 1
+ },
+ "surfboard_yellow": {
+  "sprite": "props/surfboard_yellow",
+  "length": 76,
+  "width": 18,
+  "mass": 5
+ },
+ "surfboard_blue": {
+  "sprite": "props/surfboard_blue",
+  "length": 76,
+  "width": 18,
+  "mass": 5
+ },
+ "surfboard_white": {
+  "sprite": "props/surfboard_white",
+  "length": 76,
+  "width": 18,
+  "mass": 5
+ },
+ "surfboards_rack": {
+  "sprite": "props/surfboards_rack",
+  "length": 60,
+  "width": 84,
+  "mass": 60,
+  "anchor": 90
+ },
+ "lifeguard_tower": {
+  "sprite": "props/lifeguard_tower",
+  "length": 90,
+  "width": 70,
+  "mass": 20000,
+  "fixed": true
+ },
+ "beach_hut_blue": {
+  "sprite": "props/beach_hut_blue",
+  "length": 60,
+  "width": 56,
+  "mass": 20000,
+  "fixed": true
+ },
+ "beach_hut_red": {
+  "sprite": "props/beach_hut_red",
+  "length": 60,
+  "width": 56,
+  "mass": 20000,
+  "fixed": true
+ },
+ "beach_basket": {
+  "sprite": "props/beach_basket",
+  "length": 48,
+  "width": 44,
+  "mass": 70
+ },
+ "beach_bar": {
+  "sprite": "props/beach_bar",
+  "length": 110,
+  "width": 80,
+  "mass": 20000,
+  "fixed": true
+ },
+ "cooler": {
+  "sprite": "props/cooler",
+  "length": 28,
+  "width": 18,
+  "mass": 12
+ },
+ "seashells": {
+  "sprite": "props/seashells",
+  "length": 40,
+  "width": 30,
+  "mass": 1,
+  "flat": true
+ },
+ "towel_blue_stripes": {
+  "sprite": "props/towel_blue_stripes",
+  "length": 44,
+  "width": 24,
+  "mass": 1,
+  "flat": true
+ },
+ "towel_red_stripes": {
+  "sprite": "props/towel_red_stripes",
+  "length": 44,
+  "width": 24,
+  "mass": 1,
+  "flat": true
+ },
+ "towel_rainbow": {
+  "sprite": "props/towel_rainbow",
+  "length": 44,
+  "width": 24,
+  "mass": 1,
+  "flat": true
+ },
+ "towel_sun": {
+  "sprite": "props/towel_sun",
+  "length": 44,
+  "width": 24,
+  "mass": 1,
+  "flat": true
+ },
+ "towel_anchor": {
+  "sprite": "props/towel_anchor",
+  "length": 44,
+  "width": 24,
+  "mass": 1,
+  "flat": true
+ },
+ "towel_melon": {
+  "sprite": "props/towel_melon",
+  "length": 44,
+  "width": 24,
+  "mass": 1,
+  "flat": true
+ },
+ "picnic_blanket": {
+  "sprite": "props/picnic_blanket",
+  "length": 60,
+  "width": 50,
+  "mass": 1,
+  "flat": true
+ },
+ "manhole_grid": {
+  "sprite": "props/manhole_grid",
+  "length": 22,
+  "width": 22,
+  "mass": 1,
+  "flat": true
+ },
+ "manhole_rings": {
+  "sprite": "props/manhole_rings",
+  "length": 22,
+  "width": 22,
+  "mass": 1,
+  "flat": true
+ },
+ "manhole_star": {
+  "sprite": "props/manhole_star",
+  "length": 22,
+  "width": 22,
+  "mass": 1,
+  "flat": true
+ },
+ "manhole_studs": {
+  "sprite": "props/manhole_studs",
+  "length": 22,
+  "width": 22,
+  "mass": 1,
+  "flat": true
+ },
+ "drain_grate": {
+  "sprite": "props/drain_grate",
+  "length": 22,
+  "width": 16,
+  "mass": 1,
+  "flat": true
+ },
+ "drain_long": {
+  "sprite": "props/drain_long",
+  "length": 60,
+  "width": 8,
+  "mass": 1,
+  "flat": true
+ },
+ "steel_plate": {
+  "sprite": "props/steel_plate",
+  "length": 60,
+  "width": 44,
+  "mass": 1,
+  "flat": true
+ },
+ "puddle_big": {
+  "sprite": "props/puddle_big",
+  "length": 110,
+  "width": 70,
+  "mass": 1,
+  "flat": true
+ },
+ "puddle_medium": {
+  "sprite": "props/puddle_medium",
+  "length": 70,
+  "width": 46,
+  "mass": 1,
+  "flat": true
+ },
+ "puddle_little": {
+  "sprite": "props/puddle_little",
+  "length": 40,
+  "width": 26,
+  "mass": 1,
+  "flat": true
+ },
+ "oil_big": {
+  "sprite": "props/oil_big",
+  "length": 60,
+  "width": 44,
+  "mass": 1,
+  "flat": true
+ },
+ "oil_small": {
+  "sprite": "props/oil_small",
+  "length": 28,
+  "width": 22,
+  "mass": 1,
+  "flat": true
+ },
+ "mud": {
+  "sprite": "props/mud",
+  "length": 90,
+  "width": 60,
+  "mass": 1,
+  "flat": true
+ },
+ "paint_white": {
+  "sprite": "props/paint_white",
+  "length": 50,
+  "width": 36,
+  "mass": 1,
+  "flat": true
+ },
+ "ice_patch": {
+  "sprite": "props/ice_patch",
+  "length": 80,
+  "width": 54,
+  "mass": 1,
+  "flat": true
+ },
+ "scorch": {
+  "sprite": "props/scorch",
+  "length": 80,
+  "width": 70,
+  "mass": 1,
+  "flat": true
+ },
+ "leaves_autumn": {
+  "sprite": "props/leaves_autumn",
+  "length": 70,
+  "width": 56,
+  "mass": 1,
+  "flat": true
+ },
+ "leaves_fresh": {
+  "sprite": "props/leaves_fresh",
+  "length": 56,
+  "width": 44,
+  "mass": 1,
+  "flat": true
+ },
+ "petals": {
+  "sprite": "props/petals",
+  "length": 70,
+  "width": 56,
+  "mass": 1,
+  "flat": true
+ },
+ "litter": {
+  "sprite": "props/litter",
+  "length": 70,
+  "width": 54,
+  "mass": 1,
+  "flat": true
+ },
+ "newspapers": {
+  "sprite": "props/newspapers",
+  "length": 60,
+  "width": 46,
+  "mass": 1,
+  "flat": true
+ },
+ "glass_shards": {
+  "sprite": "props/glass_shards",
+  "length": 40,
+  "width": 32,
+  "mass": 1,
+  "flat": true
+ },
+ "rubble": {
+  "sprite": "props/rubble",
+  "length": 64,
+  "width": 50,
+  "mass": 1,
+  "flat": true
+ },
+ "crack_long": {
+  "sprite": "props/crack_long",
+  "length": 90,
+  "width": 40,
+  "mass": 1,
+  "flat": true
+ },
+ "asphalt_patch": {
+  "sprite": "props/asphalt_patch",
+  "length": 70,
+  "width": 48,
+  "mass": 1,
+  "flat": true
+ },
+ "tyre_marks": {
+  "sprite": "props/tyre_marks",
+  "length": 160,
+  "width": 44,
+  "mass": 1,
+  "flat": true
+ },
+ "chalk_hopscotch": {
+  "sprite": "props/chalk_hopscotch",
+  "length": 42,
+  "width": 124,
+  "mass": 1,
+  "flat": true
+ },
+ "chalk_sun": {
+  "sprite": "props/chalk_sun",
+  "length": 46,
+  "width": 46,
+  "mass": 1,
+  "flat": true
+ }
+}

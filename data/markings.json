@@ -1,0 +1,62 @@
+{
+  "about": "Every dimension of the road markings. Lengths in metres unless the name ends in Px. See docs/road-markings/ROAD_MARKINGS.md.",
+  "colours": {
+    "white": "#e8e8e0",
+    "yellow": "#f0c828",
+    "ghost": "#34363a",
+    "cycle": "#8a3c35",
+    "rail": "#1d1e22",
+    "patch": "#37393d",
+    "crack": "#2e3034",
+    "cover": "#5a5c61"
+  },
+  "lineWidthPx": {
+    "city": { "narrow": 2, "wide": 5 },
+    "rural": { "narrow": 2, "wide": 5 },
+    "autobahn": { "narrow": 3, "wide": 6 }
+  },
+  "dashes": {
+    "city": { "lane": [3, 6], "warning": [3, 1.5], "block": [3, 3], "junction": [3, 3] },
+    "rural": { "lane": [4, 8], "warning": [4, 2], "block": [3, 3], "junction": [3, 3] },
+    "autobahn": { "lane": [6, 12], "warning": [6, 3], "block": [6, 6], "junction": [6, 6] }
+  },
+  "openEdge": [1.5, 1.5],
+  "doubleGapPx": 5,
+  "edgeInsetPx": 5,
+  "approach": {
+    "city": { "solid": 20, "warning": 24 },
+    "rural": { "solid": 40, "warning": 50 },
+    "autobahn": { "solid": 0, "warning": 0 }
+  },
+  "bend": {
+    "city": { "radius": 10, "margin": 0 },
+    "rural": { "radius": 26, "margin": 30 },
+    "autobahn": { "radius": 0, "margin": 0 },
+    "minTurnDegrees": 25
+  },
+  "stopLine": { "thickness": 0.5, "beforeCrossing": 1, "beforeJunction": 0.25 },
+  "giveWay": { "dash": 0.5, "gap": 0.25, "thickness": 0.5 },
+  "zebra": { "bar": 0.5, "gap": 0.5, "depth": 4 },
+  "dashedCrossing": { "dash": 0.5, "gap": 0.2, "depth": 4, "fromJunction": 1, "intoCorner": 0.4 },
+  "sharkTeeth": { "width": 0.5, "height": 0.6, "gap": 0.25 },
+  "turnLane": { "width": 3, "storage": 20, "taper": 20, "shortest": 10, "medianLeft": 1 },
+  "ramp": { "block": 100, "taper": 30, "noseWidth": 2.5 },
+  "laneEnd": { "taper": 30, "arrowSpacing": 15, "arrows": 3 },
+  "arrows": { "city": 5, "rural": 5, "autobahn": 7.5, "beforeLine": 5, "spacing": 15 },
+  "letters": { "height": 0.6, "width": 0.2, "narrow": 0.15, "digit": 0.25 },
+  "speedNumber": { "after": 5, "highest": 30 },
+  "busWord": { "after": 5 },
+  "cycle": { "lane": 1.85, "symbolEvery": 30, "symbolAfter": 2.5, "crossingDash": [0.5, 0.2] },
+  "parking": { "lane": 2, "bay": 5.7, "clearOfJunction": 5, "parkBay": 2.5 },
+  "tram": { "gauge": 1.435, "reserved": 6.5 },
+  "zigzag": { "width": 1, "period": 3 },
+  "roadside": { "length": 18, "width": 2.25 },
+  "hatch": { "stripe": 0.5, "gap": 3, "tightGap": 1 },
+  "construction": { "shift": 0.75, "ease": 10 },
+  "wear": { "crisp": 0, "light": 0.06, "heavy": 0.2, "inTracks": 0.1, "wheelTracks": [0.4, 1.25] },
+  "decor": {
+    "city": { "patchEvery": 45, "crackEvery": 26, "coverEvery": 45, "drainEvery": 30 },
+    "rural": { "patchEvery": 60, "crackEvery": 30, "coverEvery": 0, "drainEvery": 0 },
+    "autobahn": { "patchEvery": 0, "crackEvery": 0, "coverEvery": 0, "drainEvery": 0 }
+  }
+}
