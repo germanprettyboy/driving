@@ -4,12 +4,12 @@ A retro top-down driving game for the browser. Drive, steal cars, cause trouble,
 
 **Status:** milestone 1 of 7, plus crash damage, injuries, police, everyday traffic and trams. A hundred cars. Nobody on foot yet.
 
-**The city is Munich at its real size:** 34 x 30 km, everything inside the motorway ring and what lies around it, north up. Every street with its real course and
+**Two real cities at their real size.** Munich, 34 x 30 km, everything inside the motorway ring and what lies around it, north up. Every street with its real course and
 lanes, 430,000 houses, parks, lakes, the river, railway yards, bridges to drive over and under, tunnels to drive into, 190 km of tram track. It loads piece by
-piece while you drive. Names of streets and shops are left out.
+piece while you drive. Heidelberg, 20 x 20 km, with the towns around it, the river valley and the wooded hills. Names of streets and shops are left out.
 
 Map data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [Overture Maps Foundation](https://overturemaps.org). The files in
-`public/munich` are a database made from it and stay under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), see
+`public/munich` and `public/heidelberg` are databases made from it and stay under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), see
 [public/munich/README.md](public/munich/README.md).
 
 ## Start
@@ -29,7 +29,11 @@ In any other browser, open the address shown in the terminal.
 | Space | A or right shoulder | handbrake |
 | C | X (left button) | choose a car |
 | Esc or P | Start | menu |
-| R | | back to start |
+| M | Back | map: drag it, zoom with + and -, a wheel or two fingers; press on a place to start or set a marker there |
+| R | | back to start, or to another place with random start |
+| G | | god mode: the driver cannot be hurt |
+| X | | on the title screen: random start on or off |
+| L | | on the title screen: the other city |
 | + and - | | one star more or less |
 | N | | sound on or off |
 | T | | debug view and handling sliders |
@@ -102,7 +106,7 @@ Create `maps/<id>/map.json` and `maps/<id>/map.tmj` (made with Tiled), then run 
 address: `hopfenstadt` is a small made-up city of 3000 x 800 m, `testyard` is a small course for driving, `roadyard` shows every road class and marking, `roofyard` the 40 city roofs,
 `propyard` the first set of props and trees, `propyard_plants`, `propyard_vehicles`, `propyard_town` and `propyard_works` the second.
 
-The start map `munich` is no Tiled map. [tools/munich/README.md](tools/munich/README.md) tells how it is made from map data.
+`munich` and `heidelberg` are no Tiled maps. [tools/munich/README.md](tools/munich/README.md) tells how they are made from map data.
 
 `npm run city` builds Hopfenstadt from the plan in `tools/city`: `streets.ts` holds the streets, `landmarks.ts` the buildings with a fixed
 place, `districts.ts` what fills the blocks. It stops if the map was changed in Tiled since; `npm run city -- --force` overwrites those changes.

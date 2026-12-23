@@ -11,7 +11,7 @@ Per milestone: ask when a choice changes how the game plays, decide technical de
 stop and report how to start it, what to try, what is missing and what could not be verified.
 
 The game must stay original: no names, art, maps, wording or HUD design from existing games. The city is real and comes from open map data (ODbL): the credit on the title
-screen, in `README.md` and in `public/munich/README.md` must stay, and names of streets or shops must not enter the repository.
+screen, in `README.md`, in `public/munich/README.md` and in `public/heidelberg/README.md` must stay, and names of streets or shops must not enter the repository.
 
 ## Commands
 
@@ -82,12 +82,19 @@ grip grid and the reference pictures share. Buildings are finished roofs (points
 solid ground plan in `Building.parts`. A picture may reach beyond it: cars pass under the canopy of `fuel_station`. Picture and (from milestone 3) traffic lanes share the same road lines. Loading collects problems instead of
 throwing. `map/catalogue.ts` finds maps through Vite, so a new map must never need code.
 
-**The city** (`public/munich`, start map, 34 x 30 km) is far too large to load. `tools/munich` cuts map data into tiles of 500 m, 16 to a pack; positions are px from the north-west
+**The cities** (`CITIES` in `config.ts`: `public/munich`, start map, 34 x 30 km, and `public/heidelberg`, 20 x 20 km) are far too large to load. `tools/munich` cuts map data into tiles of 500 m, 16 to a pack; positions are px from the north-west
 corner. `city/worker.ts` reads (`tile.ts`), clears (`settleTile`), prepares (`build.ts`) and draws (`draw.ts`) tiles in the background, `CityLink` orders what lies ahead and drops what is
 left behind, `City` puts chunks of 100 m into the `World` and takes them out again: **bodies, props and vehicles come and go all the time**, `World.fleetVersion` tells the picture.
 `GameMap.city` is set there, while roads, buildings and ground of the map are empty; `CityGround`, `CityTerrain` and `CityWays` answer the questions that those answer elsewhere. The simulation
 waits while `City.isReady` is false. `CityScenery` keeps pictures of 500 px (ground, roofs, shade, and decks, which hide what drives below a bridge).
-`body.up` is on a bridge, `body.under` in a tunnel; they change only where a road leads up or down. `tests/city-lab.ts` runs all this from disk.
+`body.up` is on a bridge, `body.under` in a tunnel; they change only where a road leads up or down. `tests/city-lab.ts` runs all this from disk, another city with `CITY=heidelberg`. The pictures of all things lie once, in `munich/art.bin`.
+
+**What stands in the city** comes from `tools/munich/arrangements.py`: scenes of tables, trees, stalls that `scenery.py` fits in whole, turned to walls and paths. Never scatter things at random; add a
+scene, look at it with `gallery.py`, bake a pack, look at it with `munich-picture.ts`.
+
+**The map** (`src/chart`, key M) is part of the page, not of PixiJS: `chart.ts` handles fingers, wheel, marks and names on a 2D canvas, `pieces.ts` lets workers draw squares (`paint.ts`), coarse ones from
+`map.bin` (`tools/munich/atlas.py`), those of 1 m per pixel and closer from the packs themselves. `map.json` holds names of places and `starts` for the random start. `Game.travel` puts the player anywhere:
+the world waits until the place is loaded, `City.streetNear` finds the lane. `settings.ts` remembers god mode, random start, picked start and city.
 
 **Traffic** (`city/traffic.ts`): each `Motorist` drives a real car along a `Route` (lane, bends, `Crossing`s) with distance keeping after the usual car-following formula. `Traffic.follow` decides at
 junctions (`mustWait`: whose lines cross, and who gets there when), `look` finds what is ahead. Vans, trucks and buses are props with a data sheet from `data/traffic.json` (`fleet.ts`).

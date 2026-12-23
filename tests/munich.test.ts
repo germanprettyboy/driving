@@ -6,16 +6,16 @@ import { likes, Route } from '../src/city/route.ts';
 import { readPack } from '../src/city/tile.ts';
 import { SECTIONS } from '../src/city/trams.ts';
 import type { CityWay } from '../src/city/ways.ts';
-import { CITY_CREDIT, CITY_START, START_MAP } from '../src/config.ts';
+import { CITIES, CITY_CREDIT, START_MAP } from '../src/config.ts';
 import { createRng } from '../src/core/rng.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
 import { CATALOG, GARAGE, POLICE, trafficOf } from '../src/data.ts';
-import { CITY_MAP } from '../src/map/catalogue.ts';
 import type { Impact } from '../src/physics/solver.ts';
 import { NO_INPUT } from '../src/physics/vehicle.ts';
 import { CityLab, INDEX, packOf } from './city-lab.ts';
 
 const SIZE = INDEX.tile * M;
+const CITY_START = CITIES.munich.start;
 
 function* packs(): Generator<{ name: string; column: number; row: number }> {
   for (let y = INDEX.top; y < INDEX.bottom; y += INDEX.pack) {
@@ -46,9 +46,9 @@ function ride(lab: CityLab, road: CityWay, seconds: number, watch: () => boolean
 
 describe('the city from map data', () => {
   it('is where the game starts and names its source', () => {
-    expect(START_MAP).toBe(CITY_MAP);
+    expect(Object.keys(CITIES)).toContain(START_MAP);
     expect(CITY_CREDIT).toContain('OpenStreetMap contributors');
-    for (const file of ['README.md', 'public/munich/README.md']) {
+    for (const file of ['README.md', 'public/munich/README.md', 'public/heidelberg/README.md']) {
       const text = readFileSync(file, 'utf8');
       expect(text).toContain('OpenStreetMap');
       expect(text).toContain('ODbL');
