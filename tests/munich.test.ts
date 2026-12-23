@@ -245,4 +245,29 @@ describe('police in the city', () => {
     }
     expect(grip).toBeGreaterThanOrEqual(0.6);
   });
+
+  it('do not look through the roof of a tunnel, nor surround anybody from above', { timeout: 60_000 }, () => {
+    const lab = new CityLab(366200, 302300, 1.874, { police: POLICE });
+    const { police, player } = lab.world;
+    if (!police) throw new Error('No police');
+    player.body.under = true;
+    expect(lab.city.ground.isInTube(player.body)).toBe(true);
+    police.wanted.set(3);
+    const { body } = player;
+    let above = 0;
+    for (let i = 0; i < 20 * 60; i++) {
+      // The first crew stands right above the player, bumper to bumper, the others stay away.
+      police.squad.units.forEach(({ vehicle }, k) => {
+        const away = k === 0 ? 6 * M : 150 * M;
+        Object.assign(vehicle.body, { x: body.x - Math.cos(body.angle) * away, y: body.y - Math.sin(body.angle) * away, vx: 0, vy: 0, angle: body.angle, under: false });
+      });
+      lab.step();
+      lab.world.events.length = 0;
+      if (police.squad.units.length === 0) continue;
+      above++;
+      expect(police.inSight).toBe(false);
+      expect(police.capture.closed).toBe(false);
+    }
+    expect(above).toBeGreaterThan(600);
+  });
 });

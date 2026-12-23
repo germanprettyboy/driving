@@ -18,7 +18,7 @@ try {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
+    if ((message.type() === 'error' || message.type() === 'warning') && !message.text().includes('GPU stall due to ReadPixels')) errors.push(message.text());
   });
   await page.goto(`http://localhost:5198/${map && `?map=${map}`}`);
   await page.waitForFunction(() => window.game?.mode !== undefined);
@@ -35,23 +35,35 @@ try {
       const { body } = world.player;
       Object.assign(body, { x, y, vx: 0, vy: 0 });
       while (!city.isReady(x, y)) await new Promise((resolve) => setTimeout(resolve, 50));
-      const spot = city.ways.at(x, y, 100, 30, 1200);
       const guide = world.traffic?.motorists[0]?.route;
-      if (!spot || !guide) throw new Error('No motorway here');
+      if (!guide) throw new Error('No traffic here');
       const Way = guide.constructor as new (...values: unknown[]) => NonNullable<typeof guide>;
-      const route = new Way(city.ways, () => 0, { road: spot.road, s: spot.s, direction: spot.direction }, 0, 1);
-      let [i, s, last] = [0, 0, performance.now()];
+      let [i, s, last, angle] = [0, 0, performance.now(), 0.3];
+      const look = (): typeof guide => {
+        const spot = city.ways.at(body.x, body.y, Math.cos(angle) * 100, Math.sin(angle) * 100, 1200);
+        if (!spot) throw new Error('No motorway here');
+        [i, s] = [0, 0];
+        return new Way(city.ways, () => 0.5, { road: spot.road, s: spot.s, direction: spot.direction }, 0, 1);
+      };
+      let route = look();
+      // At this speed the first car in the way would end the run.
+      if (world.traffic) world.traffic.enabled = false;
       const carry = (now: number): void => {
         s += ((now - last) / 1000) * 1667;
         last = now;
-        route.grow(s + 6000);
+        route.grow(s + 1500);
+        if (s > route.length) (route = look()).grow(1500);
         while (i < route.points.length - 2 && route.points[i + 1].s < s) i++;
         const [a, b] = [route.points[i], route.points[i + 1]];
-        const angle = Math.atan2(b.y - a.y, b.x - a.x);
+        angle = Math.atan2(b.y - a.y, b.x - a.x);
         const t = Math.min((s - a.s) / (b.s - a.s), 1);
         Object.assign(body, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, angle, vx: Math.cos(angle) * 1667, vy: Math.sin(angle) * 1667, spin: 0 });
+        if (!city.isReady(body.x, body.y)) late++;
+        if (!window.game?.renderer.city?.isComplete(body.x - 640, body.y - 360, body.x + 640, body.y + 360)) bare++;
+        Object.assign(window, { late, bare });
         requestAnimationFrame(carry);
       };
+      let [late, bare] = [0, 0];
       requestAnimationFrame(carry);
     }, MOTORWAY);
   } else if (straight) {
@@ -124,7 +136,8 @@ try {
       canvas: `${window.game?.renderer.renderer.canvas.width}x${window.game?.renderer.renderer.canvas.height}`,
       scale: window.game?.renderer.view.scale,
       work: window.game?.stats.summary(),
-      travelled: window.game?.world.player.body.x,
+      late: (window as { late?: number }).late,
+      bare: (window as { bare?: number }).bare,
       police: window.game?.world.police?.squad.units.length,
     };
   });
@@ -135,6 +148,7 @@ try {
   console.log(`average ${(1000 / mean).toFixed(1)} fps, slowest 1% ${(1000 / at(0.99)).toFixed(1)} fps, ` +
     `worst frame ${at(1).toFixed(1)} ms, frames over 25 ms: ${frames.filter((f) => f > 25).length}`);
   console.log(`ready to play after ${(loading / 1000).toFixed(1)} s`);
+  if (info.late !== undefined) console.log(`frames without the tiles around the car: ${info.late}, with parts of the picture missing: ${info.bare}`);
   if (pursuit) console.log(`${info.police} police cars at the end`);
   console.log(`own work per frame: simulation ${info.work?.simulation.toFixed(2)} ms, drawing ${info.work?.drawing.toFixed(2)} ms`);
   console.log(errors.length === 0 ? 'no errors or warnings in the console' : `console: ${errors.join('\n')}`);

@@ -58,6 +58,8 @@ const NEAR = 30;
 const BOX_SPEEDS = [5, 42] as const;
 /** Seconds without a sighting after which the squad searches. */
 const LOST = 4;
+/** A car on the other level of a tunnel counts as this many m further away. */
+const DETOUR = 60;
 /** Run-up of a ramming car in m, and the least of it. */
 const RUN_UP = 21;
 const LEAST_RUN = 8;
@@ -186,8 +188,11 @@ export class Squad {
   }
 
   /** Closes both ends of a player who stands, then the doors. Some take turns at ramming if the rules say so, the rest wait around them. */
-  private pin(sorted: readonly { unit: Unit; away: number }[], { rammers }: LevelRules): void {
+  private pin(all: readonly { unit: Unit; away: number }[], { rammers }: LevelRules): void {
     const { quarry, terrain } = this;
+    // Whoever is above a tunnel or below a street has to find the way in first.
+    const sorted = all.filter(({ unit }) => unit.vehicle.body.under === quarry.under);
+    for (const { unit } of all) if (unit.vehicle.body.under !== quarry.under) this.assign(unit, 'follow');
     // The driver's door stays open for those who ram.
     const most = rammers === 0 ? 4 : rammers === 1 ? 3 : 2;
     const holders = Math.min(most, sorted.length - (rammers > 0 && sorted.length > 2 ? 1 : 0));
@@ -311,13 +316,15 @@ export class Squad {
     }
   }
 
-  private away({ x, y }: Body): number {
-    return Math.hypot(x - this.quarry.x, y - this.quarry.y) / M;
+  private away({ x, y, under }: Body): number {
+    return Math.hypot(x - this.quarry.x, y - this.quarry.y) / M + (under === this.quarry.under ? 0 : DETOUR);
   }
 
   /** Whether driving straight at a place is as good as any other way. */
-  private isDirect({ x, y }: Body, to: Point, reach: number): boolean {
-    if (Math.hypot(to.x - x, to.y - y) > reach * M) return false;
+  private isDirect({ x, y, under }: Body, to: Point, reach: number): boolean {
+    if (under !== this.quarry.under || Math.hypot(to.x - x, to.y - y) > reach * M) return false;
+    // The map shows what lies above a tunnel, and in a tunnel nothing stands in between.
+    if (under) return true;
     return this.chase.straight({ x, y }, to) <= this.chase.from(x, y) * 1.25 + 600;
   }
 

@@ -288,16 +288,20 @@ export class Police {
   }
 
   /** Each crew looks for the player a few times per second. */
-  private watch({ x, y }: Body): void {
+  private watch(prey: Body): void {
+    const { x, y } = prey;
+    // Nobody looks through the roof of a tunnel.
+    const inTube = this.town.map.city?.ground.isInTube(prey) ?? false;
     if (this.step % LOOKS === 0) {
       for (const unit of this.squad.units) {
         const { body } = unit.vehicle;
         const away = Math.hypot(x - body.x, y - body.y) / M;
         const turned = Math.abs(angleDelta(body.angle, Math.atan2(y - body.y, x - body.x)));
-        unit.sees = unit.role !== 'wreck' && away < (turned < 1.2 ? SIGHT : SIGHT_AROUND) && this.terrain.sees(body.x, body.y, x, y);
+        const clear = inTube ? body.under : this.terrain.sees(body.x, body.y, x, y);
+        unit.sees = unit.role !== 'wreck' && clear && away < (turned < 1.2 ? SIGHT : SIGHT_AROUND);
       }
     }
-    this.seen = this.helicopter.sees(x, y) || this.squad.units.some(({ sees }) => sees);
+    this.seen = (!inTube && this.helicopter.sees(x, y)) || this.squad.units.some(({ sees }) => sees);
   }
 
   private checkSpeed({ x, y, vx, vy }: Body, dt: number): void {
