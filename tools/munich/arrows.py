@@ -3,8 +3,9 @@
 `python3 arrows.py` fetches the photos of all streets with several lanes, in squares of 200 m that lie on the pixels of the survey, so that nothing blurs them. network.py calls the rest: `search` reads
 the photos, `settle` moves lanes to where their lines and arrows are, `place` decides what is painted. No photo gets into the game, only which arrow lies where.
 
-A stencil of every kind of arrow is pushed over the street. Where light and dark fit, an arrow lies. All arrows of a lane show the same and lanes side by side have theirs in rows, so that they confirm
-each other. Where a tree, a car or a deep shadow hides the asphalt, the guidelines for markings say what lies there: the first tip 5 m in front of the line, then a row every 20 m."""
+Two readers look at every street. A stencil of every kind of arrow is pushed over it: where light and dark fit, an arrow lies. A small neural network (reader.py) knows worn and half hidden ones as well. All
+arrows of a lane show the same and lanes side by side have theirs in rows, so that they confirm each other. Where a tree, a car or a deep shadow hides the asphalt, the guidelines for markings say what lies
+there: the first tip 5 m in front of the line, then a row every 20 m."""
 import io
 import json
 import math
@@ -29,6 +30,7 @@ from scipy import ndimage
 
 import kerb
 import photo
+import reader
 import survey
 from area import CACHE
 
@@ -192,6 +194,65 @@ def found(z, length):
     return result
 
 
+def at_best(z, row, column, mask, length):
+    """Where a stencil fits best around a place that the network named: (row of the foot, column of the middle, fit, light of the paint), or None at the edge."""
+    rows, columns, ink = STENCILS[length]
+    start, side = round(row - rows / 2), round(column - columns / 2)
+    starts = np.arange(max(start - 6, 0), min(start + 7, len(z) - rows + 1))
+    sides = np.arange(max(side - 5, 0), min(side + 6, z.shape[1] - columns + 1))
+    if not len(starts) or not len(sides):
+        return None
+    kind = int(np.flatnonzero(MASKS == mask)[0]) * len(LEANS)
+    own = ink[:, kind:kind + len(LEANS)]
+    flat = sliding_window_view(z, (rows, columns))[starts[0]:starts[-1] + 1, sides[0]:sides[-1] + 1].reshape(-1, rows * columns)
+    dot, size = flat @ own, np.linalg.norm(own, axis=0)
+    spread = np.sqrt(np.maximum(np.einsum('ij,ij->i', flat, flat) - flat.shape[1] * flat.mean(axis=1) ** 2, 1e-3))
+    value = dot / size / spread[:, None]
+    k, lean = np.unravel_index(value.argmax(), value.shape)
+    return int(starts[k // len(sides)]) + round(0.5 / ALONG), int(sides[k % len(sides)]) + columns / 2, float(value[k, lean]), float(dot[k, lean] / size[lean] ** 2)
+
+
+def read(z, lengths):
+    """What both readers find on a stretch of road, seen in driving direction: [(foot, metres from its left border, length, kind, how sure on the scale of the stencils, how much better than the next
+    kind, light of the paint)]."""
+    marks = [[row * ALONG + 0.5, (column + STENCILS[size][1] / 2) * ACROSS, size, mask, fit, better, bright] for size in lengths for row, column, mask, fit, better, bright in found(z, size)]
+    # Of two lengths at the same place the better one counts.
+    marks.sort(key=lambda mark: -mark[4])
+    marks = [mark for k, mark in enumerate(marks) if not any(abs(mark[0] + mark[2] / 2 - other[0] - other[2] / 2) < 4 and abs(mark[1] - other[1]) < 1.2 for other in marks[:k])]
+    confirmed, more = set(), []
+    for row, column, mask, share, better in reader.found(z):
+        # 0.8 of the network are worth as much as the least fit of a stencil, 0.99 as much as one that counts by itself.
+        sure = min(0.62 + (math.log(share / max(1 - share, 1e-4)) - 1.386) * 0.0687, 0.92)
+        near = [k for k, mark in enumerate(marks) if abs(mark[0] + mark[2] / 2 - row * ALONG) < 3 and abs(mark[1] - column * ACROSS) < 1]
+        if near:
+            mark = marks[near[0]]
+            confirmed.add(near[0])
+            if mark[3] == mask:
+                mark[4], mark[5] = min(max(mark[4], sure) + 0.04, 0.99), max(mark[5], 0.06 * min(better / 0.6, 1))
+                continue
+            if mark[4] - (0.1 if mark[3] == 0 else 0) >= sure:
+                mark[5] = min(mark[5], 0.02)
+                continue
+        places = [(place, size) for size in lengths for place in (at_best(z, row, column, mask, size),) if place]
+        if places:
+            (foot, middle, fit, bright), size = max(places, key=lambda item: item[0][2])
+        else:
+            size, middle, fit, bright = lengths[0], column, 0.0, 0.0
+            foot = row - size / 2 / ALONG
+        if fit < 0.35:
+            sure -= 0.05
+        made = [foot * ALONG, middle * ACROSS, size, mask, sure, 0.06 * min(better / 0.6, 1), bright]
+        if near:
+            marks[near[0]] = made
+        elif sure >= 0.55:
+            more.append(made)
+    for k, mark in enumerate(marks):
+        if k not in confirmed and mark[3] and mark[4] < 0.92:
+            # The network has seen many pieces of broken lines and kerbs that look like arrows to a stencil.
+            mark[4] -= 0.06
+    return [mark for mark in marks if mark[4] >= FIT - 0.06] + more
+
+
 # How wide lanes are, and how far from their presumed place they are looked for, in metres.
 WIDTHS = np.arange(2.5, 4.26, 0.05)
 SEARCH = np.arange(-3.4, 3.41, 0.1)
@@ -270,10 +331,8 @@ def look(job):
         if not edge['back' if way else 'fore']:
             continue
         view = z if way == 0 else z[::-1, ::-1]
-        for size in lengths:
-            for row, column, mask, fit, better, bright in found(view, size):
-                middle = (column + STENCILS[size][1] / 2) * ACROSS
-                marks.append((way, row * ALONG + 0.5, low + (middle if way == 0 else z.shape[1] * ACROSS - middle), size, mask, fit, better, bright))
+        for foot, aside, size, mask, fit, better, bright in read(view, lengths):
+            marks.append((way, foot, low + (aside if way == 0 else z.shape[1] * ACROSS - aside), size, mask, fit, better, bright))
     # The same paint may look like an arrow to both directions.
     centre = [foot + size / 2 if way == 0 else length - foot - size / 2 for way, foot, _, size, *_ in marks]
     marks = [mark for k, mark in enumerate(marks) if not any(abs(centre[k] - centre[n]) < 4 and abs(mark[2] - other[2]) < 1.2 and (other[5], -n) > (mark[5], -k) for n, other in enumerate(marks))]
