@@ -293,11 +293,13 @@ def grow(pack, G, grey, shut, lots):
         shape = placed(line)
         pack.hedges.append((shape, 2 * half / 20))
         pack.stroke(f'hedge/{half}/{shadow}/{TONES[tone_of(colour(line))]}', shape)
-    mapped = shapely.union_all([line for line, _ in pack.mapped]) if pack.mapped else None
+    mapped = shapely.union_all([line for line, _ in pack.mapped]).buffer(1.6) if pack.mapped else None
+    if mapped is not None:
+        shapely.prepare(mapped)
     for line, _, _ in fences:
         shape = placed(line)
         # Where the map has a wall or a fence, it knows which.
-        if mapped is None or shapely.length(shapely.intersection(shape, mapped.buffer(1.6))) < 0.4 * shape.length:
+        if mapped is None or not mapped.intersects(shape) or shapely.length(shapely.intersection(shape, mapped)) < 0.4 * shape.length:
             pack.hedges.append((shape, 0.2))
             pack.stroke('fence', shape)
     # Hedges of the map that the laser did not see because something else is close, a house or a street.

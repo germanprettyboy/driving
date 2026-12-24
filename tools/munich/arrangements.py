@@ -982,6 +982,26 @@ def _(p):
     p.one('manhole_open', 0, 0).ring('barrel_beacon', 4, 2.7, start=45).one('van', 5.4, 0).one('generator', -4.2, 0.2, 90).one('=tool_box', 0.4, 2.4)
 
 
+@scene('pavement_open', 'Pavement open for cables', 'Work', 'site_small', 'free', 'pavement', 2)
+def _(p):
+    p.one('cable_drum_standing', -4.4, 0, 90).one('=wheelbarrow', -2.4, 0, 90).pair('pallet_paving', 0.85, 0).one('=heap_red_sand =heap_chippings', 3.5, 0)
+
+
+@scene('toilet_and_skip', 'Skip and portable toilet', 'Work', 'site_small', 'free', 'pavement', 2)
+def _(p):
+    p.one('skip_rubble skip_soil', -1.0, 0).one('portable_toilet', 2.7, 0).one('=pallet_wrapped', 4.5, 0)
+
+
+@scene('mixer_corner', 'Mixer and cement', 'Work', 'site_small', 'free', 'pavement', 2)
+def _(p):
+    p.one('cement_mixer', -1.5, 0).one('cement_bags', 0.8, 0).one('=pallet_bricks', 2.6, 0)
+
+
+@scene('small_digger', 'Small digger beside its heap', 'Work', 'site_small', 'free', 'pavement', 1.5)
+def _(p):
+    p.one('mini_digger', -1.6, 0).one('heap_soil', 2.9, 0)
+
+
 # ---------------------------------------------------------------- farms
 
 @scene('farm_machines', 'Farm machines', 'Farms', 'farmyard', 'free', 'gravel', 2)

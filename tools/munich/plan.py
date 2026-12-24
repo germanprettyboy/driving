@@ -1,4 +1,5 @@
 """A small language for arranging things: rows, rings and pairs around a middle, in metres. x to the right, y down; the back is up, at a wall if there is one."""
+import functools
 import json
 import math
 import os
@@ -36,10 +37,22 @@ def every(words):
     return known[words]
 
 
+@functools.cache
 def kinds(words):
     """The same for arrangements: upright twins of beds and fences, and the trees of other seasons, only by their full name."""
     named = {word.lstrip('=') for word in words.split(' ')}
     return [kind for kind in every(words) if kind in named or not kind.endswith(SPECIAL)]
+
+
+@functools.cache
+def colours(patterns):
+    """All colours in which every one of these exists."""
+    before, after = patterns[0].split('{}')
+    found = [name[len(before):len(name) - len(after)] for name in KINDS if name.startswith(before) and name.endswith(after) and len(name) > len(before) + len(after)]
+    found = [colour for colour in found if all(pattern.format(colour) in PROPS for pattern in patterns)]
+    if not found:
+        raise ValueError(f'No colour for {patterns}')
+    return found
 
 
 class Plan:
@@ -62,12 +75,7 @@ class Plan:
 
     def colour(self, *patterns):
         """A colour in which all of these exist, such as `parasol_{}_small`."""
-        first = patterns[0].split('{}')
-        fits = [name[len(first[0]):len(name) - len(first[1])] for name in KINDS if name.startswith(first[0]) and name.endswith(first[1]) and len(name) > len(first[0]) + len(first[1])]
-        fits = [colour for colour in fits if all(pattern.format(colour) in PROPS for pattern in patterns)]
-        if not fits:
-            raise ValueError(f'No colour for {patterns}')
-        return self.roll.choice(fits)
+        return self.roll.choice(colours(patterns))
 
     def one(self, words, x, y, turn=0.0, over=False):
         """`over` may stand above others, like a parasol above a table."""
