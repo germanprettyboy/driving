@@ -17,7 +17,7 @@ import { PixelStage } from './pixel-stage.ts';
 import { PoliceGear } from './police-gear.ts';
 import { Scenery } from './scenery.ts';
 import type { SpriteLibrary } from './sprites.ts';
-import { fitUi, fitView, touchPad, type View } from './view.ts';
+import { coveredBy, fitUi, fitView, hasTouch, touchPad, type View } from './view.ts';
 
 /** Below the city it is neither day nor night. */
 const TUNNEL: Sky = { ground: [0.42, 0.39, 0.36], roofs: [0.42, 0.39, 0.36], shade: 0, dark: 0.7, mist: 0, sun: 0, rain: 0, wet: 0 };
@@ -75,6 +75,21 @@ export class GameRenderer {
     this.host = host;
     new ResizeObserver(() => this.fit()).observe(host);
     this.fit();
+    // The page shows, hides or moves its controls for fingers.
+    window.addEventListener('controls', () => this.arrange());
+  }
+
+  /** A place on the screen, in CSS pixels, on the grid of the HUD. */
+  onUi(x: number, y: number): { x: number; y: number } {
+    const { scale, left, top } = this.ui;
+    return { x: (x * window.devicePixelRatio - left) / scale, y: (y * window.devicePixelRatio - top) / scale };
+  }
+
+  /** Where something in the world is on the grid of the HUD, and how many of its pixels one of the world has. */
+  uiOf(x: number, y: number): { x: number; y: number; size: number } {
+    const { camera, view, ui } = this;
+    const size = view.scale / camera.zoom / ui.scale;
+    return { x: (x - camera.x) * size + ui.width / 2, y: (y - camera.y) * size + ui.height / 2, size };
   }
 
   /** `link` draws the city if the map is one. */
@@ -177,9 +192,15 @@ export class GameRenderer {
     this.windowHeight = height;
     this.renderer.resize(width, height);
     this.view = fitView(width, height, touchPad() !== null);
-    this.ui = fitUi(this.view);
     this.stage.fit(this.view, width, height);
-    this.hurt.fit(this.ui, width, height);
+    this.arrange();
+  }
+
+  /** Everything that lies over the world finds its place. */
+  private arrange(): void {
+    this.ui = fitUi(this.view, hasTouch() ? window.devicePixelRatio : 0);
+    this.hurt.fit(this.ui, this.windowWidth, this.windowHeight);
+    this.camera.covered = coveredBy(this.view);
     this.onResize(this.ui);
   }
 }

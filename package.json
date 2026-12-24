@@ -20,7 +20,8 @@
     "ways": "node tools/street-ways.ts",
     "roofs:request": "node tools/roof-request/main.ts",
     "bench": "node tools/bench.ts",
-    "page": "node tools/make-page.ts"
+    "page": "node tools/make-page.ts",
+    "test:page": "node tools/page-check.ts"
   },
   "dependencies": {
     "pixi.js": "8.24.0"

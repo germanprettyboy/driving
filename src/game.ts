@@ -1,9 +1,11 @@
+import { Container } from 'pixi.js';
 import { CITIES, creditsOf, STEP } from './config.ts';
 import { Chart } from './chart/chart.ts';
 import { Guide } from './chart/guide.ts';
 import { CityPieces, SmallPieces } from './chart/pieces.ts';
 import type { CityLink } from './city/link.ts';
 import { FixedClock } from './core/clock.ts';
+import { easeShare } from './core/math.ts';
 import { PIXELS_PER_METRE } from './core/units.ts';
 import { CATALOG, GARAGE, POLICE } from './data.ts';
 import { DebugOverlay } from './debug/debug-overlay.ts';
@@ -19,12 +21,13 @@ import { DamagePanel } from './render/damage-panel.ts';
 import { Hud } from './render/hud.ts';
 import { Stars } from './render/stars.ts';
 import type { SpriteLibrary } from './render/sprites.ts';
+import { hasTouch, touchPad } from './render/view.ts';
 import { Sound } from './audio/sound.ts';
 import type { Point } from './physics/polygon.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 import { Day, TIMES, WEATHERS, type TimeChoice } from './sim/daylight.ts';
 import { World } from './sim/world.ts';
-import { isFullScreen, toggleFullScreen } from './ui/full-screen.ts';
+import { hasFullScreen, isFullScreen, toggleFullScreen } from './ui/full-screen.ts';
 import { GarageScreen } from './ui/garage-screen.ts';
 import { CapturedScreen, PauseMenu, TitleScreen } from './ui/screens.ts';
 
@@ -42,6 +45,9 @@ const ARRIVED = 45 * PIXELS_PER_METRE;
 const AT_THE_END = 25 * PIXELS_PER_METRE;
 /** The arrow points so far ahead along the way. */
 const LOOK_AHEAD = 60 * PIXELS_PER_METRE;
+/** What lies over the car is hardly there. */
+const FAINT = 0.12;
+const MOST_STARS = 5;
 
 /** Connects input, simulation, picture and sound. */
 export class Game {
@@ -53,6 +59,7 @@ export class Game {
   private readonly clock = new FixedClock(STEP);
   private readonly input = new Input(window);
   private readonly sound = new Sound(window);
+  private readonly instruments = new Container();
   private readonly hud: Hud;
   readonly panel: DamagePanel;
   readonly stars: Stars;
@@ -78,6 +85,8 @@ export class Game {
   /** The player has been put somewhere and still has to be set onto a street, once the streets are there. */
   private arriving: 'exact' | 'near' | null = null;
   private lastFrame = 0;
+  /** The screen on which a finger or a button of the mouse went down. */
+  private pressedOn: Mode | null = null;
   /** Seconds since the driver died or was captured. */
   private gone = 0;
 
@@ -111,15 +120,26 @@ export class Game {
       },
       { label: () => 'map', run: () => this.openMap() },
       { label: () => 'choose a car', run: () => this.openGarage() },
+      { label: () => (this.settings.steering === 'stick' ? 'controls: stick' : 'controls: steering wheel'), run: () => this.changeSteering(), isThere: hasTouch },
+      { label: () => `steering: ${this.settings.thumb} thumb`, run: () => this.changeThumb(), isThere: hasTouch },
       { label: () => `god mode: ${this.settings.god ? 'on' : 'off'}`, run: () => this.toggleGod() },
       { label: () => `random start: ${this.settings.random ? 'on' : 'off'}`, run: () => this.setRandom(!this.settings.random) },
       {
-        label: () => `small map: ${this.settings.minimap ? 'on' : 'off'}`,
+        label: () => `small map: ${this.hasMinimap ? 'on' : 'off'}`,
         run: () => this.toggleMinimap(),
       },
       { label: () => `time: ${this.settings.time}`, run: () => this.nextTime() },
       { label: () => `weather: ${this.settings.weather}`, run: () => this.nextWeather() },
       { label: () => `look: ${LOOK_NAMES[this.settings.look]}`, run: () => this.nextLook() },
+      {
+        label: () => `wanted level: ${this.world.police?.level ?? 0}`,
+        run: () => {
+          const { police } = this.world;
+          if (!police) return;
+          if (police.level < MOST_STARS) police.adjust(1);
+          else while (police.level > 0) police.adjust(-1);
+        },
+      },
       {
         label: () => `police: ${this.world.police?.enabled ? 'on' : 'off'}`,
         run: () => {
@@ -153,6 +173,7 @@ export class Game {
       {
         label: () => `full screen: ${isFullScreen() ? 'on' : 'off'}`,
         run: () => void toggleFullScreen().catch((error: unknown) => console.warn('Full screen refused', error)),
+        isThere: hasFullScreen,
       },
     ]);
     renderer.camera.lively = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -183,7 +204,8 @@ export class Game {
       this.resume();
     });
     this.tuning = new TuningPanel(GARAGE, this.world.player.spec.id);
-    renderer.overlay.addChild(this.minimap.root, this.hud.root, this.notes.root, this.panel.root, this.stars.root, this.title.root, this.menu.root, this.cars.root, this.captured.root);
+    this.instruments.addChild(this.hud.root, this.panel.root, this.stars.root);
+    renderer.overlay.addChild(this.minimap.root, this.instruments, this.notes.root, this.title.root, this.menu.root, this.cars.root, this.captured.root);
     renderer.onResize = (ui) => {
       this.hud.place(ui);
       this.notes.place(ui);
@@ -205,6 +227,9 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause();
     });
+    const { canvas } = renderer.renderer;
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) canvas.addEventListener(type, (event) => this.point(event));
+    this.tellPad();
     // Outside Chrome, Esc leaves full screen before the game sees the key.
     document.addEventListener('fullscreenchange', () => {
       if (!isFullScreen()) this.pause();
@@ -234,11 +259,13 @@ export class Game {
     // Trams follow the timetable of the hour that the clock of the game shows.
     if (this.world.trams) this.world.trams.hour = this.day.hour;
     if (driving && isThere) {
-      const controls = this.input.drive();
+      const controls = this.input.drive(this.world.player);
       for (let steps = this.clock.advance(dt); steps > 0; steps--) this.world.step(controls, STEP);
     }
     const simulated = performance.now();
     if (this.mode === 'title') this.title.blink(seconds);
+    // On a small screen they would shine through the menus.
+    this.instruments.visible = driving || !hasTouch();
     this.hud.update(this.world.player);
     this.panel.update(this.world.player, this.world.events, driving ? dt : 0);
     this.stars.update(this.world.police, driving ? dt : 0);
@@ -258,15 +285,40 @@ export class Game {
       this.chart.update(Math.min(dt, 0.1), steer, throttle - brake, seconds);
     } else {
       if (driving) this.day.update(Math.min(dt, 0.1));
-      this.minimap.root.visible = this.settings.minimap && driving;
+      this.minimap.root.visible = this.hasMinimap && driving;
       if (this.minimap.root.visible && isThere) this.minimap.update(this.world, this.marker, this.day.sky.dark, seconds, Math.min(dt, 0.1));
       this.renderer.draw(this.world, this.clock.blend, driving ? Math.min(dt, 0.1) : 0, this.day);
+      if (driving) this.clearSight(Math.min(dt, 0.1));
     }
     this.world.events.length = 0;
     // The void takes real seconds, even on a computer that draws slowly.
     this.mourn(Math.min(dt, this.mode === 'dead' ? 1 : 0.1));
     this.arrest(Math.min(dt, 1));
     this.stats.add(dt, simulated - started, performance.now() - simulated);
+  }
+
+  /** Whatever of the HUD lies over the car lets it shine through. */
+  private clearSight(dt: number): void {
+    const { body, spec } = this.world.player;
+    const { x, y, size } = this.renderer.uiOf(body.x, body.y);
+    const reach = (spec.length / 2) * size + 5;
+    for (const { root, box } of [this.minimap, this.panel, this.hud, this.stars, this.notes.pointer]) {
+      const isOver = x + reach > box.left && x - reach < box.right && y + reach > box.top && y - reach < box.bottom;
+      root.alpha += ((isOver ? FAINT : 1) - root.alpha) * easeShare(9, dt);
+    }
+  }
+
+  /** Fingers and the mouse choose from the menus directly. What a finger lies on is chosen, and it happens when the finger is lifted. */
+  private point({ type, clientX, clientY, button, pointerType }: PointerEvent): void {
+    const { mode } = this;
+    if (type === 'pointercancel') this.pressedOn = null;
+    if (type === 'pointerdown') this.pressedOn = mode;
+    const isPress = type === 'pointerup' && button === 0 && this.pressedOn === mode;
+    if (type === 'pointerup') this.pressedOn = null;
+    const { x, y } = this.renderer.onUi(clientX, clientY);
+    if (mode === 'paused' && (isPress || this.pressedOn === mode || pointerType === 'mouse')) this.menu.point(x, y, isPress);
+    else if (mode === 'garage' && isPress) this.cars.point(x, y);
+    else if (isPress && (mode === 'title' || mode === 'captured')) this.input.tap();
   }
 
   /** Death: the picture and all sound break off, nothing for a while, then a new start. */
@@ -474,9 +526,35 @@ export class Game {
     this.remember();
   }
 
+  private get hasMinimap(): boolean {
+    return hasTouch() ? this.settings.smallMinimap : this.settings.minimap;
+  }
+
   private toggleMinimap(): void {
-    this.settings.minimap = !this.settings.minimap;
+    if (hasTouch()) this.settings.smallMinimap = !this.settings.smallMinimap;
+    else this.settings.minimap = !this.settings.minimap;
     this.remember();
+  }
+
+  /** From one design of the controls for fingers to the other. The page has a button for it, see tools/page. */
+  changeSteering(): void {
+    this.settings.steering = this.settings.steering === 'stick' ? 'wheel' : 'stick';
+    this.remember();
+    this.tellPad();
+  }
+
+  private changeThumb(): void {
+    this.settings.thumb = this.settings.thumb === 'right' ? 'left' : 'right';
+    this.remember();
+    this.tellPad();
+  }
+
+  /** The page lays out its controls for fingers as the player likes them, see tools/page. */
+  private tellPad(): void {
+    const pad = touchPad();
+    if (!pad) return;
+    Object.assign(pad.dataset, { steering: this.settings.steering, thumb: this.settings.thumb });
+    window.dispatchEvent(new Event('controls'));
   }
 
   private nextTime(): void {
@@ -510,8 +588,8 @@ export class Game {
   }
 
   private tellChoices(): void {
-    const { god, random } = this.settings;
-    this.title.tell([...(god ? ['god mode'] : []), ...(random ? ['random start'] : [])]);
+    const { god, random, steering } = this.settings;
+    this.title.tell([...(god ? ['god mode'] : []), ...(random ? ['random start'] : [])], steering);
   }
 
   private toggleSound(): void {

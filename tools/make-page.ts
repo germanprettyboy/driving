@@ -31,7 +31,7 @@ const swap = (from: string, to: string): void => {
 swap('initial-scale=1"', 'initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"');
 swap('<title>Loading</title>', `<title>Fahrerflucht</title>\n    <meta name="claude:search" content="${ABOUT}">`);
 swap('</style>', `${part('extra.css')}</style>`);
-swap('</body>', `${part('pad.html')}  </body>`);
+swap('</body>', `${part('pad.html').replace('/* retro.js */', () => part('retro.js').trim())}  </body>`);
 writeFileSync(`${out}/index.html`, page);
 
 const files = readdirSync(out, { recursive: true, encoding: 'utf8' }).map((name) => statSync(`${out}/${name}`)).filter((entry) => entry.isFile());

@@ -24,6 +24,8 @@ export class Sound {
     };
     target.addEventListener('keydown', unlock);
     target.addEventListener('pointerdown', unlock);
+    // For a finger only lifting it counts as a wish of the player.
+    target.addEventListener('pointerup', unlock);
   }
 
   get muted(): boolean {

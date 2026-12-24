@@ -16,15 +16,20 @@ export interface Settings {
   weather: Weather;
   look: Look;
   minimap: boolean;
+  /** The same for a small screen that is played with fingers, where the map lies over a good part of the street. */
+  smallMinimap: boolean;
+  /** Controls for fingers: a stick that points to where the car goes, or a steering wheel with pedals, and which thumb has it. */
+  steering: 'stick' | 'wheel';
+  thumb: 'right' | 'left';
 }
 
 const KEY = 'driving-settings';
 
 /** Browsers may refuse to remember anything, then every visit begins afresh. */
 export function loadSettings(): Settings {
-  const settings: Settings = { god: false, random: false, city: null, start: null, time: 'passing', weather: 'changing', look: 'natural', minimap: true };
+  const settings: Settings = { god: false, random: false, city: null, start: null, time: 'passing', weather: 'changing', look: 'natural', minimap: true, smallMinimap: false, steering: 'stick', thumb: 'right' };
   try {
-    const { god, random, city, start, time, weather, look, minimap } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    const { god, random, city, start, time, weather, look, minimap, smallMinimap, steering, thumb } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     settings.god = god === true;
     settings.random = random === true;
     if (typeof city === 'string') settings.city = city;
@@ -33,6 +38,9 @@ export function loadSettings(): Settings {
     if (weather && WEATHERS.includes(weather)) settings.weather = weather;
     if (look && Object.hasOwn(LOOKS, look)) settings.look = look;
     settings.minimap = minimap !== false;
+    settings.smallMinimap = smallMinimap === true;
+    if (steering === 'wheel') settings.steering = steering;
+    if (thumb === 'left') settings.thumb = thumb;
   } catch {
     // As if nothing had been remembered.
   }

@@ -7,7 +7,7 @@ import { clamp } from '../core/math.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { Point } from '../physics/polygon.ts';
 import type { World } from '../sim/world.ts';
-import { insetsOf, type View } from './view.ts';
+import { insetsOf, type Box, type View } from './view.ts';
 
 const EDGE = 8;
 const WIDTH = 104;
@@ -25,6 +25,7 @@ const INK = '#15151b';
 /** A folded piece of the map in the upper left corner. North is up, as in the picture of the game; it shows more at speed. */
 export class Minimap {
   readonly root = new Container();
+  readonly box: Box = { left: 0, top: 0, right: 0, bottom: 0 };
   private readonly canvas = document.createElement('canvas');
   private readonly pen: CanvasRenderingContext2D;
   private readonly picture: Sprite;
@@ -54,7 +55,9 @@ export class Minimap {
 
   place(view: View): void {
     const insets = insetsOf(view);
-    this.root.position.set(EDGE + 3 + insets.left, EDGE + 3 + insets.top + insets.row);
+    const [left, top] = [EDGE + 3 + insets.left, EDGE + 3 + insets.top + insets.row];
+    this.root.position.set(left, top);
+    Object.assign(this.box, { left, top, right: left + WIDTH, bottom: top + HEIGHT });
     if (this.sharpness === view.scale) return;
     this.sharpness = view.scale;
     this.canvas.width = WIDTH * view.scale;

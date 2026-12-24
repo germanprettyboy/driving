@@ -5,13 +5,16 @@ import type { Body } from '../physics/body.ts';
 import type { Point } from '../physics/polygon.ts';
 import { PixelText } from './pixel-text.ts';
 import type { SpriteLibrary } from './sprites.ts';
-import { insetsOf, type View } from './view.ts';
+import { HUD_HEIGHT } from './hud.ts';
+import { hasTouch, insetsOf, type Box, type View } from './view.ts';
 
 const SHOWN_SECONDS = 2.2;
 
 /** Short messages, whether the driver is invincible, and the arrow that points to the marker from the map. Top middle. */
 export class Notes {
   readonly root = new Container();
+  /** The arrow with the distance below it. */
+  readonly pointer = { root: new Container(), box: { left: 0, top: 0, right: 0, bottom: 0 } as Box };
   private readonly message: PixelText;
   private readonly god: PixelText;
   private readonly arrow = new Graphics();
@@ -25,7 +28,8 @@ export class Notes {
     this.far = new PixelText(sprites, { align: 'centre', colour: '#ffd23e' });
     this.travelling = new PixelText(sprites, { size: 2, align: 'centre' }).set('on the way');
     this.arrow.poly([9, 0, -6, 7, -2, 0, -6, -7]).fill('#ffd23e').stroke({ color: '#15151b', width: 1.5 });
-    this.root.addChild(this.message, this.god, this.arrow, this.far, this.travelling);
+    this.pointer.root.addChild(this.arrow, this.far);
+    this.root.addChild(this.message, this.god, this.pointer.root, this.travelling);
   }
 
   place(view: View): void {
@@ -33,9 +37,11 @@ export class Notes {
     const middle = Math.round(view.width / 2);
     this.arrow.position.set(middle, top + 16);
     this.far.position.set(middle, top + 28);
+    Object.assign(this.pointer.box, { left: middle - 14, top: top + 6, right: middle + 14, bottom: top + 36 });
     this.message.position.set(middle, Math.round(view.height * 0.3));
     this.travelling.position.set(middle, Math.round(view.height * 0.42));
-    this.god.position.set(view.width - 8 - right, view.height - 72 - bottom);
+    // Above the speed, or below speed and stars where those are at the top.
+    this.god.position.set(view.width - 8 - right, hasTouch() ? top + HUD_HEIGHT + 48 : view.height - 72 - bottom);
   }
 
   say(text: string): void {
