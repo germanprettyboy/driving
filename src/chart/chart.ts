@@ -6,6 +6,8 @@ import type { World } from '../sim/world.ts';
 import { piecesIn, scaleFor, spanOf, type Label } from './atlas.ts';
 import { distance } from './distance.ts';
 import type { PieceSource } from './pieces.ts';
+import type { RouteLine } from './route-line.ts';
+import { drawWay } from './way.ts';
 
 /** Metres per CSS pixel at the closest look, and where a look at the car begins. */
 const CLOSEST = 0.12;
@@ -28,6 +30,8 @@ export interface ChartHost {
   /** Sets or takes away the marker that the arrow on the screen points to. */
   mark: (place: Point | null) => void;
   marker: () => Point | null;
+  /** The way to the marker. */
+  route: () => RouteLine | null;
   random: () => boolean;
   setRandom: (on: boolean) => void;
   /** Other real cities to go to. */
@@ -127,6 +131,7 @@ export class Chart {
   open(purpose: Purpose): void {
     this.purpose = purpose;
     this.root.classList.add('open');
+    this.source.hurry = true;
     this.fit();
     this.fingers.clear();
     this.pressed = null;
@@ -143,6 +148,7 @@ export class Chart {
 
   close(): void {
     this.root.classList.remove('open');
+    this.source.hurry = false;
   }
 
   /** Closer (below 1) or farther away around the middle, or around a point on the screen. */
@@ -354,6 +360,8 @@ export class Chart {
     pen.rect(-10, -10, width + 20, height + 20);
     pen.rect(-minX / metres, -minY / metres, wide.width / metres, wide.height / metres);
     pen.fill('evenodd');
+    const route = this.host.route();
+    if (route && this.purpose === 'look') drawWay(pen, route, (at) => this.spot(at), 5, { x: 0, y: 0, width, height });
     this.names();
     this.marks(seconds);
     this.measure();

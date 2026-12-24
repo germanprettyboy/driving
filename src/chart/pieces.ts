@@ -15,8 +15,11 @@ export interface PieceSource {
   want(pieces: readonly Piece[]): void;
   /** Called when a new picture has come. */
   onChange: () => void;
+  /** Whether pieces are wanted in a hurry, while the big map is open. */
+  hurry: boolean;
 }
 
+/** The small map needs one, the big one both. */
 const HANDS = 2;
 /** So many bytes of pictures are kept, less on a phone. */
 const MEMORY = 220e6;
@@ -29,6 +32,7 @@ export class CityPieces implements PieceSource {
   readonly width: number;
   readonly height: number;
   onChange = (): void => {};
+  hurry = false;
   private readonly setup: ChartSetup;
   private readonly workers: { worker: Worker; busy: number }[] = [];
   private readonly pictures = new Map<string, { piece: Piece; picture: ImageBitmap }>();
@@ -61,7 +65,7 @@ export class CityPieces implements PieceSource {
   }
 
   private serve(): void {
-    while (this.workers.length < HANDS) {
+    while (this.workers.length < (this.hurry ? HANDS : 1)) {
       const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
       worker.addEventListener('message', ({ data }: MessageEvent<ChartAnswer>) => this.take(data));
       worker.postMessage(this.setup);
@@ -74,8 +78,8 @@ export class CityPieces implements PieceSource {
       const { index } = this.setup;
       const span = spanOf(piece.scale);
       const hand = isClose(piece.scale)
-        ? (Math.floor((piece.column * span) / index.pack) + Math.floor((piece.row * span) / index.pack)) % HANDS
-        : this.workers[0].busy <= this.workers[1].busy ? 0 : 1;
+        ? (Math.floor((piece.column * span) / index.pack) + Math.floor((piece.row * span) / index.pack)) % this.workers.length
+        : this.workers.length < 2 || this.workers[0].busy <= this.workers[1].busy ? 0 : 1;
       if (this.workers[hand].busy >= 2) continue;
       const id = this.nextId++;
       this.workers[hand].busy++;
@@ -120,6 +124,7 @@ export class SmallPieces implements PieceSource {
   readonly width: number;
   readonly height: number;
   onChange = (): void => {};
+  hurry = false;
   private readonly map: GameMap;
   private picture: ImageBitmap | null = null;
 

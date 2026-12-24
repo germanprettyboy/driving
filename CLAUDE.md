@@ -31,6 +31,7 @@ npm run city                           # builds maps/hopfenstadt from tools/city
 npm run map:picture -- hopfenstadt     # draws a map, or "<map> <px per metre> <x y w h in metres> <file>" for a part of it
 npm run art                            # draws sprites, skips files changed by hand
 npm run page                           # the game as a page for any folder, with touch controls (tools/page), in dist/page; this is what the published page is made of
+npm run ways                           # packs the streets of the cities into public/<city>/ways.bin for the way to the marker; run it after new packs
 npm run roofs:request                  # rewrites docs/art/roof-request from tools/roof-request/list.ts, stops at contradictions
 ```
 
@@ -100,6 +101,16 @@ the world waits until the place is loaded, `City.streetNear` finds the lane. `se
 junctions (`mustWait`: whose lines cross, and who gets there when), `look` finds what is ahead. Vans, trucks and buses are props with a data sheet from `data/traffic.json` (`fleet.ts`).
 **Trams** (`city/trams.ts`) are three `railed` bodies that are placed on the track every step; crashes push others, hardly them. Judge changes over several places, single minutes differ a lot.
 
+**Night** (`sim/daylight.ts`: `Day` is the clock, `skyAt` turns hour and weather into tones and amounts; both only change picture and sound). `city/lights.ts` works out per tile, in the worker, where lamps,
+windows and shop fronts shine; `map/lamps.ts` tells which things shine and how. `render/night.ts` draws all light into a sixth texture (`PixelStage.light`, a quarter of the resolution, added up): colour is light
+on the street, alpha light on crowns and skylights, 128 is one street lamp. Headlights are fans of rays (`render/beam.ts`) that end at walls and cars.
+
+**The shader** (`render/stage-shader.ts`) multiplies the ground by sky plus light, then adds clouds, water, wind, wet streets, rain, mist and the `Look` (`render/looks.ts`). It knows water, hard ground and leaves
+by codes in the alpha of the city's pictures (`MATERIALS` in `city/draw.ts`), so keep alpha intact there; small maps have none. A new effect needs an amount that is 0 at noon in dry weather or belongs to a look.
+
+**Small map and way**: `render/minimap.ts` draws the chart's coarse pieces from the same `PieceSource` (only one of the two maps calls `want` at a time). `chart/guide.ts` asks a worker for the quickest way through
+`StreetNet` (`chart/street-net.ts`), which holds all streets of a city from `ways.bin`; `RouteLine` follows the player along it.
+
 **The small city** (`maps/hopfenstadt`, 3000 x 800 m) is generated, seeded and the same on every run: `tools/city/main.ts` lays the streets,
 loads them once to learn what the game derives (kerbs, bays, signs), then fills the free ground kept in `Site`. Change the plan, not the map file.
 
@@ -113,8 +124,8 @@ pixel by pixel; the game (`render/paint-layer.ts`, in tiles) and the reference p
 road are `s` (arc length) and `offset` (positive to the right of the line), see `map/road-path.ts`. In front of turn lanes the lanes move
 sideways: `Painter.band` and `besideLane` follow them, `Painter.exact`, `across` and `bar` take true offsets.
 
-**Picture** (`render/pixel-stage.ts`): the world is drawn at 1 art pixel per world unit into five small textures (ground,
-actors, shade, roofs, sky), then one shader pass enlarges and combines them. Ground, shade and roofs sit on the world's pixel grid.
+**Picture** (`render/pixel-stage.ts`): the world is drawn at 1 art pixel per world unit into six small textures (ground,
+actors, shade, roofs, sky, light), then one shader pass enlarges and combines them. Ground, shade and roofs sit on the world's pixel grid.
 Actors and sky use a grid that travels with the player, otherwise the car would tremble against the smoothly scrolling ground.
 The shader also smears everything fixed along the way at speed, in whole art pixels. `Camera.lively` switches that, throw and trembling off. HUD and
 menus go into `GameRenderer.overlay` (a coarser grid of about 480x270), debug lines into `GameRenderer.fine` (world units, screen sharpness).

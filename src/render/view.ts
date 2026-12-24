@@ -47,6 +47,8 @@ export interface Insets {
   left: number;
   /** Height of the steering pad in the lower left corner. */
   wheel: number;
+  /** Height of the row of buttons along the upper edge. */
+  row: number;
 }
 
 export function insetsOf({ scale }: View): Insets {
@@ -59,6 +61,7 @@ export function insetsOf({ scale }: View): Insets {
     bottom: size(style?.paddingBottom),
     left: size(style?.paddingLeft),
     wheel: pad?.classList.contains('on') ? size('116') : 0,
+    row: pad?.classList.contains('on') ? size('56') : 0,
   };
 }
 

@@ -315,6 +315,45 @@ try {
   const { tiles } = await city();
   expect(`tiles left behind are dropped (${tiles} kept)`, tiles < 30);
 
+  // Night, looks and the small map.
+  const brightness = async (): Promise<number> => {
+    const picture = `data:image/png;base64,${(await page.screenshot()).toString('base64')}`;
+    return page.evaluate(async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = new OffscreenCanvas(64, 36);
+      const pen = canvas.getContext('2d');
+      if (!pen) throw new Error('No canvas');
+      pen.drawImage(image, 0, 0, 64, 36);
+      // The middle, without HUD.
+      const { data } = pen.getImageData(16, 6, 32, 24);
+      return data.reduce((sum, value, i) => (i % 4 === 3 ? sum : sum + value), 0) / (data.length * 0.75);
+    }, picture);
+  };
+  const clock = async (hour: number): Promise<void> => {
+    await page.evaluate((to) => {
+      const { day } = window.game ?? {};
+      if (day) [day.time, day.weather, day.hour] = ['passing', 'dry', to];
+    }, hour);
+    await page.waitForTimeout(600);
+  };
+  await clock(13);
+  const noon = await brightness();
+  await clock(23);
+  const night = await brightness();
+  expect(`night is darker than noon, but not black (${Math.round(noon)} and ${Math.round(night)})`, night < noon * 0.65 && night > 6);
+  await press(page, 'KeyH');
+  expect('H sets the time of day', await soon(page, () => page.evaluate(() => window.game?.day.time === 'morning' && Math.abs(window.game.day.hour - 6.9) < 0.01)));
+  const seen = await page.evaluate(() => window.game?.renderer.look);
+  await press(page, 'KeyB');
+  expect('B changes the look', (await page.evaluate(() => window.game?.renderer.look)) !== seen);
+  const small = (): Promise<boolean | undefined> => page.evaluate(() => window.game?.minimap.root.visible);
+  const wasSmall = await small();
+  await press(page, 'KeyV');
+  expect('V folds the small map away', wasSmall === true && await soon(page, async () => (await small()) === false));
+  await press(page, 'KeyV');
+
   // The map: zoom, a marker, a start picked on it, god mode, and the other city.
   const look = (): Promise<{ metres: number; marked: boolean; god: boolean; x: number; y: number }> => page.evaluate(() => {
     if (!window.game) throw new Error('No game');
@@ -333,6 +372,9 @@ try {
   await page.mouse.click(900, 250);
   await page.getByRole('button', { name: 'Set marker' }).click();
   expect('a marker can be set', (await look()).marked);
+  await press(page, 'KeyM');
+  expect('there is a way to the marker', await soon(page, () => page.evaluate(() => (window.game?.guide?.route?.length ?? 0) > 2000)));
+  await press(page, 'KeyM');
   await page.mouse.click(400, 420);
   await page.getByRole('button', { name: 'Drive from here' }).click();
   expect('a click on the map puts the player there', await soon(page, async () => {

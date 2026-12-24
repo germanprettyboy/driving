@@ -108,7 +108,7 @@ export class GameRenderer {
     const { camera, view } = this;
     if (dt > 0) {
       camera.update(focus, view, world.map.width, world.map.height, dt);
-      this.effects?.update(world, dt);
+      this.effects?.update(world, dt, day.sky.wet);
       this.hurt.update(world.driver, world.events, dt);
     }
     const halfWidth = (view.width * camera.zoom) / 2 + 10;

@@ -1,5 +1,6 @@
 import { CITIES, CITY_CREDIT, STEP } from './config.ts';
 import { Chart } from './chart/chart.ts';
+import { Guide } from './chart/guide.ts';
 import { CityPieces, SmallPieces } from './chart/pieces.ts';
 import type { CityLink } from './city/link.ts';
 import { FixedClock } from './core/clock.ts';
@@ -12,6 +13,7 @@ import { Input } from './input/input.ts';
 import type { GameMap } from './map/types.ts';
 import { GameRenderer } from './render/game-renderer.ts';
 import { LOOKS, LOOK_NAMES, type Look } from './render/looks.ts';
+import { Minimap } from './render/minimap.ts';
 import { Notes } from './render/notes.ts';
 import { DamagePanel } from './render/damage-panel.ts';
 import { Hud } from './render/hud.ts';
@@ -36,6 +38,10 @@ const CAPTURED_SECONDS = 4.5;
 const CAPTURED_LEAST = 1.2;
 /** The marker is gone when the player comes this close to it. */
 const ARRIVED = 45 * PIXELS_PER_METRE;
+/** Or this close to the end of the way there, if the marker lies off the street. */
+const AT_THE_END = 25 * PIXELS_PER_METRE;
+/** The arrow points so far ahead along the way. */
+const LOOK_AHEAD = 60 * PIXELS_PER_METRE;
 
 /** Connects input, simulation, picture and sound. */
 export class Game {
@@ -62,6 +68,9 @@ export class Game {
   readonly day = new Day(this.settings.time, this.settings.weather);
   readonly chart: Chart;
   private readonly notes: Notes;
+  readonly minimap: Minimap;
+  /** Finds the way to the marker; small maps have none. */
+  readonly guide: Guide | null;
   /** Where the player wants to go. */
   marker: Point | null = null;
   /** Whether the map was opened on the title screen, to pick a start. */
@@ -103,6 +112,10 @@ export class Game {
       { label: () => 'choose a car', run: () => this.openGarage() },
       { label: () => `god mode: ${this.settings.god ? 'on' : 'off'}`, run: () => this.toggleGod() },
       { label: () => `random start: ${this.settings.random ? 'on' : 'off'}`, run: () => this.setRandom(!this.settings.random) },
+      {
+        label: () => `small map: ${this.settings.minimap ? 'on' : 'off'}`,
+        run: () => this.toggleMinimap(),
+      },
       { label: () => `time: ${this.settings.time}`, run: () => this.nextTime() },
       { label: () => `weather: ${this.settings.weather}`, run: () => this.nextWeather() },
       { label: () => `look: ${LOOK_NAMES[this.settings.look]}`, run: () => this.nextLook() },
@@ -144,6 +157,9 @@ export class Game {
     renderer.camera.lively = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     renderer.look = this.settings.look;
     this.notes = new Notes(sprites);
+    const pieces = link ? new CityPieces(link.base, link.city.index, link.gazetteer) : new SmallPieces(map);
+    this.guide = link && new Guide(`${link.base}ways.bin`);
+    this.minimap = new Minimap(pieces, this.guide);
     this.chart = new Chart({
       world: this.world,
       credit: map.city ? CITY_CREDIT : '',
@@ -155,20 +171,22 @@ export class Game {
         this.marker = place;
       },
       marker: () => this.marker,
+      route: () => this.guide?.route ?? null,
       random: () => this.settings.random,
       setRandom: (on) => this.setRandom(on),
       elsewhere: map.city ? Object.entries(CITIES).filter(([id]) => id !== map.id).map(([id, { name }]) => ({ name, go: () => this.goTo(id) })) : [],
-    }, link ? new CityPieces(link.base, link.city.index, link.gazetteer) : new SmallPieces(map));
+    }, pieces);
     this.debug = new DebugOverlay(renderer, sprites);
     this.cars = new GarageScreen(sprites, GARAGE, (id) => {
       this.changeCar(id);
       this.resume();
     });
     this.tuning = new TuningPanel(GARAGE, this.world.player.spec.id);
-    renderer.overlay.addChild(this.hud.root, this.notes.root, this.panel.root, this.stars.root, this.title.root, this.menu.root, this.cars.root, this.captured.root);
+    renderer.overlay.addChild(this.minimap.root, this.hud.root, this.notes.root, this.panel.root, this.stars.root, this.title.root, this.menu.root, this.cars.root, this.captured.root);
     renderer.onResize = (ui) => {
       this.hud.place(ui);
       this.notes.place(ui);
+      this.minimap.place(ui);
       this.panel.place(ui);
       this.stars.place(ui);
       this.title.place(ui);
@@ -221,19 +239,24 @@ export class Game {
     this.hud.update(this.world.player);
     this.panel.update(this.world.player, this.world.events, driving ? dt : 0);
     this.stars.update(this.world.police, driving ? dt : 0);
-    if (this.marker && Math.hypot(this.marker.x - body.x, this.marker.y - body.y) < ARRIVED) {
+    if (driving) this.guide?.update(body, this.marker, dt);
+    const route = this.guide?.route ?? null;
+    const away = this.marker ? Math.hypot(this.marker.x - body.x, this.marker.y - body.y) : 0;
+    if (this.marker && (away < ARRIVED || (route && Math.hypot(route.end.x - body.x, route.end.y - body.y) < AT_THE_END))) {
       this.marker = null;
       this.notes.say('you are there');
     }
     this.notes.root.visible = driving || this.mode === 'title';
-    this.notes.update(body, this.marker, this.settings.god && driving, driving && !isThere, dt);
+    this.notes.update(body, this.marker && (route?.ahead(LOOK_AHEAD) ?? this.marker), route?.left ?? away, this.settings.god && driving, driving && !isThere, dt);
     this.debug.update(this.world, this.renderer, this.stats, dt);
-    this.sound.update(this.world, driving);
+    this.sound.update(this.world, driving, this.world.player.body.under ? 0 : this.day.sky.rain);
     if (this.mode === 'map') {
       const { steer, throttle, brake } = this.input.drive();
       this.chart.update(Math.min(dt, 0.1), steer, throttle - brake, seconds);
     } else {
       if (driving) this.day.update(Math.min(dt, 0.1));
+      this.minimap.root.visible = this.settings.minimap && driving;
+      if (this.minimap.root.visible && isThere) this.minimap.update(this.world, this.marker, this.day.sky.dark, seconds, Math.min(dt, 0.1));
       this.renderer.draw(this.world, this.clock.blend, driving ? Math.min(dt, 0.1) : 0, this.day);
     }
     this.world.events.length = 0;
@@ -311,6 +334,7 @@ export class Game {
       if (actions.has('time')) this.nextTime();
       if (actions.has('weather')) this.nextWeather();
       if (actions.has('look')) this.nextLook();
+      if (actions.has('minimap')) this.toggleMinimap();
       if (actions.has('reset')) this.reset();
       if (actions.has('more')) this.world.police?.adjust(1);
       if (actions.has('less')) this.world.police?.adjust(-1);
@@ -444,6 +468,11 @@ export class Game {
       this.renderer.hurt.clear();
     }
     this.notes.say(`god mode ${this.settings.god ? 'on' : 'off'}`);
+    this.remember();
+  }
+
+  private toggleMinimap(): void {
+    this.settings.minimap = !this.settings.minimap;
     this.remember();
   }
 

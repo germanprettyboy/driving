@@ -37,6 +37,7 @@ export class Rig {
   private readonly tramSide: StereoPannerNode;
   private readonly murmurTone: BiquadFilterNode;
   private readonly murmurVolume: GainNode;
+  private readonly rainVolume: GainNode;
   private readonly noise: AudioBuffer;
   private lastCrash = 0;
 
@@ -101,6 +102,9 @@ export class Rig {
     this.squealVolume = this.loopNoise(this.squealTone, this.tramSide);
     this.murmurTone = this.filter('lowpass', 0.7);
     this.murmurVolume = this.loopNoise(this.murmurTone);
+    const rain = this.filter('bandpass', 0.35);
+    rain.frequency.value = 2600;
+    this.rainVolume = this.loopNoise(rain);
 
     // Blades chop the noise of the turbine.
     const wash = this.filter('lowpass', 0.8);
@@ -130,7 +134,7 @@ export class Rig {
 
   silence(): void {
     const loops = [this.engineVolume, this.motorVolume, this.breathVolume, this.screechVolume, this.roadVolume, this.windVolume, this.rumbleVolume,
-      this.rotorVolume, this.humVolume, this.squealVolume, this.murmurVolume, ...this.sirens.map(({ volume }) => volume)];
+      this.rotorVolume, this.humVolume, this.squealVolume, this.murmurVolume, this.rainVolume, ...this.sirens.map(({ volume }) => volume)];
     for (const { gain } of loops) this.glide(gain, 0, 0.04);
   }
 
@@ -196,6 +200,11 @@ export class Rig {
   setMurmur(volume: number, speed: number): void {
     this.glide(this.murmurVolume.gain, volume, 0.12);
     this.glide(this.murmurTone.frequency, 210 + speed * 26, 0.15);
+  }
+
+  /** 1 in the heaviest rain. */
+  setRain(rain: number): void {
+    this.glide(this.rainVolume.gain, rain * 0.075, 0.4);
   }
 
   /** Two notes at once, a little different for every car. */

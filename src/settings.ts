@@ -15,15 +15,16 @@ export interface Settings {
   time: TimeChoice;
   weather: Weather;
   look: Look;
+  minimap: boolean;
 }
 
 const KEY = 'driving-settings';
 
 /** Browsers may refuse to remember anything, then every visit begins afresh. */
 export function loadSettings(): Settings {
-  const settings: Settings = { god: false, random: false, city: null, start: null, time: 'passing', weather: 'changing', look: 'natural' };
+  const settings: Settings = { god: false, random: false, city: null, start: null, time: 'passing', weather: 'changing', look: 'natural', minimap: true };
   try {
-    const { god, random, city, start, time, weather, look } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    const { god, random, city, start, time, weather, look, minimap } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     settings.god = god === true;
     settings.random = random === true;
     if (typeof city === 'string') settings.city = city;
@@ -31,6 +32,7 @@ export function loadSettings(): Settings {
     if (time && Object.hasOwn(TIMES, time)) settings.time = time;
     if (weather && WEATHERS.includes(weather)) settings.weather = weather;
     if (look && Object.hasOwn(LOOKS, look)) settings.look = look;
+    settings.minimap = minimap !== false;
   } catch {
     // As if nothing had been remembered.
   }

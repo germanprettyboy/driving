@@ -31,7 +31,11 @@ In any other browser, open the address shown in the terminal.
 | Esc or P | Start | menu |
 | M | Back | map: drag it, zoom with + and -, a wheel or two fingers; press on a place to start or set a marker there |
 | R | | back to start, or to another place with random start |
-| G | | god mode: the driver cannot be hurt |
+| G | | god mode: neither driver nor car can be hurt |
+| V | | small map on or off |
+| H | | time of day: passing, morning, noon, evening, night |
+| J | | weather: changing, dry, rain |
+| B | | look of the picture |
 | X | | on the title screen: random start on or off |
 | L | | on the title screen: the other city |
 | + and - | | one star more or less |
@@ -65,6 +69,21 @@ grip, bent wheels, weak brakes, at worst a dead engine. Up to about 28 km/h agai
 - **Bottom left:** a plan of the car appears after a hit for 30 seconds. The redder a part, the deeper it is pushed in.
 - **Red vessels** grow from the corners while the driver is hurt. Eight quiet seconds and the pain fades, but not all of it comes back.
 - **Death** is five seconds of nothing, then a new start. The menu entry "blood" turns the red off, "repair and heal" makes everything good again.
+
+## Day, night and weather
+
+A day lasts 24 minutes, one minute per hour, and the game starts in the evening. H holds the clock at a time you like.
+
+- **Light:** street lamps, lit windows, shop fronts, signs, fires, traffic lights and every car light up the street around them. Headlights throw shadows, go out when the lamp is smashed,
+  and drivers switch them on one after another at dusk or when it rains. Police cars flash blue, the helicopter has a searchlight.
+- **Weather:** showers come and go, streets get wet and dry slowly. Water only changes sound and picture, not the grip.
+- **Looks (B):** natural, cinema, neon, noir, comic, tube, and plain, which switches moving clouds, water and leaves off for slow computers.
+
+All of this is in the menu too and is remembered.
+
+## Small map and way
+
+The small map in the corner shows more at speed. Set a marker on the big map (M): both maps then show the quickest way by car, the arrow at the top points along it, and a new way is found when you leave it.
 
 ## Traffic and trams
 

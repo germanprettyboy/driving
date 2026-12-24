@@ -43,16 +43,17 @@ export class Notes {
     this.left = SHOWN_SECONDS;
   }
 
-  update(player: Body, marker: Point | null, god: boolean, travelling: boolean, dt: number): void {
+  /** The arrow points at `aim`, `left` is the way that is left in px. */
+  update(player: Body, aim: Point | null, left: number, god: boolean, travelling: boolean, dt: number): void {
     this.left = Math.max(this.left - dt, 0);
     this.message.visible = this.left > 0;
     this.message.alpha = Math.min(this.left / 0.5, 1);
     this.god.visible = god;
     this.travelling.visible = travelling;
-    this.arrow.visible = this.far.visible = marker !== null;
-    if (!marker) return;
-    const [dx, dy] = [marker.x - player.x, marker.y - player.y];
+    this.arrow.visible = this.far.visible = aim !== null;
+    if (!aim) return;
+    const [dx, dy] = [aim.x - player.x, aim.y - player.y];
     this.arrow.rotation = Math.atan2(dy, dx);
-    this.far.set(distance(Math.hypot(dx, dy) / M));
+    this.far.set(distance(left / M));
   }
 }

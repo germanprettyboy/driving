@@ -40,7 +40,7 @@ export class Sound {
     this.rig?.jumpTo(value || this.quiet ? 0 : MASTER_VOLUME);
   }
 
-  update(world: World, running: boolean): void {
+  update(world: World, running: boolean, rain = 0): void {
     const { rig } = this;
     if (!rig) return;
     if (!running) {
@@ -62,6 +62,7 @@ export class Sound {
     rig.setTram(tramVoice(world));
     const around = murmur(world);
     rig.setMurmur(around.volume, around.speed);
+    rig.setRain(rain);
     for (const event of world.events) {
       if (event.type === 'puncture') rig.burst();
       if (event.type === 'horn' || event.type === 'bell') {
