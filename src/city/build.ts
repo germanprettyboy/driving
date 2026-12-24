@@ -5,6 +5,7 @@ import type { Catalog, PropSpec } from '../map/types.ts';
 import { boxPoints, type Point } from '../physics/polygon.ts';
 import { noise } from './canvas.ts';
 import { lightsOfTile, type TileLights } from './lights.ts';
+import { hedgeOf } from './hedges.ts';
 import { convexPieces, fillCells } from './shapes.ts';
 import { HOUSE, TREE, type CityIndex, type LaneEdge, type Rings, type Tile, type TileTree, type Track, type Underpass } from './tile.ts';
 import { stemOf } from './trees.ts';
@@ -23,9 +24,13 @@ export const FLAG = {
 export const CHUNK = 2000;
 /** Cars that stand at the kerb count as this long and wide for those who look for a way. */
 const CAR = { length: 90, width: 38 };
+interface Wall {
+  half: number;
+  level?: 1 | 2;
+}
 /** Half the thickness of what stands in the way, in px. Too thin and a fast car would get through. */
-const WALLS: Record<string, { half: number; level?: 1 | 2 }> = {
-  fence: { half: 4 }, rail_fence: { half: 4 }, wall: { half: 6 }, hedge: { half: 8 }, guard: { half: 5 }, parapet: { half: 6, level: 1 }, tunnel_wall: { half: 8, level: 2 }, portal: { half: 10 },
+const WALLS: Record<string, Wall> = {
+  fence: { half: 4 }, rail_fence: { half: 4 }, wall: { half: 6 }, guard: { half: 5 }, parapet: { half: 6, level: 1 }, tunnel_wall: { half: 8, level: 2 }, portal: { half: 10 },
   noise_wall: { half: 5 }, panels: { half: 28 }, vines: { half: 5 },
 };
 const LONGEST = 60 * M;
@@ -238,7 +243,7 @@ export function buildTile(tile: Tile, index: CityIndex, { surfaces: specs, props
     fillCells(rings, CELL, cells.size, (from, to) => cells.tall.fill(1, from, to));
   }
   for (const { style, level, points } of tile.strokes) {
-    const wall = WALLS[style];
+    const wall: Wall | null = WALLS[style] ?? hedgeOf(style);
     if (!wall) continue;
     for (let i = 2; i < points.length; i += 2) {
       const [ax, ay, bx, by] = [points[i - 2], points[i - 1], points[i], points[i + 1]];

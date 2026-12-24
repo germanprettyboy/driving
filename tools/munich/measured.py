@@ -1,6 +1,7 @@
 """Roofs from measured heights, for houses whose 3D model is too simple: Baden-Württemberg's model gives many large buildings one flat or gabled roof.
 
-Heidelberg's height models `ndom1` (above the ground, from photos), `dgm1` (the ground) and `dom1` (the highest point that a laser hit) have one number per square metre, Munich's come from laser.py. Planes are found in them one after another, their borders become ridges and valleys
+Heidelberg's height models have one number per square metre: `dom1` the highest point that a laser hit, `dgm1` the ground, and `ndom1`, which is made from photos, whatever stands above it. The last
+one is blurred, so only trees.py uses it. Munich's heights come from laser.py. Planes are found in them one after another, their borders become ridges and valleys
 where planes meet and steps in line with the walls where they do not, and these lines cut the ground plan into faces. A model that fits what was measured stays as it is.
 
     CITY=heidelberg python3 measured.py    # fetches the three models, 5 GB; houses.py, trees.py and bumps.py use them where they are"""
@@ -25,7 +26,9 @@ from survey import from_grid, get, squares, to_grid
 
 # Metres that a plane may be off, and how many cells it must cover.
 CLOSE = 0.3
-LEAST = 9
+LEAST = 6
+# This close to a wall in metres heights count less, because they may be a mixture of roof and ground.
+BESIDE = 0.6
 MOST_PLANES, MOST_LINES = 34, 40
 # Nothing on a roof is steeper, only blurred walls are.
 STEEPEST = 2.1
@@ -129,10 +132,12 @@ def window(shape, margin=3):
     wide, deep = math.ceil(np.ptp(corners[:, 0])) + 2 * margin + 1, math.ceil(np.ptp(corners[:, 1])) + 2 * margin + 1
     if row < 0 or column < 0 or row + deep > MODEL['above'].shape[0] or column + wide > MODEL['above'].shape[1]:
         return None
-    above, ground = (np.asarray(MODEL[name][row:row + deep, column:column + wide], dtype=np.float32) / 100 for name in ('above', 'ground'))
+    above, ground = (np.asarray(MODEL[name][row:row + deep, column:column + wide], dtype=np.float32) / 100 for name in ('laser' if 'laser' in MODEL else 'above', 'ground'))
     known = ground > 0
     if not known.any():
         return None
+    if 'laser' in MODEL:
+        above = np.where(known, above - ground, 0)
     z = np.where(above < GROUND, 0, above + np.where(known, ground - np.median(ground[known]), 0))
     left, top = MODEL['left'] + column + 0.5, MODEL['top'] - row - 0.5
 
@@ -172,12 +177,14 @@ def better(walls, faces, random):
             (a, b), *_ = np.linalg.lstsq(at - middle, c[:, 2] - c[:, 2].mean(), rcond=None)
             outline = shapely.Polygon(at, [there(np.asarray(ring, dtype=float)[:, :2]) for ring in rings[1:]])
             old.append((outline if outline.is_valid else outline.buffer(0), (a, b, c[:, 2].mean() - a * middle[0] - b * middle[1])))
-        before = off_by(shape, z, old)
+        before = off_by(shape, z, old, True)
+        # Whoever drew many slopes has looked closely, and small ones are hard to see in one height per metre.
+        drawn = sum(math.hypot(a, b) > 0.15 for _, (a, b, _) in old) >= 4
         if before is not None and before[0] < 0.35 and before[1] < 1.2:
             return None
-        new = rebuild(shape, z, random)
+        new = rebuild(shape, z, random, old)
         after = off_by(shape, z, new)
-        if after is None or after[0] > 0.4 or before is not None and after[0] + 0.4 * after[1] > 0.65 * (before[0] + 0.4 * before[1]):
+        if after is None or after[0] > 0.4 or before is not None and cost(after) > (0.38 if drawn and before[0] < 0.8 else 0.65) * cost(before):
             return None
         for outline, (a, b, c) in new:
             rings = []
@@ -213,7 +220,7 @@ def local_planes(z, inside):
     """The plane through the 5 x 5 cells around every cell, and how far they are off it."""
     w = inside.astype(np.float64)
     rows, columns = np.mgrid[:z.shape[0], :z.shape[1]].astype(np.float64)
-    middle = z[inside].mean()
+    middle = z[inside].mean() if inside.any() else 0.0
     h = np.where(inside, z - middle, 0.0)
     kernel = np.ones(5)
 
@@ -443,8 +450,8 @@ def at_wall(line, walls):
     return line
 
 
-def borders(planes, labels, directions, shape):
-    """The lines that cut a ground plan into the faces of its roof, those with the longest border first."""
+def borders(planes, labels, directions, shape, old=()):
+    """The lines that cut a ground plan into the faces of its roof, those with the longest border first. Those of the `old` model come last."""
     c = np.concatenate([np.column_stack((a[:-1], a[1:])) for a in (shapely.get_coordinates(ring) for ring in (shape.exterior, *shape.interiors))])
     d = c[:, 2:] - c[:, :2]
     long_ = np.hypot(d[:, 0], d[:, 1])
@@ -472,6 +479,14 @@ def borders(planes, labels, directions, shape):
                 points = points[~hit]
         lines += [at_wall(line, walls) for line in straight(points, directions)]
     lines.sort(key=lambda line: -line[3])
+    inner = shape.buffer(-0.5)
+    for part, _ in old:
+        for ring in (part.exterior, *part.interiors) if part.geom_type == 'Polygon' else ():
+            for (ax, ay), (bx, by) in zip(ring.coords, ring.coords[1:]):
+                long_ = math.dist((ax, ay), (bx, by))
+                if long_ > 2 and inner.contains(shapely.Point((ax + bx) / 2, (ay + by) / 2)):
+                    nx, ny = -(by - ay) / long_, (bx - ax) / long_
+                    lines.append((nx, ny, nx * ax + ny * ay, long_))
     kept = []
     for line in lines:
         if not any(abs(line[0] * other[0] + line[1] * other[1]) > 0.996 and abs(line[2] * np.sign(line[0] * other[0] + line[1] * other[1]) - other[2]) < 0.8 for other in kept):
@@ -562,44 +577,94 @@ def faces_of(shape, planes, labels, z, lines):
     return result
 
 
-def rebuild(shape, z, random):
-    """Faces of the roof over a ground plan. `z` holds the heights of the cells around it, `shape` is measured in cells with (0, 0) in the middle of the first.
-    Returns [(polygon, plane)], without yards that belong to the plan, or nothing."""
+def rebuild(shape, z, random, old=()):
+    """Faces of the roof over a ground plan. `z` holds the heights of the cells around it, `shape` is measured in cells with (0, 0) in the middle of the first. Planes and ridges of an `old` model
+    may be used again where they fit. Returns [(polygon, plane)], without yards that belong to the plan, or nothing."""
     rows, columns = np.mgrid[:z.shape[0], :z.shape[1]]
     inside = shapely.contains_xy(shape.buffer(-0.3), columns, rows)
     z = np.where(z < GROUND, 0, z)
     if (inside & (z > 0)).sum() < 14:
         return []
-    edge = inside & ~shapely.contains_xy(shape.buffer(-1.1), columns, rows)
+    edge = inside & ~shapely.contains_xy(shape.buffer(-BESIDE), columns, rows)
     if (inside & ~edge).sum() < 9:
         edge[:] = False
     directions = axes(shape) or [0.0]
+    # Faces of the old model stay where their slope is right, moved to the height that was measured. Only what is left over gets new planes.
+    kept, labels = moved(z, inside, old)
     # Beside a wall the numbers are a mixture of roof and ground.
-    planes, labels = planes_of(z, inside & ~edge, directions, random)
+    planes, added = planes_of(z, inside & ~edge & (labels < 0), directions, random)
+    labels = np.where(added >= 0, added + len(kept), labels)
+    planes = kept + planes
     if not planes:
         return []
     planes, labels = settled(z, inside, edge, planes, labels, directions)
     if not planes:
         return []
-    lines = borders(planes, labels, directions, shape) if len(planes) > 1 else []
-    return [(part, planes[k]) for part, k in faces_of(shape, planes, labels, z, lines) if planes[k][2] != 0 or planes[k][0] != 0]
+    lines = borders(planes, labels, directions, shape, old) if len(planes) > 1 else []
+    faces = [(part, planes[k]) for part, k in faces_of(shape, planes, labels, z, lines) if planes[k][2] != 0 or planes[k][0] != 0]
+    return [(part, (a, b, c - higher() * (abs(a) + abs(b)))) for part, (a, b, c) in faces]
 
 
-def off_by(shape, z, faces):
-    """How far faces are off what was measured, in metres: half of all cells are closer than the first number, nine of ten closer than the second."""
+def moved(z, inside, old):
+    """The faces of an old model that slope as the roof does, each moved up or down to where it was measured, and the cells that lie in them."""
+    rows, columns = np.nonzero(inside)
+    h = z[inside]
+    planes, labels = [], np.full(z.shape, -1)
+    for part, (a, b, c) in sorted(old, key=lambda face: face[0].area):
+        at = np.flatnonzero(shapely.intersects_xy(part, columns, rows) & (labels[rows, columns] < 0) & (h > 0))
+        if len(at) < 4:
+            continue
+        off = h[at] - (a * columns[at] + b * rows[at] + c)
+        by = float(np.median(off))
+        good = np.abs(off - by) < 0.45
+        if abs(by) < 2 and good.sum() > 0.6 * len(at):
+            labels[rows[at[good]], columns[at[good]]] = len(planes)
+            planes.append((a, b, c + by))
+    return planes, labels
+
+
+def higher():
+    """How much of its slope per metre the number of a cell lies above its middle: Heidelberg's laser tells the highest point of every cell, Munich's numbers are means."""
+    return 0.36 if 'laser' in MODEL else 0.0
+
+
+def off_by(shape, z, faces, free=False):
+    """How far faces are off what was measured, in metres: half of all cells are closer than the first number, nine of ten closer than the second. The third tells how much they slope another way,
+    in metres per metre, which is what one sees from above. `free` lets the house as a whole stand a little higher or lower, because the model may count from another point of its ground."""
     rows, columns = np.mgrid[:z.shape[0], :z.shape[1]]
     inner = shape.buffer(-0.9)
     inside = shapely.contains_xy(inner if inner.area > 9 else shape.buffer(-0.3), columns, rows)
     if inside.sum() < 5 or not faces:
         return None
     x, y, h = columns[inside], rows[inside], z[inside]
-    best = np.full(len(x), np.nan)
+    best, falls = np.full(len(x), np.nan), np.zeros((len(x), 2))
     for part, (a, b, c) in faces:
-        at = shapely.intersects_xy(part, x, y)
-        best[at] = np.fmax(best[at], a * x[at] + b * y[at] + c)
-    away = np.abs(best - h)
-    away = away[~np.isnan(away)]
-    return tuple(np.percentile(away, (50, 90))) if len(away) else None
+        at = np.flatnonzero(shapely.intersects_xy(part, x, y))
+        top = a * x[at] + b * y[at] + c + higher() * (abs(a) + abs(b))
+        above = ~(top <= best[at])
+        best[at[above]], falls[at[above]] = top[above], (a, b)
+    away = h - best
+    known = ~np.isnan(away)
+    if not known.any():
+        return None
+    away = away[known]
+    if free and len(away):
+        away -= np.clip(np.median(away), -1.5, 1.5)
+    away = np.abs(away)
+    # Only where the roof is even it has a slope: not where a tree hangs over it, and not at its steps, which nobody shall take for a slope.
+    planes, rough, where = local_planes(z, inside & (z > 0))
+    mine = where[y, x]
+    even = known & (mine >= 0)
+    even[even] = rough[mine[even]] < 0.3
+    turned = np.where(np.hypot(*falls.T) > 0.3, 0.4, 0.0)
+    turned[even] = np.minimum(np.hypot(*(planes[mine[even], :2] - falls[even]).T), 1)
+    turned = turned[known].mean()
+    return *np.percentile(away, (50, 90)), float(turned)
+
+
+def cost(off):
+    """One number for how badly a roof fits."""
+    return off[0] + 0.4 * off[1] + 1.5 * off[2]
 
 
 def fetch(task):

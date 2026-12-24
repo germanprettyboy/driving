@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from PIL import Image, ImageDraw
 
+import hedges
 import overhead
 import rooftops
 from area import CITY, EAST, LAT, LON, NORTH, PACK
@@ -153,11 +154,15 @@ def furnish(pack, G, noise):
     room.draw([shapely.box(x - 2.4, y - 2.4, x + 2.4, y + 2.4) for x, y, _ in pack.cars], THING)
     room.draw(houses, HOUSE)
     # Trees stand where they really stand, each with a trunk of its own (bake.plant). Nothing else fits there.
-    for x, y, *_ in pack.trees:
-        room.cover(1.1, 1.1, x, y, 0, THING)
+    for x, y, _, crown, kind in pack.trees:
+        wide = crown if kind == hedges.KIND else 1.1
+        room.cover(wide, wide, x, y, 0, THING)
+    room.draw([line.buffer(wide / 2 + 0.2, cap_style='flat') for line, wide in pack.hedges], THING)
+    room.draw([pack.scrub], THING)
+    # Whether every hedge and every bush was measured. Then none is made up.
+    pack.known = bool(G['heights']) and pack.look is not None
     room.draw([pack.front, *pack.footways.values(), *(shape for name in ('pedestrian', 'plaza') for shape in pack.zones.get(name, []))], PUBLIC)
     overhead.hang(pack, G, room, G['signs'])
-    pack.clearing = shapely.union_all([pack.carriage.buffer(2.5), *(shape.buffer(1.2) for shape in pack.footways.values()), *(shape.buffer(1.5) for shape in houses)], grid_size=0.01)
     zones = pack.zones
 
     def points(name):
@@ -261,7 +266,7 @@ def furnish(pack, G, noise):
         for shape in shapes(name):
             grid('grave', shape, 2.9, 4.4, 0.8)
     for shape in shapes('allotments'):
-        allotment(shape, grid, clumps, pack.planted)
+        allotment(shape, grid, clumps, pack.planted, pack.known)
     for shape in shapes('plant_nursery', 'greenhouse_horticulture'):
         grid('greenhouse polytunnel', shape, 9, 9, 0.7)
     if not pack.planted:
@@ -271,7 +276,7 @@ def furnish(pack, G, noise):
         pitch(pack, room, shape, pick, strew)
     # What grew there by itself may stand anywhere, but in groups.
     for name, per in (('park', 1100), ('garden', 420), ('scrub', 1400 if pack.look is not None else 90), ('shrubbery', 90), ('cemetery', 1500), ('heath', 700), ('zoo', 1500)):
-        for shape in shapes(name):
+        for shape in shapes(name) if not pack.known else ():
             clumps(BUSHES, shape.buffer(-1), shape.area / per)
     for name, words, per in (('park', 'patch', 2600), ('meadow', 'patch', 5200), ('heath', 'fern grass_tuft grass_dry bush_dry', 500), ('shingle', 'rock_sand pebbles rocks_group rock', 900)):
         for shape in shapes(name):
@@ -508,12 +513,14 @@ def border(pack, room, words, shape, chance):
             s += long_
 
 
-def allotment(shape, grid, clumps, planted):
-    grid('fence_picket hedge_long fence_ranch', shape, 16, 17, 0.4)
+def allotment(shape, grid, clumps, planted, known):
+    if not known:
+        grid('fence_picket hedge_long fence_ranch', shape, 16, 17, 0.4)
     grid(BEDS, shape, 5.5, 6, 0.3)
     if not planted:
         grid(FRUIT, shape, 16, 17, 0.5)
-    clumps(BUSHES, shape, shape.area / 700)
+    if not known:
+        clumps(BUSHES, shape, shape.area / 700)
 
 
 def pitch(pack, room, shape, pick, strew):
@@ -784,11 +791,12 @@ def gardens(pack, G, room, scenery, grid, roll):
         if area < 45 or not (pack.x <= c.x < pack.x + PACK and pack.y <= c.y < pack.y + PACK) or name in ('garage', 'garages', 'carport', 'roof', 'shed'):
             continue
         if is_old(shape):
-            hem(room, shape, roll, 'bush -bush_snowy -bush_dry -bush_large', 0.4)
+            if not pack.known:
+                hem(room, shape, roll, 'bush -bush_snowy -bush_dry -bush_large', 0.4)
             continue
         crowded = len(blocks.query(c, predicate='within')) > 0
         if area < 260:
-            if chance < 0.55 and not crowded:
+            if chance < 0.55 and not crowded and not pack.known:
                 fence = shape.buffer(8 + chance * 4, join_style='mitre')
                 border(pack, room, ('fence_planks', 'wall_brick pillar_brick', 'fence_picket gate_garden pillar_white', 'wall_capped', 'railing', 'hedge_long wall_hedge_stone')[int(chance * 100) % 6], fence, 0.55)
             # A seat at the wall, one thing further out, and shrubs in a row below the windows.
@@ -799,12 +807,13 @@ def gardens(pack, G, room, scenery, grid, roll):
                 a = angle + turn * math.pi / 2
                 if scenery.attempt('garden_large' if chance > 0.9 and turn % 2 else 'garden', ('free',), c.x + math.cos(a) * (deep + 1), c.y + math.sin(a) * (deep + 1), a + math.pi / 2, 255, 0.8, tries=3):
                     break
-            hem(room, shape, roll, 'bush -bush_snowy -bush_dry -bush_large', 0.5)
+            if not pack.known:
+                hem(room, shape, roll, 'bush -bush_snowy -bush_dry -bush_large', 0.5)
         elif name in ('industrial', 'warehouse', 'commercial', 'retail', 'supermarket'):
             scenery.along('retail' if name in ('retail', 'supermarket') else 'industry', shape, chance=0.4, most=3, pause=5)
         else:
             scenery.along('courtyard', shape, chance=0.45, most=1 + int(area / 900), pause=8)
-            hem(room, shape, roll, 'bush -bush_snowy -bush_dry -bush_large flowerbed_strip_mixed', 0.35)
+            hem(room, shape, roll, 'flowerbed_strip_mixed' if pack.known else 'bush -bush_snowy -bush_dry -bush_large flowerbed_strip_mixed', 0.1 if pack.known else 0.35)
 
 
 def hem(room, shape, roll, words, chance):

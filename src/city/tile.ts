@@ -97,7 +97,7 @@ export interface TileTree {
   kind: number;
 }
 
-export const TREE = { broad: 0, conifer: 1, light: 2, red: 3 } as const;
+export const TREE = { broad: 0, conifer: 1, light: 2, red: 3, bush: 4 } as const;
 
 export interface TileProp {
   /** Number in `CityIndex.props`. */
@@ -300,8 +300,9 @@ function readTile(bytes: Uint8Array, index: CityIndex, column: number, row: numb
     treeX += from.number();
     treeY += from.number();
     const code = from.number();
-    // Decimetres and steps of half a metre become px.
-    return { x: treeX * 2, y: treeY * 2, crown: (2 + (code & 31) / 2) * 20, height: ((code >> 5) & 31) * 1.5, kind: code >> 10 };
+    const kind = code >> 10;
+    // Decimetres and steps of half a metre, those of bushes finer, become px.
+    return { x: treeX * 2, y: treeY * 2, crown: kind === TREE.bush ? (0.6 + (code & 31) / 10) * 20 : (2 + (code & 31) / 2) * 20, height: ((code >> 5) & 31) * 1.5, kind };
   });
   const props = from.list((): TileProp => {
     const code = from.number();

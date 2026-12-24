@@ -21,6 +21,7 @@ from shapely.ops import substring
 import bumps
 import furnish
 import ground
+import hedges
 import kerb
 import mapped
 import overhead
@@ -39,7 +40,7 @@ SURFACES = ['grass', 'meadow', 'wheat', 'field', 'greens', 'gravel', 'dirt', 'sa
             'shallows', 'cycle', 'pitch', 'forest', 'track', 'court', 'deck', 'foam']
 STYLES = ['centre', 'centre_solid', 'lane', 'lane_solid', 'edge', 'motorway_lane', 'motorway_edge', 'stop', 'yield', 'furt', 'zebra', 'bay', 'chalk', 'rail', 'tram',
           'fence', 'wall', 'hedge', 'guard', 'parapet', 'tunnel_wall', 'portal', 'rail_fence', 'rural_edge', 'rural_centre', 'cycle_line', 'block_line',
-          'motorway_left', 'rural_lane', 'cycle_solid', 'rail_metre', 'tram_metre', 'wire', 'kerb', 'noise_wall', 'span', 'beam', 'cable', 'furrow', 'panels', 'truss', 'brace', 'vines']
+          'motorway_left', 'rural_lane', 'cycle_solid', 'rail_metre', 'tram_metre', 'wire', 'kerb', 'noise_wall', 'span', 'beam', 'cable', 'furrow', 'panels', 'truss', 'brace', 'vines', *hedges.STYLES]
 ARROWS = ['straight', 'left', 'right', 'straight_left', 'straight_right', 'left_right', 'merge_left', 'merge_right']
 ARROWS += [name + '_long' for name in ARROWS]
 # Signs on gantries, one for each lane below.
@@ -466,6 +467,9 @@ class Pack:
         self.islands = []
         self.props = []
         self.dormers = []
+        # Walls, fences and hedges of the map as (line, style), and hedges and fences as they were measured, as (line, width).
+        self.mapped = []
+        self.hedges = []
         self.zones = defaultdict(list)
         # Whether the survey knows every tree here.
         self.planted = G['surveyed']
@@ -501,8 +505,11 @@ def bake(place):
     walls(pack)
     mapped.parks(pack, G)
     pack.trees = plant(pack)
-    furnish.furnish(pack, G, noise)
+    # Neither a forest nor a thicket grows this close to streets, paths and houses.
+    pack.clearing = shapely.union_all([pack.carriage.buffer(2.5), *(shape.buffer(1.2) for shape in pack.footways.values()), *(shape.buffer(1.5) for shape in G['houses'][pack.houses])], grid_size=0.01)
     scrub(pack)
+    low(pack)
+    furnish.furnish(pack, G, noise)
     pack.dormers = paint_dormers(pack.dormers)
     return place, write(pack)
 
@@ -1166,7 +1173,10 @@ def walls(pack):
     shapely.prepare(gaps)
     for index in pack.near(G['walls_tree']):
         line, style = G['walls'][index]
-        pack.stroke(style, line.difference(gaps) if gaps.intersects(line) else line)
+        line = line.difference(gaps) if gaps.intersects(line) else line
+        pack.mapped.append((line, style))
+        if style != 'hedge' or not measured_plants(pack):
+            pack.stroke(style, line)
     for line in pack.furrows:
         pack.stroke('furrow', line.difference(gaps) if gaps.intersects(line) else line)
     # Barriers beside motorways, open where slip roads leave.
@@ -1178,6 +1188,30 @@ def walls(pack):
         decks = union(pack.decks) if pack.decks else EMPTY
         for part in polygons(whole):
             pack.stroke('guard', shapely.simplify(part.boundary.difference(others).difference(pack.rect.buffer(44).boundary.buffer(2)).difference(decks.buffer(-0.5)), 0.05))
+
+
+def measured_plants(pack):
+    """Whether hedges and bushes of a pack are known one by one."""
+    return G['heights'] and pack.look is not None
+
+
+def low(pack):
+    """Hedges, fences and bushes that a laser saw."""
+    if not measured_plants(pack):
+        return
+    gardens_ = [G['use'][index][0] for index in pack.near(G['use_tree']) if index in G['vineyards']]
+    shut = [*shapely.buffer(G['houses'][pack.houses], hedges.WALLS), pack.carriage.buffer(0.3), *pack.footways.values(), pack.woods, *gardens_, *pack.decks,
+            *(G['rails'][index]['line'].buffer(1.7) for index in pack.near(G['rails_tree'])), *(G['trams'][index]['line'].buffer(1.6) for index in pack.near(G['trams_tree'])),
+            *(G['solar_parks'][index] for index in pack.near(G['solar_parks_tree'])), *(shapely.Point(x, y).buffer(crown / 2 + 0.4, quad_segs=3) for x, y, _, crown, _ in pack.trees)]
+    if pack.water is not None:
+        shut.append(pack.water)
+    x0, y0, x1, y1 = pack.region.bounds
+    # Trees that were taken for something else are high all the same.
+    shut += [shapely.Point(x, y).buffer(crown / 2 + 0.4, quad_segs=3) for x, y, _, crown in G['trees'][trees_in(x0, y0, x1, y1)]]
+    lots_ = [G['lots'][index] for index in pack.near(G['lots_tree'])] + [G['spaces'][index] for index in pack.near(G['spaces_tree'])]
+    hedges.grow(pack, G, neutral(), [shape for shape in shut if not shape.is_empty], lots_)
+    if not pack.scrub.is_empty:
+        pack.scrub = union(polygons(pack.scrub.difference(union([pack.woods, pack.clearing]))))
 
 
 def tunnels(edges, arms):
@@ -1564,7 +1598,8 @@ def write(pack):
             last = (0, 0)
             for px, py, height, crown, kind in own:
                 at = (round((px - x) * 10), round((py - y) * 10))
-                out.put(at[0] - last[0], at[1] - last[1], min(max(round((crown - 2) * 2), 0), 31) + 32 * min(max(round(height / 1.5), 1), 31) + 1024 * kind)
+                wide = (crown - 0.6) * 10 if kind == hedges.KIND else (crown - 2) * 2
+                out.put(at[0] - last[0], at[1] - last[1], min(max(round(wide), 0), 31) + 32 * min(max(round(height / 1.5), 1), 31) + 1024 * kind)
                 last = at
 
             # What reaches over the edge of a tile is drawn in both of them; only its own one makes it solid.
@@ -1636,7 +1671,7 @@ def needles(woods, pack, x, y):
 
 def small_trees():
     """For each kind of tree, see `plant`, the sprites that look like it: their numbers and how wide their crowns are, in decimetres."""
-    lists = [[], [], [], []]
+    lists = [[], [], [], [], []]
     for kind in furnish.CONIFERS + furnish.BROAD + furnish.BLOSSOM + furnish.FRUIT:
         pixels = np.asarray(sprites.picture(kind), dtype=float)
         solid = pixels[..., 3] > 128
@@ -1647,6 +1682,10 @@ def small_trees():
         if kind in furnish.BLOSSOM and noise(crown, len(kind)) > 0.3:
             continue
         lists[sort].append((furnish.KINDS.index(kind), crown))
+    for kind in furnish.kinds(furnish.BUSHES + ' -bush_autumn'):
+        # Most of them are plain green.
+        plain = kind in ('bush_green', 'bush_dark', 'bush_light', 'bush_small', 'bush_large') or any(word in kind for word in ('elder', 'holly', 'firethorn', 'blueberry'))
+        lists[hedges.KIND] += [(furnish.KINDS.index(kind), round(max(furnish.SIZE[kind]) * 10))] * (4 if plain else 1)
     return lists
 
 
@@ -1677,6 +1716,7 @@ def prepare():
     G['blocks'] = dense_blocks()
     G['blocks_tree'] = STRtree(G['blocks'])
     G['bumps'] = bumps.load()
+    G['heights'] = hedges.load()
     palette()
     gc.collect()
     gc.freeze()

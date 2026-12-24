@@ -25,6 +25,8 @@ SOURCE = os.path.join(os.path.dirname(CACHE), 'gtfs')
 ONE_ENDED = CITY == 'munich'
 # Metres between a stop in the timetable and a place on the rails, and between two stops.
 NEAR, FAR = 130, 9000
+# What it costs to stop on the track of the other direction, in metres.
+WRONG = 150
 PAUSE = 15
 
 
@@ -111,7 +113,7 @@ class Net:
 
 
 def places(net, base):
-    """Where trams stop: every stop that was mapped on the rails, for both directions of its track."""
+    """Where trams stop: every stop that was mapped on the rails, for both directions of its track. The wrong one costs extra: where a line ends, trams come and go on the same track."""
     tags = {ref: tags for ref, _, _, tags in base['points'] if tags.get('railway') in ('tram_stop', 'stop') or tags.get('public_transport') == 'stop_position'}
     found = []
     for index, track in enumerate(net.tracks):
@@ -119,8 +121,7 @@ def places(net, base):
             if ref in tags:
                 s = track['line'].project(shapely.Point(x, y))
                 for way in (0, 1):
-                    if not net.against((index, way)):
-                        found.append(((index, way, s if way == 0 else net.lengths[index] - s), x, y))
+                    found.append(((index, way, s if way == 0 else net.lengths[index] - s), x, y, WRONG if net.against((index, way)) else 0))
     return found
 
 
@@ -129,7 +130,7 @@ def match(net, stops, tree, spots, lines):
     options = []
     for _, x, y, *_ in stops:
         point = shapely.Point(x, y)
-        near = [(spots[k][0], math.dist((x, y), spots[k][1:])) for k in tree.query(point, predicate='dwithin', distance=NEAR)]
+        near = [(spots[k][0], math.dist((x, y), spots[k][1:3]) + spots[k][3]) for k in tree.query(point, predicate='dwithin', distance=NEAR)]
         if not near:
             for k in lines.query(point, predicate='dwithin', distance=60):
                 line = net.tracks[k]['line']
@@ -281,7 +282,7 @@ def main():
     crossings = {names[ref] for ref, _, _, tags in base['points'] if tags.get('railway') == 'railway_crossing' and ref in names}
     net = Net(tracks, crossings)
     spots = places(net, base)
-    tree = STRtree(shapely.points([(x, y) for _, x, y in spots]))
+    tree = STRtree(shapely.points([(x, y) for _, x, y, _ in spots]))
     lines = STRtree([track['line'] for track in tracks])
     from bake import parts
     shapes = [shape for shape, _ in parts()['platforms']]
