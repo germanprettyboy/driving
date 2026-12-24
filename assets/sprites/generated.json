@@ -69,5 +69,11 @@
   "ground/gravel": "3c985d0d6163290b",
   "ground/snow": "988f129aeac769f7",
   "ground/shallows": "6e5738903ce7bddf",
-  "ground/rock": "d77fb95fe837b751"
+  "ground/rock": "d77fb95fe837b751",
+  "props/catenary_mast": "9727afcee5b66cdd",
+  "props/power_pole": "e72ba8d7ca349348",
+  "props/power_pylon": "d6ddcf540df92a4e",
+  "signs/bus_stop": "683a019dab28eeb3",
+  "props/statue": "5d6053aa12114461",
+  "props/roof_window": "e28bb8a446b5be4e"
 }

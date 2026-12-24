@@ -6,7 +6,8 @@ import { boxPoints, type Point } from '../physics/polygon.ts';
 import { noise } from './canvas.ts';
 import { lightsOfTile, type TileLights } from './lights.ts';
 import { convexPieces, fillCells } from './shapes.ts';
-import { ROOF, type CityIndex, type LaneEdge, type Rings, type Tile, type Track, type Underpass } from './tile.ts';
+import { HOUSE, TREE, type CityIndex, type LaneEdge, type Rings, type Tile, type TileTree, type Track, type Underpass } from './tile.ts';
+import { stemOf } from './trees.ts';
 
 /** What the ground of each square metre is good for, besides its surface. */
 export const FLAG = {
@@ -25,15 +26,21 @@ const CAR = { length: 90, width: 38 };
 /** Half the thickness of what stands in the way, in px. Too thin and a fast car would get through. */
 const WALLS: Record<string, { half: number; level?: 1 | 2 }> = {
   fence: { half: 4 }, rail_fence: { half: 4 }, wall: { half: 6 }, hedge: { half: 8 }, guard: { half: 5 }, parapet: { half: 6, level: 1 }, tunnel_wall: { half: 8, level: 2 }, portal: { half: 10 },
+  noise_wall: { half: 5 }, panels: { half: 28 },
 };
 const LONGEST = 60 * M;
-/** Distance between the trees of a forest in px. */
-const TREES = 118;
+/** Distance between the trees of a forest and between shrubs, in px. */
+const TREES = 116;
+const SHRUBS = 66;
+/** No crown is wider, in px. */
+const WIDEST = 20 * M;
+/** Up to this width of its crown a tree gets one of the pictures there are. */
+const SMALL = 5.3 * M;
 
-/** A tile as the simulation needs it. Everything is flat, so that it can be handed over by a worker without copying. */
 /** From the middle of the rails to the middle of a parked car: half a tram, half a car and a hand's breadth. */
 const BESIDE_RAILS = 2.45 * M;
 
+/** A tile as the simulation needs it. Everything is flat, so that it can be handed over by a worker without copying. */
 export interface BuiltTile extends TileLights {
   column: number;
   row: number;
@@ -65,33 +72,74 @@ export function transferables(tile: BuiltTile): ArrayBuffer[] {
   return Object.values(tile).flatMap((value) => (ArrayBuffer.isView(value) ? [value.buffer as ArrayBuffer] : []));
 }
 
-/** Plants the trees of forests, which are far too many to be written down. The same place always gets the same tree. */
-function plantWoods(tile: Tile, index: CityIndex, size: number): void {
-  if (tile.woods.length === 0 || !index.trees?.length) return;
-  const { trees } = index;
-  const [left, top] = [tile.column * size, tile.row * size];
-  const mask = new Uint8Array((size / M) ** 2);
-  fillCells(tile.woods, M, size / M, (from, to) => mask.fill(1, from, to));
-  for (let row = Math.floor(top / TREES); row * TREES < top + size; row++) {
-    for (let column = Math.floor(left / TREES); column * TREES < left + size; column++) {
-      const roll = noise(column, row);
-      if (roll > 0.88) continue;
-      const x = Math.round((column + noise(column + 7919, row) * 0.8) * TREES) - left;
-      const y = Math.round((row + noise(column, row + 7919) * 0.8) * TREES) - top;
-      if (x < 0 || y < 0 || x >= size || y >= size || mask[Math.floor(y / M) * (size / M) + Math.floor(x / M)] === 0) continue;
-      // Kinds of trees grow in groups.
-      const group = noise(column >> 3, row >> 3);
-      const kind = trees[Math.floor((group * 0.72 + noise(row, column) * 0.28) * trees.length)];
-      tile.props.push({ kind, raised: false, x, y, angle: 0 });
-    }
+/** Plants what grows between the trees that were seen from the air: in a forest only the highest ones are, and of scrub nothing at all. The same place always gets the same plant. */
+function plantWild(tile: Tile, size: number): void {
+  if (tile.woods.length + tile.scrub.length === 0) return;
+  const known = new Map<number, TileTree[]>();
+  const cellAt = (x: number, y: number): number => Math.floor(y / WIDEST) * 1000 + Math.floor(x / WIDEST);
+  for (const tree of tile.trees) {
+    const cell = cellAt(tree.x, tree.y);
+    const list = known.get(cell);
+    if (list) list.push(tree);
+    else known.set(cell, [tree]);
   }
+  const hasRoom = (x: number, y: number, crown: number): boolean => {
+    for (const dy of [-WIDEST, 0, WIDEST]) {
+      for (const dx of [-WIDEST, 0, WIDEST]) {
+        for (const other of known.get(cellAt(x + dx, y + dy)) ?? []) if ((other.x - x) ** 2 + (other.y - y) ** 2 < ((other.crown + crown) * 0.4) ** 2) return false;
+      }
+    }
+    return true;
+  };
+  const [left, top] = [tile.column * size, tile.row * size];
+  const grow = (rings: Rings, step: number, plant: (column: number, row: number) => Omit<TileTree, 'x' | 'y'>): void => {
+    const mask = new Uint8Array((size / M) ** 2);
+    fillCells(rings, M, size / M, (from, to) => mask.fill(1, from, to));
+    for (let row = Math.floor(top / step); row * step < top + size; row++) {
+      for (let column = Math.floor(left / step); column * step < left + size; column++) {
+        if (noise(column, row) > 0.9) continue;
+        const x = Math.round((column + noise(column + 7919, row) * 0.8) * step) - left;
+        const y = Math.round((row + noise(column, row + 7919) * 0.8) * step) - top;
+        if (x < 0 || y < 0 || x >= size || y >= size || mask[Math.floor(y / M) * (size / M) + Math.floor(x / M)] === 0) continue;
+        const one = plant(column, row);
+        if (hasRoom(x, y, one.crown)) tile.trees.push({ x, y, ...one });
+      }
+    }
+  };
+  if (tile.woods.length > 0) {
+    grow(tile.woods, TREES, (column, row) => {
+      // Kinds of trees grow in groups, and so do young ones.
+      const isConifer = noise(column >> 3, row >> 3) * 0.6 + noise(row >> 1, column >> 1) * 0.4 < 0.5 + (tile.needles - 0.5) * 0.8;
+      const age = (noise(column >> 2, 3 - (row >> 2)) < 0.12 ? 0.35 : 0.78) + noise(row, column) * 0.35;
+      return { crown: (isConifer ? 6 : 8.4) * age * M, height: (isConifer ? 27 : 23) * age, kind: isConifer ? TREE.conifer : noise(column + 17, row) > 0.86 ? TREE.light : TREE.broad };
+    });
+  }
+  if (tile.scrub.length > 0) {
+    grow(tile.scrub, SHRUBS, (column, row) => {
+      const age = 0.75 + noise(row, column) * 0.55;
+      return { crown: 4.2 * age * M, height: 4.5 * age, kind: noise(column + 17, row) > 0.8 ? TREE.light : TREE.broad };
+    });
+  }
+}
+
+/** Small trees get the picture that fits best, out of the many there are. Large ones keep the crown that is drawn for them. */
+function dressTrees(tile: Tile, { trees: kinds }: CityIndex): void {
+  tile.trees = tile.trees.filter(({ x, y, crown, kind }) => {
+    if (crown > SMALL || !kinds[kind]?.length) return true;
+    const away = ([, wide]: [number, number]): number => Math.abs((wide * M) / 10 - crown);
+    const least = Math.min(...kinds[kind].map(away));
+    const fitting = kinds[kind].filter((one) => away(one) <= least + 0.6 * M);
+    tile.props.push({ kind: fitting[Math.floor(noise(x + tile.column * 911, y + tile.row * 353) * fitting.length)][0], raised: false, x, y, angle: 0 });
+    return false;
+  });
 }
 
 /** Finishes what was read: forests grow, and nothing is left standing in the way of cars and trams. */
 export function settleTile(tile: Tile, index: CityIndex, props: Catalog['props'], size: number): void {
   keepStreetsClear(tile, index, props, size);
   keepRailsClear(tile);
-  plantWoods(tile, index, size);
+  plantWild(tile, size);
+  dressTrees(tile, index);
 }
 
 /** The map does not know the exact edge of every street, so some lamps and bins would stand on it. */
@@ -111,7 +159,7 @@ function keepStreetsClear(tile: Tile, index: CityIndex, props: Catalog['props'],
 
 /** Nobody may park where a tram passes, whatever the map says. */
 function keepRailsClear(tile: Tile): void {
-  const rails = tile.strokes.filter(({ style }) => style === 'tram');
+  const rails = tile.strokes.filter(({ style }) => style === 'tram' || style === 'tram_metre');
   if (rails.length === 0) return;
   tile.cars = tile.cars.filter(({ x, y }) => !rails.some(({ points, bounds }) => {
     if (x < bounds.minX - BESIDE_RAILS || y < bounds.minY - BESIDE_RAILS || x > bounds.maxX + BESIDE_RAILS || y > bounds.maxY + BESIDE_RAILS) return false;
@@ -176,9 +224,13 @@ export function buildTile(tile: Tile, index: CityIndex, { surfaces: specs, props
       cells.add(x, y, LOOSE);
     }
   }
+  for (const { x, y, height } of tile.trees) {
+    const half = stemOf(height);
+    if (x >= 0 && y >= 0 && x < size && y < size) solid(boxPoints(x, y, 0, half, half), 0, true);
+  }
   for (const { x, y, angle } of tile.cars) cells.around(boxPoints(x, y, angle, CAR.length / 2, CAR.width / 2), CLEARANCE, PARKED);
   for (const { kind, rings, bounds } of tile.houses) {
-    if (kind === ROOF.canopy || rings.length === 0) continue;
+    if (kind === HOUSE.canopy || rings.length === 0) continue;
     const [x, y] = [(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2];
     const own = x >= 0 && y >= 0 && x < size && y < size;
     if (!own && (bounds.maxX < 0 || bounds.maxY < 0 || bounds.minX > size || bounds.minY > size)) continue;

@@ -1,17 +1,19 @@
-/** Draws a piece of Munich the way the game does: `node tools/munich-picture.ts <file.png> <x m> <y m> <width m> <height m> [shrink]`, another city with CITY=heidelberg. */
+/** Draws a piece of Munich the way the game does: `node tools/munich-picture.ts <file.png> <x m> <y m> <width m> <height m> [shrink]`, another city with CITY=heidelberg, packs from another folder with PACKS=<folder>. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { groundArt, type CityArt } from '../src/city/art.ts';
 import { shade, toTexture, type Texture } from '../src/city/canvas.ts';
+import { settleTile } from '../src/city/build.ts';
 import { besideBlock, BLOCK, CityDrawer } from '../src/city/draw.ts';
 import { readPack, type CityIndex, type Tile } from '../src/city/tile.ts';
+import type { Catalog } from '../src/map/types.ts';
 import { decodePng, encodePng } from './png.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const M = 20;
-const city = process.env.CITY ?? 'munich';
-export const index = JSON.parse(readFileSync(`${root}public/${city}/index.json`, 'utf8')) as CityIndex;
+const folder = process.env.PACKS ?? `${root}public/${process.env.CITY ?? 'munich'}`;
+export const index = JSON.parse(readFileSync(`${folder}/index.json`, 'utf8')) as CityIndex;
 const catalog = JSON.parse(readFileSync(`${root}data/props.json`, 'utf8')) as Record<string, { sprite: string; canopy?: string; fixed?: boolean; flat?: boolean }>;
 const size = index.tile * M;
 
@@ -25,7 +27,7 @@ export function loadArt(): CityArt {
   const props = new Map<number, { base: Texture; crown: Texture | null }>();
   const known = new Set<number>();
   return {
-    ground: groundArt(new Map(grounds.map((name) => [name, picture(`ground/${name}`) as Texture]))),
+    ground: groundArt(new Map(grounds.map((name) => [name, picture(`ground/${name}`) as Texture])), index.grounds),
     props: {
       get(kind: number) {
         if (!known.has(kind)) {
@@ -41,15 +43,21 @@ export function loadArt(): CityArt {
 }
 
 const packs = new Map<string, Tile[]>();
+const settled = new WeakSet<Tile>();
 export function loadTile(column: number, row: number): Tile | null {
   const across = index.pack / index.tile;
   const [px, py] = [Math.floor(column / across), Math.floor(row / across)];
   const name = `${px + index.left / index.pack}_${py + index.top / index.pack}`;
   if (!packs.has(name)) {
-    const file = `${root}public/${city}/${name}.bin`;
+    const file = `${folder}/${name}.bin`;
     packs.set(name, existsSync(file) ? readPack(gunzipSync(readFileSync(file)), index, px * across, py * across, size) : []);
   }
-  return packs.get(name)?.[(row - py * across) * across + column - px * across] ?? null;
+  const tile = packs.get(name)?.[(row - py * across) * across + column - px * across] ?? null;
+  if (tile && !settled.has(tile)) {
+    settleTile(tile, index, catalog as unknown as Catalog['props'], size);
+    settled.add(tile);
+  }
+  return tile;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

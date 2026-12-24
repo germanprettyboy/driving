@@ -1,7 +1,7 @@
 import { angleDelta, clamp } from '../core/math.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { Motorist } from './motorist.ts';
-import { TRAM_WIDTH, type Outlook } from './trams.ts';
+import type { Outlook } from './trams.ts';
 
 /** Room between a car and a tram that passes: beside each other, as trams swing out in bends, and where their ways cross. */
 const BESIDE = 0.3 * M;
@@ -26,18 +26,18 @@ interface Touch {
 }
 
 /** Where along the way of a tram a car would be hit that stands at a place, null if nowhere. */
-function touch({ points }: Outlook, x: number, y: number, angle: number, halfWidth: number, spare = 1): Touch | null {
+function touch({ points, width }: Outlook, x: number, y: number, angle: number, halfWidth: number, spare = 1): Touch | null {
   for (let i = 0; i + 1 < points.length; i++) {
     const [a, b] = [points[i], points[i + 1]];
     const [dx, dy] = [b.x - a.x, b.y - a.y];
     const length = dx * dx + dy * dy || 1;
     const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / length, 0, 1);
     const off = Math.hypot(x - a.x - dx * t, y - a.y - dy * t);
-    if (off > TRAM_WIDTH / 2 + halfWidth + ACROSS * spare) continue;
+    if (off > width / 2 + halfWidth + ACROSS * spare) continue;
     const turned = angleDelta(angle, Math.atan2(dy, dx));
     // A car reaches further to the side the more it stands across.
     const room = Math.abs(Math.sin(turned)) > 0.3 ? ACROSS : BESIDE;
-    if (off > TRAM_WIDTH / 2 + halfWidth + room * spare) continue;
+    if (off > width / 2 + halfWidth + room * spare) continue;
     return { s: a.s + (b.s - a.s) * t, after: a.after + (b.after - a.after) * t, turned };
   }
   return null;
@@ -56,9 +56,9 @@ export function waitForTram(motorist: Motorist, outlooks: readonly Outlook[]): n
   if (way.length < 2) return null;
   let [minX, maxX, minY, maxY] = [body.x, body.x, body.y, body.y];
   for (const { x, y } of way) [minX, maxX, minY, maxY] = [Math.min(minX, x), Math.max(maxX, x), Math.min(minY, y), Math.max(maxY, y)];
-  const near = TRAM_WIDTH / 2 + body.halfWidth + ACROSS;
   let line: number | null = null;
   for (const outlook of outlooks) {
+    const near = outlook.width / 2 + body.halfWidth + ACROSS;
     if (outlook.minX > maxX + near || outlook.maxX < minX - near || outlook.minY > maxY + near || outlook.maxY < minY - near) continue;
     const found = (i: number): Touch | null => {
       const [a, b] = [way[Math.max(i - 1, 0)], way[Math.min(i + 1, way.length - 1)]];

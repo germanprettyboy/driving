@@ -76,23 +76,27 @@ def tops(place):
     for dx, dy, here, there in ((-1, 0, (slice(AROUND, -AROUND), slice(0, AROUND)), (slice(None), slice(-AROUND, None))), (1, 0, (slice(AROUND, -AROUND), slice(-AROUND, None)), (slice(None), slice(0, AROUND))),
                                 (0, 1, (slice(0, AROUND), slice(AROUND, -AROUND)), (slice(-AROUND, None), slice(None))), (0, -1, (slice(-AROUND, None), slice(AROUND, -AROUND)), (slice(0, AROUND), slice(None)))):
         height[here] = sheet((e + 2 * dx, n + 2 * dy))[there]
-    # Houses are no trees, and forests are planted by the game.
     left, top = e * 1000 - AROUND, (n + 2) * 1000 + AROUND
-    image = Image.new('L', (size, size), 0)
-    pen = ImageDraw.Draw(image)
     area = shapely.Polygon(from_grid([(left, top), (left + size, top), (left + size, top - size), (left, top - size)]))
-    for tree, shapes in HIDDEN:
+
+    def drawn(tree, shapes):
+        image = Image.new('L', (size, size), 0)
+        pen = ImageDraw.Draw(image)
         for k in tree.query(area, predicate='intersects'):
             for part in shapely.get_parts(shapes[k]):
                 c = to_grid(shapely.get_coordinates(part.exterior))
                 pen.polygon([(x - left, top - y) for x, y in c], fill=1, outline=1)
-    height[np.asarray(image, dtype=bool)] = 0
+        return np.asarray(image, dtype=bool)
+    # Houses are no trees.
+    height[drawn(*KNOWN['walls'])] = 0
+    wood = drawn(*KNOWN['woods'])
     smooth = ndimage.gaussian_filter(height, 0.9)
     peak = np.zeros(smooth.shape, dtype=bool)
-    # The higher a tree, the further away the next one.
-    for low, high, reach in ((2.5, 7, 1), (7, 13, 2), (13, 20, 3), (20, 70, 4)):
-        g = np.hypot(*np.mgrid[-reach:reach + 1, -reach:reach + 1]) <= reach + 0.3
-        peak |= (smooth == ndimage.maximum_filter(smooth, footprint=g)) & (smooth >= low) & (smooth < high)
+    # The higher a tree, the further away the next one. In a forest every bump would be a tree of its own, so there only the highest around count.
+    for low, high, reach, among in ((2.5, 7, 1, 2), (7, 13, 2, 3), (13, 20, 3, 4), (20, 70, 4, 5)):
+        for far, where in ((reach, ~wood), (among, wood)):
+            g = np.hypot(*np.mgrid[-far:far + 1, -far:far + 1]) <= far + 0.3
+            peak |= (smooth == ndimage.maximum_filter(smooth, footprint=g)) & (smooth >= low) & (smooth < high) & where
     marks, count = ndimage.label(peak)
     if count == 0:
         return np.zeros((0, 4), dtype=np.float32)
@@ -112,7 +116,8 @@ def from_heights():
         walls = shapely.buffer(pickle.load(file)['walls'], 0.7, join_style='mitre')
     with open(os.path.join(CACHE, 'land.pickle'), 'rb') as file:
         woods = np.array([part for kind, _, shape in pickle.load(file) if kind == 'forest' for part in shapely.get_parts(shape)], dtype=object)
-    HIDDEN.extend((shapely.STRtree(shapes), shapes) for shapes in (walls, woods))
+    for name, shapes in (('walls', walls), ('woods', woods)):
+        KNOWN[name] = shapely.STRtree(shapes), shapes
     with Pool(4) as pool:
         trees = np.concatenate(pool.map(tops, squares(2, 1, 0), chunksize=2))
     trees = trees[(trees[:, 0] > LEFT) & (trees[:, 0] < RIGHT) & (trees[:, 1] > TOP) & (trees[:, 1] < BOTTOM)]
@@ -127,7 +132,8 @@ def from_heights():
     return trees[keep]
 
 
-HIDDEN = []
+# Outlines of houses and forests, each with its tree of boxes.
+KNOWN = {}
 
 if __name__ == '__main__':
     if CITY == 'heidelberg':

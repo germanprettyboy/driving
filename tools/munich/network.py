@@ -15,6 +15,7 @@ from shapely import STRtree
 from shapely.ops import substring
 
 import kerb
+import paint
 from area import BOTTOM, CACHE, CITY, LEFT, RIGHT, TOP
 
 # Rank decides who has right of way. Lane width in metres in town and in the country, usual speeds there.
@@ -133,7 +134,7 @@ def section(tags, kind, link, town):
         lane = 3.6
     elif rank in (7, 6, 5) and not town and count >= 3:
         lane = 3.4
-    elif link:
+    elif link and rank < 8:
         lane = 3.75 if count == 1 else 3.25
     part = dict(oneway=oneway, fore=fore, back=back, lane=lane, turns=(turns_of(ahead, fore), turns_of(behind, back)), known=known, unsure=unsure)
 
@@ -291,7 +292,7 @@ def main():
     print(len(edges), 'edges', len(places), 'nodes', round(sum(edge['line'].length for edge in edges) / 1000), 'km;', len(rails), 'rails', len(trams), 'trams', len(paths), 'paths')
     for edge in edges:
         edge['level'] = max(min(edge['level'], 1), -1)
-    fit(edges)
+    fit(edges, places)
     rules(edges, places, marks)
     lean(edges)
     with open(os.path.join(CACHE, 'network.pickle'), 'wb') as file:
@@ -451,8 +452,9 @@ def room(lines):
     return result, share
 
 
-def fit(edges):
-    """Gives every street its true width: what the map says, otherwise what the register leaves room for. The line moves to the middle of the asphalt."""
+def fit(edges, places):
+    """Gives every street its true width: what the photo shows, what the map says, or what the register leaves room for. The line moves to the middle of the asphalt."""
+    paint.measure(edges, places, shift_of)
     with open(os.path.join(CACHE, 'houses.pickle'), 'rb') as file:
         found = pickle.load(file)
     # Under a roof without walls one can drive.
@@ -468,13 +470,13 @@ def fit(edges):
     crowd = np.zeros(len(edges))
     found, hits = tree.query(middle, predicate='dwithin', distance=45)
     np.add.at(crowd, found, np.minimum(shapely.area(houses)[hits], 900))
-    places = [(borders[k] if share[k] > 0.6 else (np.nan, np.nan), float(free[k]), float(crowd[k]) / 6360) for k in range(len(edges))]
+    rooms = [(borders[k] if share[k] > 0.6 else (np.nan, np.nan), float(free[k]), float(crowd[k]) / 6360) for k in range(len(edges))]
     # Half of the streets say nothing about parking. There the photo shows whether cars stand at the kerb, once it is known where that is.
     drafts = {}
     for k, edge in enumerate(edges):
         if edge['level'] == 0 and 1 <= edge['rank'] <= 6 and edge['town'] and not edge['link'] and not edge['round'] and edge['line'].length > 15:
             drafts[k] = dict(edge)
-            carriageway(drafts[k], *places[k])
+            carriageway(drafts[k], *rooms[k])
     seen = kerb.measure(drafts, list(drafts))
     told = {word: [] for word in ('lane', 'no')}
     for k, sides in seen.items():
@@ -497,7 +499,7 @@ def fit(edges):
         values = np.array(values)
         print('parking', word, len(values), 'light changes', np.nanpercentile(np.nanmax(values[:, :2], axis=1), [10, 25, 50, 75, 90]).round(3), 'taken', np.nanpercentile(np.nanmax(values[:, 2:], axis=1), [10, 25, 50, 75, 90]).round(2))
     for k, edge in enumerate(edges):
-        carriageway(edge, *places[k])
+        carriageway(edge, *rooms[k])
 
 
 def carriageway(edge, border, free, crowd):
@@ -512,7 +514,9 @@ def carriageway(edge, border, free, crowd):
     if calm and walks == [None, None] and known and space > 7.5:
         walks = ['yes', 'yes'] if rank > 1 else walks
     kept = [1.8 if walk == 'yes' else 0.3 for walk in walks]
-    if calm and not edge['width'] and known and rank <= 3:
+    if edge.get('read'):
+        pass
+    elif calm and not edge['width'] and known and rank <= 3:
         # The register knows from fence to fence. Pavements take their share, the rest is for cars.
         sides = [min(max(space * 0.19, 1.5), 3.2) if walk in ('yes', 'separate') else 0.5 for walk in walks]
         width = min(max(space - sum(sides), 3.4 if edge['oneway'] or space < 5 else 4.4), 11 if any(place not in (None, 'no') for place, _ in parks) else 8.5)
@@ -547,7 +551,7 @@ def carriageway(edge, border, free, crowd):
     for k, (place, way) in enumerate(parks):
         if place in ('lane', 'street_side', 'half_on_kerb', 'shoulder') and not edge['link'] and rank < 8:
             bays[k] = PARKED[way] * (0.5 if place == 'half_on_kerb' else 1)
-    shift = shift_of(edge)
+    shift = shift_of(edge) + edge.get('nudge', 0)
     width = count * edge['lane']
     if edge['level'] == 0 and rank < 9:
         if known:

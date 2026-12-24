@@ -12,8 +12,8 @@ let id = 0;
 function street(a: [number, number], b: [number, number], more: Partial<LaneEdge> = {}): LaneEdge {
   const node = ([x, y]: [number, number]): number => 1000 + y * 100 + x;
   return {
-    id: id++, a: node(a), b: node(b), kind: 'residential', oneway: false, level: 0, lanes: 1, laneWidth: 60, half: 60, parking: false, speed: 30, control: [CONTROL.none, CONTROL.none],
-    stop: [0, 0], clear: [0, 0], group: [-1, -1], phase: [0, 0], points: [a, b].map(([x, y]) => ({ x: x * 100 * M, y: y * 100 * M })), ...more,
+    id: id++, a: node(a), b: node(b), kind: 'residential', oneway: false, link: false, roundabout: false, town: true, level: 0, lanes: [1, 1], laneWidth: 60, half: 60, off: 0, middle: 0,
+    turns: [[], []], parking: false, speed: 30, control: [CONTROL.none, CONTROL.none], stop: [0, 0], clear: [0, 0], group: [-1, -1], phase: [0, 0], points: [a, b].map(([x, y]) => ({ x: x * 100 * M, y: y * 100 * M })), ...more,
   };
 }
 

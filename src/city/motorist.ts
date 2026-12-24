@@ -30,6 +30,8 @@ export class Motorist {
   /** Nearest point of the route. */
   index = 0;
   leader: Leader | null = null;
+  /** Somebody who will be in front where two lines become one. They may still drive alongside, then `gap` is negative. */
+  mate: Leader | null = null;
   /** Junction that this driver has to wait at right now. */
   held: Crossing | null = null;
   /** Where on the route to wait for a tram, null if none comes. */
@@ -131,6 +133,13 @@ export class Motorist {
       wish = Math.min(wish, clamp(this.pull * (1 - (want / Math.max(leader.gap, 0.4)) ** 2), -HARD_BRAKE, this.pull));
       if (leader.gap < STANDING_GAP * 0.8 && speed < 1.5) wish = Math.min(wish, -1);
     }
+    if (this.mate) {
+      const { mate } = this;
+      mate.gap -= (speed - mate.speed) * dt;
+      const want = STANDING_GAP + Math.max(speed * 0.8 + (speed * (speed - mate.speed)) / (2 * Math.sqrt(this.pull * CALM_BRAKE)), 0);
+      // There is time to fall back, so nobody slams on the brakes.
+      wish = Math.min(wish, clamp(this.pull * (1 - (want / Math.max(mate.gap, 0.4)) ** 2), -1.9, this.pull));
+    }
     this.press(wish, speed, dt);
 
     // Eyes some way ahead, hands follow.
@@ -195,8 +204,9 @@ export class Motorist {
   }
 
   private blink(): void {
-    const { next } = this;
-    this.vehicle.signal = next && Math.abs(next.turn) > 0.5 && this.to(next.line) < 32 ? (next.turn < 0 ? -1 : 1) : 0;
+    const { next, s } = this;
+    if (next && Math.abs(next.turn) > 0.5 && this.to(next.line) < 32) this.vehicle.signal = next.turn < 0 ? -1 : 1;
+    else this.vehicle.signal = this.route.joins.find(({ side, start, end }) => side !== 0 && start < s && end > s)?.side ?? 0;
   }
 
   private advance({ x, y }: Body): void {

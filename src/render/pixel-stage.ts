@@ -12,13 +12,16 @@ export interface Mood {
   look: Look;
   /** Seconds for everything that moves by itself. */
   time: number;
+  /** Where the player is going, or null where nothing has to open up above the car: direction, and how many px further ahead one has to see. */
+  ahead: { x: number; y: number; more: number } | null;
 }
-
 
 /** Spare art pixels around the visible part, for scrolling by fractions. */
 const MARGIN = 2;
 /** Light is soft, so its picture needs only one pixel for so many art pixels along each side. */
 const LIGHT_GRAIN = 4;
+/** Roofs and crowns open up around the player as far as this in px. */
+const OPEN = 86;
 /** Patterns repeat after so many px. Positions count from there, because numbers in shaders are short. */
 const REPEATS = 65536;
 
@@ -110,6 +113,8 @@ export class PixelStage {
           uAlive: { value: 0, type: 'f32' },
           uLook: { value: 0, type: 'i32' },
           uBlur: { value: new Float32Array(2), type: 'vec2<f32>' },
+          uOpen: { ...vec4, value: new Float32Array(4) },
+          uAhead: { value: new Float32Array(2), type: 'vec2<f32>' },
         },
       },
     });
@@ -144,7 +149,7 @@ export class PixelStage {
     ]);
   }
 
-  draw(renderer: Renderer, camera: Camera, view: View, anchorX: number, anchorY: number, { sky, look, time }: Mood): void {
+  draw(renderer: Renderer, camera: Camera, view: View, anchorX: number, anchorY: number, { sky, look, time, ahead }: Mood): void {
     const { zoom } = camera;
     const spanX = view.width * zoom;
     const spanY = view.height * zoom;
@@ -176,6 +181,10 @@ export class PixelStage {
     // Less than a pixel would only cost time.
     const blurred = Math.hypot(camera.blurX, camera.blurY) >= 1;
     uniforms.uBlur = new Float32Array(blurred ? [camera.blurX, camera.blurY] : [0, 0]);
+    // An ellipse that reaches further ahead than behind.
+    const shift = ahead ? ahead.more / 2 : 0;
+    uniforms.uOpen = new Float32Array(ahead ? [anchorX + ahead.x * shift - originX, anchorY + ahead.y * shift - originY, OPEN, OPEN + shift] : [0, 0, 0, 0]);
+    uniforms.uAhead = new Float32Array(ahead ? [ahead.x, ahead.y] : [1, 0]);
     const wrap = (value: number): number => ((value % REPEATS) + REPEATS) % REPEATS;
     uniforms.uOrigin = new Float32Array([wrap(originX), wrap(originY)]);
     uniforms.uLightPlace = new Float32Array([originX - lightX, originY - lightY, 1 / LIGHT_GRAIN / this.lightWidth, 1 / LIGHT_GRAIN / this.lightHeight]);

@@ -11,7 +11,7 @@ import { pickCar, pickPaint } from './fleet.ts';
 import type { City } from './city.ts';
 import { Motorist } from './motorist.ts';
 import { waitForTram } from './rail-sense.ts';
-import { likes, Route, type Crossing } from './route.ts';
+import { lanesOf, likes, Route, type Crossing, type Join } from './route.ts';
 import type { Outlook } from './trams.ts';
 import type { CityWay } from './ways.ts';
 
@@ -91,7 +91,10 @@ export class Traffic {
     for (const motorist of this.motorists) {
       if (!motorist.gone && motorist.shock === 0) {
         this.follow(motorist);
-        if ((this.step + motorist.turn) % LOOK_EVERY === 0) this.look(motorist);
+        if ((this.step + motorist.turn) % LOOK_EVERY === 0) {
+          this.look(motorist);
+          this.zip(motorist);
+        }
         if ((this.step + motorist.turn) % 3 === 0) motorist.rail = waitForTram(motorist, outlooks);
       }
       this.controls.set(motorist.vehicle, motorist.drive(dt));
@@ -141,7 +144,7 @@ export class Traffic {
   /** How many cars fit the streets around. */
   private measure(): number {
     let sum = 0;
-    for (const { road } of this.city.ways.spots) sum += Math.min(likes(road.edge.kind) / 5, 1) * (road.oneway ? 0.5 : 1) * Math.min(road.edge.lanes, 3);
+    for (const { road } of this.city.ways.spots) sum += Math.min(likes(road.edge.kind) / 5, 1) * Math.min((road.edge.lanes[0] + road.edge.lanes[1]) / 2, 3);
     return Math.min(Math.round((sum * 8 * 2) / SPACING), MOST);
   }
 
@@ -169,13 +172,14 @@ export class Traffic {
       if (deck !== road.edge.level > 0) continue;
       if (city.ways.toJunction(road, s) < 9 * M) continue;
       const direction: 1 | -1 = road.oneway || random() < 0.5 ? 1 : -1;
-      const count = road.section.lanes.filter((lane) => lane.direction === direction).length;
+      const count = lanesOf(road.edge, direction);
       if (count === 0) continue;
-      const lane = Math.min(count - 1, Math.floor((1 - random() * random()) * count));
-      const haste = 0.88 + random() * 0.25;
       const main = likes(road.edge.kind) >= 2;
       const fast = road.edge.speed >= 80;
       const car = pickCar(city.fleet, random(), (each) => (each.main ? (main ? each.share * (fast ? 2 : 1) : 0) : each.share));
+      // Trucks keep to the right.
+      const lane = car.main && fast ? count - 1 : Math.min(count - 1, Math.floor((1 - random() * (fast ? 1 : random())) * count));
+      const haste = fast ? 0.93 + random() * 0.14 : 0.88 + random() * 0.25;
       const route = new Route(city.ways, random, { road, s, direction }, lane, haste, { main: car.main });
       route.grow(90 * M);
       const [first, second] = route.points;
@@ -404,6 +408,59 @@ export class Traffic {
     }
     motorist.aside = siren ? 1.1 * M : 0;
     this.lose(motorist);
+  }
+
+  /** Where two lines become one, at the end of a ramp or where somebody changes lanes, cars fit in like the teeth of a zip: whoever is closer goes first. */
+  private zip(motorist: Motorist): void {
+    motorist.mate = null;
+    const { body } = motorist.vehicle;
+    const reach = clamp(motorist.speed * 4.5, 30, 140) * M;
+    const { s } = motorist;
+    const consider = (own: number, their: number, speed: number, other: Body): void => {
+      const gap = (own - their - body.halfLength - other.halfLength) / M;
+      if (gap < 45 && (!motorist.mate || gap < motorist.mate.gap)) motorist.mate = { gap, speed, body: other };
+    };
+    for (const owner of this.motorists) {
+      if (owner.gone || owner.shock > 0 || owner.route.joins.length === 0) continue;
+      const isOwn = owner === motorist;
+      for (const join of owner.route.joins) {
+        const rest = join.end - owner.s;
+        if (rest < 0 || rest > reach * 1.3 || owner.s < join.start || Math.hypot(join.x - body.x, join.y - body.y) > reach) continue;
+        const own = isOwn ? rest : this.wayTo(motorist, s, join);
+        if (own === null || own < 0) continue;
+        if (!isOwn) {
+          if (rest < own || (rest === own && owner.turn < motorist.turn)) consider(own, rest, owner.speed, owner.vehicle.body);
+          continue;
+        }
+        for (const other of this.motorists) {
+          if (other === motorist || other.gone || Math.hypot(join.x - other.vehicle.body.x, join.y - other.vehicle.body.y) > own + 30 * M) continue;
+          const their = this.wayTo(other, other.s, join);
+          if (their !== null && (their < own || (their === own && other.turn < motorist.turn))) consider(own, their, other.speed, other.vehicle.body);
+        }
+        // Whoever follows no rules is let in as well.
+        const { player, police } = this.world;
+        for (const { body: other } of [player, ...(police?.squad.units ?? []).map(({ vehicle }) => vehicle)]) {
+          const along = Math.cos(join.angle) * (join.x - other.x) + Math.sin(join.angle) * (join.y - other.y);
+          const aside = Math.cos(join.angle) * (join.y - other.y) - Math.sin(join.angle) * (join.x - other.x);
+          if (Math.abs(aside) < 2.2 * M && along > -other.halfLength && along < own) consider(own, along, Math.hypot(other.vx, other.vy) / M, other);
+        }
+      }
+    }
+  }
+
+  /** How far a driver still has to go to a place where somebody joins, in px, null if their line does not lead there. */
+  private wayTo({ route: { points }, index }: Motorist, s: number, { x, y, angle }: Join): number | null {
+    let [best, least] = [-1, 1.4 * M];
+    for (let i = index; i < points.length; i++) {
+      const away = Math.hypot(points[i].x - x, points[i].y - y);
+      if (away < least) [best, least] = [i, away];
+      else if (best >= 0) break;
+      // Two points are never further apart than two metres and a bit.
+      else if (away > 12 * M) i += Math.floor((away - 6 * M) / (2.4 * M));
+    }
+    if (best < 0) return null;
+    const [a, b] = [points[Math.max(best - 1, 0)], points[Math.min(best + 1, points.length - 1)]];
+    return Math.abs(angleDelta(angle, Math.atan2(b.y - a.y, b.x - a.x))) < 0.5 ? points[best].s - s : null;
   }
 
   private widthAcross({ angle, halfLength, halfWidth }: Body, along: number): number {

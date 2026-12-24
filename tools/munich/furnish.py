@@ -6,8 +6,10 @@ import numpy as np
 import shapely
 from PIL import Image, ImageDraw
 
+import overhead
+import rooftops
 from area import CITY, EAST, LAT, LON, NORTH, PACK
-from houses import HALL, HOME, OFFICE
+from houses import HOME
 from plan import KINDS, PROPS, SIZE, every as kinds
 from scenery import HOUSE, PATH, PUBLIC, RAIL, ROAD, THING, WATER, Scenery
 
@@ -41,7 +43,7 @@ WATERS = 'boat -boat_wreck -boat_trailer -boat_barge buoy raft pontoon ducks swa
 HARBOUR = 'boat_barge fish_farm'
 RAILS = 'rails_stack sleepers_stack handcar buffer_stop level_crossing_gate rail_track_tram pallet_stack container containers_stack'
 WOODS = 'log -log_truck -log_seats log_birch branches stump log_pile rock_mossy heap_leaves tree_fallen fern deer fox mud leaves tree_dead bush_dry'
-DIRTY = 'puddle oil crack crack_long asphalt_patch litter leaves tyre_marks paint'
+DIRTY = 'puddle oil crack crack_long asphalt_patch litter leaves tyre_marks'
 
 
 class Room:
@@ -152,6 +154,7 @@ def furnish(pack, G, noise):
     for x, y, *_ in pack.trees:
         room.cover(1.1, 1.1, x, y, 0, THING)
     room.draw([pack.front, *pack.footways.values(), *(shape for name in ('pedestrian', 'plaza') for shape in pack.zones.get(name, []))], PUBLIC)
+    overhead.hang(pack, G, room, G['signs'])
     pack.clearing = shapely.union_all([pack.carriage.buffer(2.5), *(shape.buffer(1.2) for shape in pack.footways.values()), *(shape.buffer(1.5) for shape in houses)], grid_size=0.01)
     zones = pack.zones
 
@@ -265,7 +268,7 @@ def furnish(pack, G, noise):
     for shape in shapes('pitch'):
         pitch(pack, room, shape, pick, strew)
     # What grew there by itself may stand anywhere, but in groups.
-    for name, per in (('park', 1100), ('garden', 420), ('scrub', 90), ('shrubbery', 34), ('cemetery', 1500), ('heath', 700), ('zoo', 1500)):
+    for name, per in (('park', 1100), ('garden', 420), ('scrub', 1400 if pack.look is not None else 90), ('shrubbery', 90), ('cemetery', 1500), ('heath', 700), ('zoo', 1500)):
         for shape in shapes(name):
             clumps(BUSHES, shape.buffer(-1), shape.area / per)
     for name, words, per in (('park', 'patch', 2600), ('meadow', 'patch', 5200), ('heath', 'fern grass_tuft grass_dry bush_dry', 500), ('shingle', 'rock_sand pebbles rocks_group rock', 900)):
@@ -306,19 +309,15 @@ def furnish(pack, G, noise):
         if shape.area > 30000:
             strew('columns_ancient ruin campfire plane_wreck well', shape, 0.35)
     for shape in shapes('pedestrian', 'plaza'):
-        strew(DIRTY, shape, shape.area / 500, gap=0, mark=0)
+        strew(DIRTY, shape, shape.area / 900, gap=0, mark=0)
     for shape, name in [G['areas'][index] for index in pack.near(G['areas_tree'])]:
-        if name == 'platform' and shape.area > 30:
-            platform(shape, room, pick, roll)
-        elif name in ('storage_tank', 'silo'):
+        if name in ('storage_tank', 'silo'):
             strew('tank_steel tank_white silo', shape, 1)
-        elif name == 'bus_stop' and shape.area > 8:
-            strew('bus_shelter', shape.buffer(1), 0.7, turn='zone')
     gardens(pack, G, room, scenery, grid, roll)
-    rooftops(pack, G, room, scenery, roll)
+    pack.dormers = rooftops.survey(pack, G, room, roll) if pack.look else []
     trains(pack, G, room, noise, roll)
     seldom(pack, zones, strew, roll)
-    strew(DIRTY, pack.main, pack.main.area / 420, bad=0, gap=0, mark=0)
+    strew(DIRTY, pack.main, pack.main.area / 900, bad=0, gap=0, mark=0)
 
 
 # Where something is on, in degrees of latitude and longitude: market halls, fairs, Christmas markets, old airfields. Places, no names. Then reach in metres and what it is.
@@ -362,7 +361,7 @@ USES = [('playground', 'playground', 130), ('farmyard', 'farmyard', 420), ('anim
         ('kindergarten', 'kindergarten', 230), ('hospital', 'hospital', 1500), ('plant_nursery', 'nursery', 260), ('apron', 'apron_small', 2600), ('works', 'depot', 700), ('garages', 'depot', 3000),
         ('cemetery', 'cemetery', 1300), ('grave_yard', 'cemetery', 900), ('allotments', 'allotment', 330), ('driving_range', 'golf', 1500), ('golf_course', 'golf', 9000), ('retail', 'retail', 520),
         ('commercial', 'commercial', 620), ('industrial', 'industry', 480), ('sand', 'beach', 110), ('beach', 'beach', 70), ('driving_school', 'karts', 420), ('university', 'campus', 1100), ('college', 'campus', 800),
-        ('education', 'campus', 1100), ('park', 'park', 1300), ('village_green', 'park', 700), ('orchard', 'pasture', 2600), ('dog_park', 'park', 900), ('pedestrian', 'plaza', 130), ('plaza', 'plaza', 130)]
+        ('education', 'campus', 1100), ('park', 'park', 1300), ('village_green', 'park', 700), ('orchard', 'pasture', 2600), ('dog_park', 'park', 900), ('pedestrian', 'plaza', 260), ('plaza', 'plaza', 260)]
 WALLED = {'front', 'plaza', 'industry', 'commercial', 'retail', 'courtyard', 'school', 'campus', 'site', 'junk', 'depot', 'farmyard', 'garden', 'garden_large', 'allotment', 'stadium', 'golf', 'hospital', 'fuel', 'station'}
 
 
@@ -376,7 +375,7 @@ def arrange(pack, G, zones, shapes, points, scenery, noise):
     if tree is not None and not front.is_empty:
         shapely.prepare(front)
         for k in tree.query(front, predicate='dwithin', distance=1):
-            scenery.along('front', houses[k], bad=solid, within=None, chance=0.6, most=4, pause=3)
+            scenery.along('front', houses[k], bad=solid, within=None, chance=0.42, most=3, pause=6)
     for x, y in points('subway_station'):
         for away, turn in ((0, 0), (12, 0), (12, 2), (12, 1), (12, 3), (20, 0.5), (20, 2.5)):
             if scenery.attempt('station', ('free',), x + math.cos(turn * math.pi / 2) * away, y + math.sin(turn * math.pi / 2) * away, round(roll.random() * 4) * math.pi / 2, solid, 1):
@@ -412,8 +411,8 @@ def arrange(pack, G, zones, shapes, points, scenery, noise):
                     scenery.fill('industry_large', part, 2600, gap=3, tries=4)
                 if use == 'plaza' and tree is not None:
                     for k in tree.query(part, predicate='dwithin', distance=1):
-                        scenery.along('front', houses[k], bad=solid, chance=0.6, most=4, pause=3)
-                scenery.fill(use, part, per, bad=255 & ~PUBLIC & ~PATH, gap=2.4 if use in ('industry', 'commercial', 'site', 'junk') else 1.4, chance=0.95 if use == 'plaza' else 0.85, tries=5 if use == 'plaza' else 3)
+                        scenery.along('front', houses[k], bad=solid, chance=0.42, most=3, pause=6)
+                scenery.fill(use, part, per, bad=255 & ~PUBLIC & ~PATH, gap=2.4 if use in ('industry', 'commercial', 'site', 'junk') else 1.4, chance=0.8, tries=3)
                 if use == 'garden' and part.area > 500:
                     scenery.fill('garden_large', part, 1500)
     for shape in shapes('retail'):
@@ -446,9 +445,18 @@ def arrange(pack, G, zones, shapes, points, scenery, noise):
             continue
         near = [houses[k] for k in tree.query(block, predicate='intersects')] if tree is not None else []
         yard = block.buffer(-3).difference(shapely.union_all(near, grid_size=0.01).buffer(0.8)) if near else block.buffer(-3)
+        # Nobody has a sandpit behind an office or a court of law.
+        built = {}
+        for k in (tree.query(block, predicate='intersects') if tree is not None else ()):
+            index = pack.houses[k]
+            built[G['house'][index][0]] = built.get(G['house'][index][0], 0) + G['house_area'][index]
+        lived_in = built.get(HOME, 0) > 0.55 * sum(built.values()) and not (near and is_old(block))
         for part in shapely.get_parts(yard):
             if part.geom_type == 'Polygon' and part.area > 45:
-                scenery.fill('courtyard', part, 150, gap=1, chance=0.75, tries=4)
+                if lived_in:
+                    scenery.fill('courtyard', part, 260, gap=1, chance=0.7, tries=4)
+                elif part.area > 400:
+                    scenery.fill('campus', part, 1500, gap=2, chance=0.6)
 
 
 def shore(shape, scenery):
@@ -544,20 +552,67 @@ def pitch(pack, room, shape, pick, strew):
         pack.stroke('chalk', shapely.LineString([at(-long_ / 2 + 1, -wide / 2 + 1), at(long_ / 2 - 1, -wide / 2 + 1), at(long_ / 2 - 1, wide / 2 - 1), at(-long_ / 2 + 1, wide / 2 - 1), at(-long_ / 2 + 1, -wide / 2 + 1)]))
 
 
-def platform(shape, room, pick, roll):
+STOP_ROOFS = '=bus_shelter =bus_shelter_blue =bus_shelter_green'
+PLATFORM_ROOFS = '=platform_shelter =platform_shelter_grey =platform_shelter_blue'
+
+
+def stop_roofs(pack, G, room, noise):
+    """Shelters exactly where they stand, open towards the track or the street in front of them."""
+    ways = [G['trams'][k]['line'] for k in pack.near(G['trams_tree'])] + [G['edges'][k]['axis'] for k in pack.near_edges if G['edges'][k]['rank'] >= 1 and G['edges'][k]['level'] == 0]
+    tree = shapely.STRtree(ways) if ways else None
+    for k in pack.near(G['shelters_tree']):
+        x, y, angle, length, width, is_stop = G['shelters'][k]
+        if not (pack.x <= x < pack.x + PACK and pack.y <= y < pack.y + PACK):
+            continue
+        near = tree.query_nearest(shapely.Point(x, y), max_distance=40, all_matches=False) if tree is not None else []
+        if len(near):
+            line = ways[near[0]]
+            p = line.interpolate(line.project(shapely.Point(x, y)))
+            if (p.x - x) * -math.sin(angle) + (p.y - y) * math.cos(angle) < 0:
+                angle += math.pi
+        # All shelters around one stop look alike.
+        roll = noise(round(x / 60), round(y / 60))
+        words = kinds(PLATFORM_ROOFS if length > 6.6 else STOP_ROOFS)
+        name = words[int(roll * len(words))]
+        count = max(round(length / SIZE[name][0]), 1)
+        for n in range(count):
+            away = (n - (count - 1) / 2) * max(length / count, SIZE[name][0])
+            px, py = x + math.cos(angle) * away, y + math.sin(angle) * away
+            if room.free(*SIZE[name], px, py, angle, ROAD | HOUSE):
+                room.set(name, px, py, angle, THING)
+
+
+def platform(shape, tags, pack, G, room, pick, roll):
+    """What people need while they wait. What is mapped there already stands, the rest follows from what mappers noted."""
     angle = direction(shape)
     c, s = math.cos(angle), math.sin(angle)
     middle = shape.centroid
+    if not (pack.x <= middle.x < pack.x + PACK and pack.y <= middle.y < pack.y + PACK):
+        return
     ring = shapely.get_coordinates(shapely.minimum_rotated_rectangle(shape))
     long_ = max(math.dist(ring[0], ring[1]), math.dist(ring[1], ring[2]))
     wide = min(math.dist(ring[0], ring[1]), math.dist(ring[1], ring[2]))
-    s0 = -long_ / 2 + 6
-    turn = 0
-    while s0 < long_ / 2 - 5:
-        words = ('platform_shelter' if wide > 2.6 else 'platform_bench', 'platform_bench', 'ticket_machine', 'litter_bin', 'info_pillar', 'platform_bench', 'vending')[turn % 7]
-        room.put(pick(words), middle.x + c * s0, middle.y + s * s0, angle, HOUSE | ROAD | THING | RAIL, 0.2)
-        s0 += 7 + roll.random() * 3
-        turn += 1
+
+    def is_near(name):
+        return name in G['point_trees'] and len(G['point_trees'][name].query(shape, predicate='dwithin', distance=2.5)) > 0
+    words = []
+    roofed = len(G['shelters_tree'].query(shape, predicate='dwithin', distance=3)) > 0 or any(G['houses'][k].intersects(shape) for k in G['house_tree'].query(shape))
+    if tags.get('shelter') == 'yes' and not roofed:
+        words.append(PLATFORM_ROOFS if wide > 2.6 and long_ > 14 else STOP_ROOFS)
+    if tags.get('bench') != 'no' and not is_near('bench'):
+        words += ['platform_bench'] * (1 + int(long_ / 45))
+    if tags.get('bin') != 'no' and not is_near('waste_basket'):
+        words += ['litter_bin_square'] * (1 + int(long_ / 70))
+    words.append('info_pillar')
+    if long_ > 140 and not is_near('vending'):
+        words += ['vending', 'vending']
+    for k, name in enumerate(words):
+        at = (k + 0.5) / len(words) * (long_ - 8) - (long_ - 8) / 2 + roll.uniform(-1, 1)
+        for tried in range(5):
+            # Along the middle, or a little to one side of it.
+            off = (0, 0.6, -0.6, 1.1, -1.1)[tried]
+            if room.put(pick(name), middle.x + c * at - s * off, middle.y + s * at + c * off, angle, HOUSE | ROAD | THING | RAIL, 0.1):
+                break
 
 
 def street_things(pack, G, room, noise, points, nudge, pick, scenery):
@@ -565,7 +620,6 @@ def street_things(pack, G, room, noise, points, nudge, pick, scenery):
     edges = G['edges']
     roll = room.random
     solid = HOUSE | ROAD | THING | RAIL | WATER
-    bus = [G['points']['bus_stop'][i] for i in pack.near(G['point_trees']['bus_stop'])] if 'bus_stop' in G['points'] else []
     chosen = [index for index in pack.near_edges if edges[index]['level'] == 0 and edges[index]['rank'] >= 1]
     tree = shapely.STRtree([edges[index]['axis'] for index in chosen]) if chosen else None
 
@@ -588,22 +642,35 @@ def street_things(pack, G, room, noise, points, nudge, pick, scenery):
     for x, y in points('street_lamp'):
         nudge(['lamp'], x, y, 0, solid, 1.5)
     lamps = shapely.STRtree(shapely.points(points('street_lamp'))) if points('street_lamp') else None
-    for x, y in bus:
+    stop_roofs(pack, G, room, noise)
+    for shape, tags in [G['platforms'][k] for k in pack.near(G['platforms_tree'])]:
+        if shape.area > 12:
+            platform(shape, tags, pack, G, room, pick, roll)
+    for k in pack.near(G['stops_tree']):
+        x, y, shelter, bench, bin_ = G['stops'][k]
         found = beside(x, y)
-        if not found:
+        if not found or not (pack.x <= x < pack.x + PACK and pack.y <= y < pack.y + PACK):
             continue
         edge, p, fx, fy, side = found
-        angle = math.atan2(fy, fx)
-        for away in (edge['half'] + 1.6, edge['half'] + 2.4, edge['half'] + 1.2):
-            if room.put(pick('bus_shelter'), p.x - fy * side * away, p.y + fx * side * away, angle + (math.pi if side > 0 else 0), solid, 0.2):
-                # A bin at one end, sometimes somebody's luggage at the other.
-                room.put(pick('litter_bin_round litter_bin_square'), p.x - fy * side * away + fx * 3, p.y + fx * side * away + fy * 3, angle, solid, 0)
-                if roll.random() < 0.2:
-                    room.put(pick('suitcases pram wheelchair'), p.x - fy * side * away - fx * 3.2, p.y + fx * side * away - fy * 3.2, angle, solid, 0)
-                break
+        angle = math.atan2(fy, fx) + (math.pi if side > 0 else 0)
+
+        def put(name, along, aways, gap=0.1):
+            return any(room.put(name, p.x - fy * side * (edge['half'] + away) + fx * along, p.y + fx * side * (edge['half'] + away) + fy * along, angle, solid, gap) for away in aways)
+        # The sign stands where the front door of the bus stops, the rest behind it.
+        back = -1 if side > 0 else 1
+        put('sign_bus_stop', 0, (0.5, 0.9, 1.4))
+        roofed = len(G['shelters_tree'].query(shapely.Point(x, y), predicate='dwithin', distance=16)) > 0
+        if shelter == 'yes' and not roofed:
+            put(pick(STOP_ROOFS), back * 4, (1.6, 2.4, 3.2, 1.2), 0.2)
+        elif bench == 'yes' and not roofed:
+            put(pick('bench_wood =bench_grey'), back * 3, (1.7, 2.3, 1.2))
+        if bin_ == 'yes':
+            put(pick('litter_bin_round litter_bin_square'), back * 0.9, (0.6, 1.1, 1.6))
     for name, words in (('bench', 'bench_wood bench_green bench_red bench_blue bench_stone bench_white bench_black bench_long bench_double'),
-                        ('waste_basket', 'litter_bin litter_bin_round litter_bin_square bin bin_round'), ('vending_machine', 'vending parcel_lockers'), ('atm', 'vending_white'),
-                        ('post_box', 'post_box post_box_square parcel_lockers'), ('street_cabinet', 'power_cabinet traffic_cabinet'), ('charging_station', 'charging_station parking_meter'),
+                        ('waste_basket', 'litter_bin litter_bin_round litter_bin_square bin bin_round'), ('vending', 'vending'), ('atm', 'vending_white'), ('parking_meter', '=parking_meter'),
+                        ('newspaper_boxes', '=newspaper_boxes'), ('dog_waste', '=dog_waste_station'), ('cigarettes', '=vending_red =vending_white'), ('tickets', 'ticket_machine'), ('parcel_locker', '=parcel_lockers'),
+                        ('column', 'advert_column'), ('billboard', '=advert_board'), ('grit_bin', '=grit_box'), ('defibrillator', '=defibrillator_post'), ('picnic_table', '=picnic_table'), ('statue', '=statue'),
+                        ('post_box', 'post_box post_box_square'), ('street_cabinet', 'power_cabinet traffic_cabinet'), ('charging_station', 'charging_station'),
                         ('bicycle_parking', 'bike_rack bike_rack bicycle scooter_electric scooter'), ('recycling', 'bottle_bank bottle_bank_igloo clothes_bank dumpster'),
                         ('information', 'info_pillar info_pillar advert_board'), ('artwork', 'sculpture_rings sundial_plaza wind_chime_tree angel_statue obelisk'), ('toilets', 'toilet_cabin'),
                         ('subway_station', 'subway_stairs elevator_glass'), ('drinking_water', 'drinking_fountain'), ('fountain', 'fountain fountain_square'), ('transformer', 'transformer'),
@@ -614,7 +681,7 @@ def street_things(pack, G, room, noise, points, nudge, pick, scenery):
             # Boards that hang on every corner of a square would be a crowd.
             if name == 'information' and any(math.dist((x, y), other) < 14 for other in points(name)[:k]):
                 continue
-            found = beside(x, y) if name in ('bench', 'vending_machine', 'post_box', 'bicycle_parking', 'street_cabinet') else None
+            found = beside(x, y) if name in ('bench', 'vending', 'tickets', 'newspaper_boxes', 'parcel_locker', 'billboard', 'cigarettes', 'post_box', 'bicycle_parking', 'street_cabinet') else None
             angle = math.atan2(found[3], found[2]) if found else None
             nudge(words, x, y, angle, solid if name not in ('lift_gate',) else HOUSE | THING)
     for x, y in points('fire_hydrant'):
@@ -754,46 +821,6 @@ def hem(room, shape, roll, words, chance):
             room.put(name, a[0] + fx * s + fy * away, a[1] + fy * s - fx * away, math.atan2(fy, fx), 255, 0)
 
 
-def rooftops(pack, G, room, scenery, roll):
-    """Machines, panels and chimneys, in line with the walls below them."""
-    for index in pack.houses:
-        kind, height, tone, name, chance = G['house'][index]
-        shape = G['houses'][index]
-        area = G['house_area'][index]
-        c = shape.centroid
-        if area < 60 or kind not in (HOME, OFFICE, HALL) or not (pack.x <= c.x < pack.x + PACK and pack.y <= c.y < pack.y + PACK):
-            continue
-        pitched = G['flat'][index] < 0.3
-        if is_old(shape):
-            if not pitched:
-                continue
-            words = 'chimney_brick chimney_white chimney_grey'
-        else:
-            words = 'chimney_brick chimney_white chimney_grey skylight_dome satellite_dish solar_2x1 solar_3x1 solar_panel skylight_gable_small'
-        ring = shapely.get_coordinates(shape)
-        steps = np.diff(ring, axis=0)
-        longest = steps[np.argmax(np.hypot(steps[:, 0], steps[:, 1]))]
-        angle = math.atan2(longest[1], longest[0])
-        if pitched:
-            inner = shape.buffer(-1.7)
-            if inner.is_empty:
-                continue
-            for _ in range(1 + int(area / 160)):
-                p = shapely.get_coordinates(inner.representative_point())[0] if roll.random() < 0.2 else random_point(inner, roll)
-                if p is not None:
-                    room.put(roll.choice(kinds(words)), p[0], p[1], angle, 0, 0, True, HOUSE, 0)
-            continue
-        inner = shape.buffer(-2.2)
-        if inner.is_empty:
-            continue
-        use = 'roof_home' if name in ('hotel', 'apartments', 'residential') and roll.random() < 0.35 else 'roof'
-        taken = scenery.on_roof(use, inner, angle, 0, min(1 + int(area / (170 if kind != HALL else 420)), 26))
-        if area > 1800 and chance > 0.93 and name in ('hospital', 'office', 'hotel', None):
-            p = shapely.get_coordinates(inner.representative_point())[0]
-            if not any(other.distance(shapely.Point(p)) < 9 for other in taken):
-                room.put(roll.choice(kinds('helipad cell_tower')), p[0], p[1], angle, 0, 0, True, 0, 0)
-
-
 def random_point(shape, roll):
     x0, y0, x1, y1 = shape.bounds
     for _ in range(6):
@@ -804,7 +831,7 @@ def random_point(shape, roll):
 
 
 # Kinds that hardly any zone asks for, and where one of them may stand now and then.
-SELDOM = [('mosaic_star8_large mosaic_rings_red_large mosaic_star5_small mosaic_sectors_small', 'school pedestrian plaza', 'zone'), ('tree_juniper_small', 'park garden cemetery', 'any'),
+SELDOM = [('paint', 'industrial construction', 'any'), ('mosaic_star8_large mosaic_rings_red_large mosaic_star5_small mosaic_sectors_small', 'school pedestrian plaza', 'zone'), ('tree_juniper_small', 'park garden cemetery', 'any'),
           ('water_wheel', 'park meadow farmland', 'any'),
           ('track_lanes', 'stadium recreation_ground industrial retail', 'zone'), ('drain_long', 'retail industrial commercial school', 'zone')]
 

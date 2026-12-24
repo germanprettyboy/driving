@@ -1,20 +1,26 @@
 import { arrow, type Arrow } from '../markings/symbols.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { CityArt } from './art.ts';
-import { blots, Canvas, colour, mix, noise, shade } from './canvas.ts';
-import { drawRoof, roofCorner } from './roofs.ts';
-import { ROOF, type Stroke, type Tile, type TileProp } from './tile.ts';
+import { blots, Canvas, colour, noise, shade, type Texture } from './canvas.ts';
+import { crownOf, reachOf } from './crowns.ts';
+import { drawOverhead, isBoard, isHung, shadeOverhead } from './overhead.ts';
+import { drawRoof } from './roofs.ts';
+import { HEIGHT, shadowOf, SUN } from './shadow.ts';
+import { toneOf, type Stroke, type Tile, type TileProp, type TileTree } from './tile.ts';
+import { stemOf } from './trees.ts';
 
 /** Edge length of one picture. */
 export const BLOCK = 500;
-/** Where shadows fall, per px of height; the sun stands in the north-west. */
-const SUN = { x: 0.42, y: 0.55 };
-const TALLEST = 420;
-/** Height of a crown of leaves above the ground in px, as far as its shadow is concerned. */
+/** Height of the crown of a small tree above the ground in px, as far as its shadow is concerned, and at which part of its height the crown of a large one is widest. */
 const TREE = 26;
+const WIDEST = 0.62;
 const DECK = 80;
+/** How dark a shadow is. */
+const SHADED = 0.66;
 /** The largest picture reaches further: a block needs everything whose middle is this close. */
 export const REACH = 330;
+/** How far away the shadow of the tallest tree may lie. */
+const SHADOW_REACH = 70;
 
 /**
  * How much a pixel covers tells the shader what it is, see `render/stage-shader.ts`. Nothing shines through by that, because
@@ -24,7 +30,7 @@ const WATER = 224;
 const HARD = 240;
 const LEAVES = 250;
 const MATERIALS: Readonly<Record<string, number>> = {
-  water: WATER, shallows: WATER, asphalt: HARD, setts: HARD, cobble: HARD, paving: HARD, concrete: HARD, pavement: HARD, cycle: HARD,
+  water: WATER, shallows: WATER, foam: WATER, asphalt: HARD, setts: HARD, cobble: HARD, paving: HARD, concrete: HARD, pavement: HARD, cycle: HARD,
 };
 const made = (value: number, material: number): number => ((value & 0xffffff) | (material << 24)) >>> 0;
 
@@ -41,6 +47,27 @@ interface Look {
   wear?: number;
 }
 
+/** Half the gauge, width of a rail, sleepers, and colours of what runs on rails. */
+interface Rails {
+  half: number;
+  sleepers: boolean;
+  dark: number;
+  light: number;
+}
+const RAILS: Record<string, Rails> = {
+  rail: { half: (1.435 / 2) * M, sleepers: true, dark: 0x57504a, light: 0xc3c8ce },
+  rail_metre: { half: (1 / 2) * M, sleepers: true, dark: 0x57504a, light: 0xc3c8ce },
+  tram: { half: (1.435 / 2) * M, sleepers: false, dark: 0x25262a, light: 0x9aa0a8 },
+  tram_metre: { half: (1 / 2) * M, sleepers: false, dark: 0x25262a, light: 0x9aa0a8 },
+};
+
+/** Things that stand upright: half their thickness, the colours of side and top, and how far their shadow falls. */
+const BARRIERS: Record<string, readonly [half: number, dark: number, light: number, high: number]> = {
+  fence: [1.5, 0x4c5a4c, 0x7f917f, 10], rail_fence: [1.5, 0x55585f, 0x9aa0a8, 10], wall: [4.5, 0x6b675f, 0xb4aea2, 16], hedge: [8, 0x2c4420, 0x4f7a34, 14],
+  guard: [3, 0x565b66, 0xc9ced6, 8], parapet: [5, 0x5f5d5a, 0xb9b5ab, 0], tunnel_wall: [7, 0x3b3a3d, 0x77746d, 0], portal: [12, 0x4b4842, 0xa9a497, 0],
+  noise_wall: [4, 0x4a5148, 0x8f9a86, 34], kerb: [2.5, 0x77756f, 0xb5b2a9, 2],
+};
+
 const LOOKS: Record<string, Look> = {
   centre: { width: 3, dash: [3 * M, 6 * M] },
   centre_solid: { width: 3 },
@@ -49,9 +76,12 @@ const LOOKS: Record<string, Look> = {
   edge: { width: 3 },
   motorway_lane: { width: 3, dash: [6 * M, 12 * M] },
   motorway_edge: { width: 6 },
+  motorway_left: { width: 3 },
+  rural_lane: { width: 3, dash: [4 * M, 8 * M] },
   rural_edge: { width: 3 },
   rural_centre: { width: 3, dash: [4 * M, 8 * M] },
   cycle_line: { width: 3, dash: [M, M] },
+  cycle_solid: { width: 5 },
   block_line: { width: 6, dash: [3 * M, 3 * M] },
   stop: { width: 0.5 * M },
   yield: { width: 0.5 * M, dash: [0.5 * M, 0.25 * M] },
@@ -60,6 +90,10 @@ const LOOKS: Record<string, Look> = {
   bay: { width: 2 },
   chalk: { width: 2, wear: 0.02 },
 };
+
+/** A row of solar panels as seen from above, and the width of one of them, in px. */
+const PANEL = 64;
+const MODULE = 21;
 
 /** Goes along a line and hands out its pieces, or its dashes. */
 function along(points: Int32Array, dash: readonly [number, number] | undefined, piece: (ax: number, ay: number, bx: number, by: number) => void): void {
@@ -97,6 +131,7 @@ export class CityDrawer {
   /** Corner of the tile in px of the city. */
   private x: number;
   private y: number;
+  private lastDark: { left: number; top: number; dark: Uint8Array | null } | null = null;
 
   constructor(tile: Tile, size: number, art: CityArt) {
     this.tile = tile;
@@ -108,11 +143,11 @@ export class CityDrawer {
   /** The same tile with things of a neighbour that reach into a block, so that no crown ends where a tile does. */
   withThings(from: CityDrawer, left: number, top: number): CityDrawer {
     const [dx, dy] = [from.x - this.x, from.y - this.y];
-    const guests = from.tile.props
-      .map((prop): TileProp => ({ ...prop, x: prop.x + dx, y: prop.y + dy }))
-      .filter(({ x, y }) => x > left - REACH && y > top - REACH && x < left + BLOCK + REACH && y < top + BLOCK + REACH);
-    if (guests.length === 0) return this;
-    const both = new CityDrawer({ ...this.tile, props: [...this.tile.props, ...guests] }, 0, this.art);
+    const guests = <T extends { x: number; y: number }>(list: readonly T[]): T[] =>
+      list.filter(({ x, y }) => x + dx > left - REACH && y + dy > top - REACH && x + dx < left + BLOCK + REACH && y + dy < top + BLOCK + REACH).map((one) => ({ ...one, x: one.x + dx, y: one.y + dy }));
+    const [props, trees]: [TileProp[], TileTree[]] = [guests(from.tile.props), guests(from.tile.trees)];
+    if (props.length + trees.length === 0) return this;
+    const both = new CityDrawer({ ...this.tile, props: [...this.tile.props, ...props], trees: [...this.tile.trees, ...trees] }, 0, this.art);
     [both.x, both.y] = [this.x, this.y];
     return both;
   }
@@ -152,13 +187,13 @@ export class CityDrawer {
     return kinds;
   }
 
-  private texture(name: string): import('./canvas.ts').Texture {
-    return this.art.ground.get(name) ?? (this.art.ground.get('grass') as import('./canvas.ts').Texture);
+  private texture(name: string): Texture {
+    return this.art.ground.get(name) ?? (this.art.ground.get('grass') as Texture);
   }
 
   private patches(canvas: Canvas, level: number): void {
     const { pixels, labels } = canvas;
-    this.tile.ground.forEach(({ surface, level: own, kerbed, rings, bounds }, index) => {
+    this.tile.ground.forEach(({ surface, level: own, kerbed, tone, rings, bounds }, index) => {
       if (own !== level || !canvas.touches(bounds, KERB + 2)) return;
       const label = (index % 255) + 1;
       const edges = (half: number, name: string, only: number): void => {
@@ -180,12 +215,12 @@ export class CityDrawer {
       };
       if (kerbed && level === 0) edges(KERB, 'kerb', 0);
       canvas.texture(rings, this.texture(surface), this.x, this.y, label);
+      const tint = toneOf(tone);
+      if (tint) canvas.fill(rings, (at, from, to) => { for (const end = at + to - from; at < end; at++) pixels[at] = tinted(pixels[at], tint); });
       const material = MATERIALS[surface];
       if (material) canvas.fill(rings, (at, from, to) => { for (const end = at + to - from; at < end; at++) pixels[at] = made(pixels[at], material); });
       if (kerbed && surface === 'asphalt') edges(GUTTER, 'gutter', label);
       if (surface === 'asphalt') this.wearOff(canvas, rings);
-      if (surface === 'water' || surface === 'pavement' || surface === 'asphalt') return;
-      if (surface === 'wheat' || surface === 'field' || surface === 'greens') this.furrows(canvas, rings, bounds);
     });
   }
 
@@ -202,20 +237,6 @@ export class CityDrawer {
     });
   }
 
-  /** Every field was worked in its own direction. */
-  private furrows(canvas: Canvas, rings: readonly Int32Array[], { minX, minY, maxX, maxY }: { minX: number; minY: number; maxX: number; maxY: number }): void {
-    if (maxX - minX < 400 || maxY - minY < 400) return;
-    const angle = noise(rings[0].length, Math.round(rings[0][0] + this.x) >> 8) * Math.PI;
-    const [nx, ny] = [Math.cos(angle), Math.sin(angle)];
-    canvas.fill(rings, (at, from, to, row) => {
-      let across = (this.x + canvas.left + from) * nx + (this.y + canvas.top + row) * ny;
-      for (const end = at + to - from; at < end; at++, across += nx) {
-        const place = ((across % 420) + 420) % 420;
-        if (place < 16) canvas.pixels[at] = shade(canvas.pixels[at], 0.82);
-      }
-    });
-  }
-
   private lines(canvas: Canvas, level: number): void {
     const { pixels } = canvas;
     const plain = (value: number, wear = 0.05) => (at: number, from: number, to: number, row: number): void => {
@@ -228,10 +249,17 @@ export class CityDrawer {
       const { style, level: own, points, bounds } = stroke;
       if (own !== level || !canvas.touches(bounds, 90)) continue;
       const look = LOOKS[style];
+      if (style === 'furrow') {
+        along(points, undefined, (ax, ay, bx, by) => canvas.bar(ax, ay, bx, by, 5, 1.5, (at, from, to) => darken(canvas, at, from, to, 0.86)));
+        continue;
+      }
+      if (style === 'panels') {
+        this.panels(canvas, points);
+        continue;
+      }
       if (!look) {
-        if (style === 'rail') this.rail(canvas, points);
-        else if (style === 'tram') this.tram(canvas, points);
-        else tall.push(stroke);
+        if (RAILS[style]) this.rails(canvas, points, RAILS[style]);
+        else if (!isHung(style)) tall.push(stroke);
         continue;
       }
       const span = plain(look.colour ?? WHITE, look.wear);
@@ -239,40 +267,57 @@ export class CityDrawer {
       along(points, look.dash, (ax, ay, bx, by) => canvas.bar(ax, ay, bx, by, look.width / 2, flat ? 0 : look.dash ? 0 : 0.6, span));
     }
     for (const { kind, level: own, x, y, angle } of this.tile.symbols) {
-      if (own !== level || !canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, 110)) continue;
+      if (own !== level || isBoard(kind) || !canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, 110)) continue;
       const [fx, fy] = [Math.cos(angle), Math.sin(angle)];
-      for (const shape of arrow(kind as Arrow, 5)) {
+      // Arrows for fast roads are half as long again.
+      const long = kind.endsWith('_long');
+      for (const shape of arrow((long ? kind.slice(0, -5) : kind) as Arrow, long ? 7.5 : 5)) {
         canvas.fill([shape.flatMap(({ x: right, y: forward }) => [x + fx * forward - fy * right, y + fy * forward + fx * right])], plain(WHITE));
       }
     }
     for (const stroke of tall) this.barrier(canvas, stroke);
   }
 
-  private rail(canvas: Canvas, points: Int32Array): void {
-    const sleeper = colour(0x6d655a);
-    const dark = colour(0x4a453e);
-    along(points, [5, 7], (ax, ay, bx, by) => {
-      const length = Math.sqrt((bx - ax) ** 2 + (by - ay) ** 2) || 1;
-      const [mx, my, sx, sy] = [(ax + bx) / 2, (ay + by) / 2, (-(by - ay) / length) * 25, ((bx - ax) / length) * 25];
-      canvas.bar(mx - sx, my - sy, mx + sx, my + sy, 2.5, 0, (at, from, to) => canvas.pixels.fill(sleeper, at, at + to - from));
-      canvas.bar(mx - sx, my - sy + 1, mx + sx, my + sy + 1, 0.6, 0, (at, from, to) => canvas.pixels.fill(dark, at, at + to - from));
+  /** A long table of solar panels in a field, two modules deep. */
+  private panels(canvas: Canvas, points: Int32Array): void {
+    const [glass, shine, frame] = [colour(0x2f4263), colour(0x3b5277), colour(0x93a0b3)];
+    along(points, undefined, (ax, ay, bx, by) => canvas.bar(ax + 14 * SUN.x, ay + 14 * SUN.y, bx + 14 * SUN.x, by + 14 * SUN.y, PANEL / 2, 0, (at, from, to) => darken(canvas, at, from, to, 0.7)));
+    let gone = 0;
+    along(points, undefined, (ax, ay, bx, by) => {
+      const length = Math.hypot(bx - ax, by - ay) || 1;
+      const [dx, dy] = [(bx - ax) / length, (by - ay) / length];
+      canvas.bar(ax, ay, bx, by, PANEL / 2, 0, (at, from, to, row) => {
+        for (let column = from; column < to; column++, at++) {
+          const [px, py] = [column + canvas.left - ax, row + canvas.top - ay];
+          const s = Math.floor(px * dx + py * dy + gone);
+          const across = Math.floor(px * -dy + py * dx + PANEL / 2);
+          const isFrame = s % MODULE === 0 || across % (PANEL / 2) < 1;
+          canvas.pixels[at] = isFrame ? frame : noise(Math.floor(s / MODULE) + this.x, (across > PANEL / 2 ? 1 : 0) + ay) > 0.6 ? shine : glass;
+        }
+      });
+      gone += length;
     });
-    this.twoRails(canvas, points, colour(0x57504a), colour(0xc3c8ce), 4);
   }
 
-  private tram(canvas: Canvas, points: Int32Array): void {
-    this.twoRails(canvas, points, colour(0x25262a), colour(0x9aa0a8), 4);
-  }
-
-  private twoRails(canvas: Canvas, points: Int32Array, dark: number, light: number, width: number): void {
-    const gauge = (1.435 * M) / 2;
+  private rails(canvas: Canvas, points: Int32Array, { half, sleepers, dark, light }: Rails): void {
+    if (sleepers) {
+      const [wood, shadow] = [colour(0x6d655a), colour(0x4a453e)];
+      along(points, [5, 7], (ax, ay, bx, by) => {
+        const length = Math.sqrt((bx - ax) ** 2 + (by - ay) ** 2) || 1;
+        const reach = half + 0.55 * M;
+        const [mx, my, sx, sy] = [(ax + bx) / 2, (ay + by) / 2, (-(by - ay) / length) * reach, ((bx - ax) / length) * reach];
+        canvas.bar(mx - sx, my - sy, mx + sx, my + sy, 2.5, 0, (at, from, to) => canvas.pixels.fill(wood, at, at + to - from));
+        canvas.bar(mx - sx, my - sy + 1, mx + sx, my + sy + 1, 0.6, 0, (at, from, to) => canvas.pixels.fill(shadow, at, at + to - from));
+      });
+    }
+    const [low, high] = [colour(dark), colour(light)];
     along(points, undefined, (ax, ay, bx, by) => {
       const length = Math.sqrt((bx - ax) ** 2 + (by - ay) ** 2);
       const [sx, sy] = [-(by - ay) / length, (bx - ax) / length];
-      for (const side of [gauge, -gauge]) {
+      for (const side of [half, -half]) {
         const [px, py, qx, qy] = [ax + sx * side, ay + sy * side, bx + sx * side, by + sy * side];
-        canvas.bar(px, py, qx, qy, width / 2, 0.6, (at, from, to) => canvas.pixels.fill(dark, at, at + to - from));
-        canvas.bar(px, py, qx, qy, width / 4, 0.6, (at, from, to) => canvas.pixels.fill(light, at, at + to - from));
+        canvas.bar(px, py, qx, qy, 2, 0.6, (at, from, to) => canvas.pixels.fill(low, at, at + to - from));
+        canvas.bar(px, py, qx, qy, 1, 0.6, (at, from, to) => canvas.pixels.fill(high, at, at + to - from));
       }
     });
   }
@@ -280,11 +325,7 @@ export class CityDrawer {
   /** Fences, walls and hedges stand on the ground and throw a small shadow. */
   private barrier(canvas: Canvas, { style, points }: Stroke): void {
     const { pixels } = canvas;
-    const looks: Record<string, [half: number, dark: number, light: number, high: number]> = {
-      fence: [1.5, 0x4c5a4c, 0x7f917f, 10], rail_fence: [1.5, 0x55585f, 0x9aa0a8, 10], wall: [4.5, 0x6b675f, 0xb4aea2, 16], hedge: [8, 0x2c4420, 0x4f7a34, 14],
-      guard: [3, 0x565b66, 0xc9ced6, 8], parapet: [5, 0x5f5d5a, 0xb9b5ab, 0], tunnel_wall: [7, 0x3b3a3d, 0x77746d, 0], portal: [12, 0x4b4842, 0xa9a497, 0],
-    };
-    const [half, dark, light, high] = looks[style] ?? looks.fence;
+    const [half, dark, light, high] = BARRIERS[style] ?? BARRIERS.fence;
     if (high > 0) along(points, undefined, (ax, ay, bx, by) => canvas.bar(ax + high * SUN.x, ay + high * SUN.y, bx + high * SUN.x, by + high * SUN.y, half, half * 0.5, (at, from, to) => darken(canvas, at, from, to, 0.78)));
     along(points, undefined, (ax, ay, bx, by) => canvas.bar(ax, ay, bx, by, half, half * 0.6, (at, from, to) => pixels.fill(colour(dark), at, at + to - from)));
     along(points, undefined, (ax, ay, bx, by) => canvas.bar(ax - 0.6, ay - 0.6, bx - 0.6, by - 0.6, half - 1, half * 0.5, (at, from, to, row) => {
@@ -298,8 +339,8 @@ export class CityDrawer {
 
   /** The strip of pebbles along the walls of a house, and the wall's own shade. */
   private eaves(canvas: Canvas): void {
-    for (const { kind, rings, bounds } of this.tile.houses) {
-      if (kind === ROOF.canopy || !canvas.touches(bounds, 14)) continue;
+    for (const { rings, bounds } of this.tile.houses) {
+      if (rings.length === 0 || !canvas.touches(bounds, 14)) continue;
       const gravel = this.texture('gravel');
       for (const ring of rings) {
         for (let i = 0; i < ring.length; i += 2) {
@@ -318,26 +359,57 @@ export class CityDrawer {
       const art = raised ? undefined : this.art.props.get(kind);
       if (art && canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, REACH)) canvas.stamp(art.base, x, y, art.crown ? 0 : angle);
     }
+    // The stems of large trees, for those who look below their crowns.
+    for (const { x, y, height } of this.tile.trees) {
+      const half = stemOf(height);
+      if (!canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, half * 2)) continue;
+      const round = (reach: number): number[] => Array.from({ length: 10 }, (_, i) => [x + Math.cos(i * 0.628) * reach, y + Math.sin(i * 0.628) * reach]).flat();
+      canvas.fill([round(half * 1.5)], (at, from, to) => darken(canvas, at, from, to, 0.8));
+      canvas.fill([round(half)], (at, from, to) => canvas.pixels.fill(colour(0x3d2f22), at, at + to - from));
+      canvas.fill([round(half * 0.66)], (at, from, to) => canvas.pixels.fill(colour(0x6b543c), at, at + to - from), -1, -1);
+    }
   }
 
   /** Roofs and crowns, transparent where the ground shows. */
   roofs(left: number, top: number): Uint32Array | null {
     const { houses, props } = this.tile;
     const canvas = new Canvas(BLOCK, left, top);
-    let drawn = false;
+    const { pixels } = canvas;
+    let drawn = drawOverhead(canvas, this.tile, false);
     const near = houses.filter(({ bounds }) => canvas.touches(bounds, 6)).sort((a, b) => a.height - b.height);
-    for (const house of near) {
-      drawRoof(canvas, house, this.x, this.y);
-      drawn = true;
-    }
+    for (const house of near) drawRoof(canvas, house, this.x, this.y);
+    drawn ||= near.length > 0;
     for (const { kind, raised, x, y, angle } of props) {
-      const art = this.art.props.get(kind);
-      if (!art || (!raised && !art.crown) || !canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, REACH)) continue;
-      if (raised) canvas.stamp(art.base, x, y, angle);
-      else if (art.crown) canvas.stamp(art.crown, x, y, 0, (value) => made(value, LEAVES));
+      const art = raised ? this.art.props.get(kind) : undefined;
+      if (!art || !canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, REACH)) continue;
+      canvas.stamp(art.base, x, y, angle);
       drawn = true;
     }
-    return drawn ? canvas.pixels : null;
+    if (drawn) this.dark(left, top)?.forEach((dark, at) => { if (dark === 1 && pixels[at] !== 0) pixels[at] = shade(pixels[at], SHADED); });
+    for (const { crown, x, y } of this.crowns(canvas)) {
+      canvas.stamp(crown, x, y, 0, (value) => made(value, LEAVES));
+      drawn = true;
+    }
+    drawn = drawOverhead(canvas, this.tile, true) || drawn;
+    return drawn ? pixels : null;
+  }
+
+  /** All crowns that show in a picture, low ones first, with the way from the foot of the tree to its shadow. */
+  private crowns(canvas: Canvas): { crown: Texture; x: number; y: number; high: number }[] {
+    const found: { crown: Texture; x: number; y: number; high: number }[] = [];
+    for (const { kind, raised, x, y } of this.tile.props) {
+      const crown = raised ? null : this.art.props.get(kind)?.crown;
+      if (crown && canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, REACH)) found.push({ crown, x, y, high: TREE * 1.6 });
+    }
+    const large = this.tile.trees.filter(({ x, y, kind, crown }) => canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, reachOf(kind, crown) + SHADOW_REACH)).sort((a, b) => a.height - b.height);
+    for (const { x, y, kind, crown, height } of large) found.push({ crown: crownOf(kind, crown, x + this.x, y + this.y), x, y, high: Math.min(height * WIDEST, 14) * HEIGHT });
+    return found;
+  }
+
+  /** What houses keep the sun from, see `shadowOf`. Roofs and ground both ask for the same picture. */
+  private dark(left: number, top: number): Uint8Array | null {
+    if (this.lastDark?.left !== left || this.lastDark.top !== top) this.lastDark = { left, top, dark: shadowOf(this.tile.houses, left, top, BLOCK, this.y) };
+    return this.lastDark.dark;
   }
 
   /** Solid where a bridge covers what is below it, null without any. */
@@ -357,32 +429,15 @@ export class CityDrawer {
   shade(left: number, top: number): Uint32Array | null {
     const canvas = new Canvas(BLOCK, left, top);
     const black = colour(0);
-    let drawn = false;
-    const cast = (at: number, from: number, to: number): void => {
-      canvas.pixels.fill(black, at, at + to - from);
-      drawn = true;
-    };
-    for (const { height, rings, bounds, kind } of this.tile.houses) {
-      const high = Math.min(height * 8.5, TALLEST) * (kind === ROOF.church ? 1.2 : 1);
-      const [dx, dy] = [high * SUN.x, high * SUN.y];
-      if (!canvas.touches({ minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX + dx, maxY: bounds.maxY + dy }, 2)) continue;
-      canvas.fill(rings, cast);
-      canvas.fill(rings, cast, dx, dy);
-      for (const ring of rings) {
-        for (let i = 0; i < ring.length; i += 2) {
-          const j = (i + 2) % ring.length;
-          canvas.fill([[ring[i], ring[i + 1], ring[j], ring[j + 1], ring[j] + dx, ring[j + 1] + dy, ring[i] + dx, ring[i + 1] + dy]], cast);
-        }
-      }
-    }
-    for (const { kind, raised, x, y } of this.tile.props) {
-      const crown = raised ? null : this.art.props.get(kind)?.crown;
-      if (!crown || !canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, REACH)) continue;
-      canvas.stamp(crown, x + TREE * SUN.x * 1.6, y + TREE * SUN.y * 1.6, 0, () => black);
-      drawn = true;
-    }
-    return drawn ? canvas.pixels : null;
+    const dark = this.dark(left, top);
+    dark?.forEach((value, at) => { if (value === 1) canvas.pixels[at] = black; });
+    const crowns = this.crowns(canvas);
+    for (const { crown, x, y, high } of crowns) canvas.stamp(crown, x + high * SUN.x, y + high * SUN.y, 0, () => black);
+    const hung = shadeOverhead(canvas, this.tile);
+    return dark || hung || crowns.length > 0 ? canvas.pixels : null;
   }
 }
 
-export { roofCorner, mix };
+function tinted(value: number, [r, g, b]: readonly [number, number, number]): number {
+  return ((value & 0xff000000) | (Math.min(((value >> 16) & 255) * b, 255) << 16) | (Math.min(((value >> 8) & 255) * g, 255) << 8) | Math.min((value & 255) * r, 255)) >>> 0;
+}

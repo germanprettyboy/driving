@@ -18,24 +18,43 @@ function changed(source: Texture, change: Change, size = source.width): Texture 
   return { width: size, height: size, pixels };
 }
 
-/** Adds the kinds of ground that only a city needs, made from those that exist. */
-export function groundArt(files: ReadonlyMap<string, Texture>): Map<string, Texture> {
+type Rgb = readonly [red: number, green: number, blue: number];
+
+/** Gives a picture another average colour. Its pixels differ as much as before. */
+function recoloured(source: Texture, colours: Rgb): Texture {
+  const sums = [0, 0, 0];
+  for (const value of source.pixels) for (let k = 0; k < 3; k++) sums[k] += (value >> (k * 8)) & 255;
+  const factors = colours.map((wanted, k) => (wanted * source.pixels.length) / Math.max(sums[k], 1));
+  const part = (value: number, k: number): number => Math.min(Math.round(((value >> (k * 8)) & 255) * factors[k]), 255) << (k * 8);
+  return changed(source, (value) => ((value & 0xff000000) | part(value, 2) | part(value, 1) | part(value, 0)) >>> 0);
+}
+
+/** What was not measured, in colours that suit the rest. */
+const PLAIN: Readonly<Record<string, Rgb>> = {
+  asphalt: [114, 115, 114], gutter: [128, 126, 121], kerb: [176, 173, 163], pavement: [160, 158, 151], setts: [136, 132, 125], cobble: [128, 123, 116], concrete: [158, 157, 150],
+};
+
+/** Adds the kinds of ground that only a city needs, made from those that exist, all in the colours that the photos of this city show. */
+export function groundArt(files: ReadonlyMap<string, Texture>, measured: Readonly<Record<string, Rgb>> = {}): Map<string, Texture> {
+  const colours = { ...PLAIN, ...measured };
   const get = (name: string): Texture => {
-    const found = files.get(name);
+    const found = made.get(name);
     if (!found) throw new Error(`ground/${name}.png is missing`);
     return found;
   };
-  const made = new Map(files);
-  made.set('cycle', changed(get('pavement'), (value) => mix(value, colour(0x9c4f43), 0.6)));
+  const made = new Map([...files].map(([name, picture]) => [name, colours[name] ? recoloured(picture, colours[name]) : picture]));
+  made.set('cycle', changed(get('pavement'), (value) => mix(value, colour(0xa8503f), 0.6)));
   // Mown in stripes.
-  made.set('pitch', changed(get('grass'), (value, x, y) => shade(mix(value, colour(0x5f9a45), 0.55), ((x + y) % 160) < 80 ? 1.06 : 0.96)));
+  made.set('pitch', changed(recoloured(get('grass'), colours.pitch ?? [96, 124, 66]), (value, x, y) => shade(value, ((x + y) % 160) < 80 ? 1.05 : 0.96)));
   made.set('forest', changed(get('grass'), (value, x, y) => {
     const leaf = noise(x >> 1, y >> 1);
     return leaf > 0.86 ? colour(leaf > 0.93 ? 0x7a5a34 : 0x59452b) : shade(mix(value, colour(0x3c4a2c), 0.55), 0.9);
   }));
-  made.set('track', changed(get('asphalt'), (value, x, y) => shade(mix(value, colour(0xa8503c), 0.8), 0.94 + noise(x, y) * 0.1)));
-  made.set('court', changed(get('asphalt'), (value) => mix(value, colour(0xb06a44), 0.75)));
+  made.set('track', changed(recoloured(get('asphalt'), colours.track ?? [172, 88, 74]), (value, x, y) => shade(value, 0.95 + noise(x, y) * 0.1)));
+  made.set('court', recoloured(get('sand'), colours.court ?? [190, 122, 84]));
   made.set('deck', get('concrete'));
+  // Where a river falls over a weir.
+  made.set('foam', changed(get('water'), (value, x, y) => mix(value, colour(0xe6efec), 0.35 + 0.5 * noise(x >> 1, y >> 2))));
   // Grass is never the same all over, so the city uses larger pieces with lighter and darker blots.
   for (const name of ['grass', 'meadow']) made.set(name, changed(get(name), (value, x, y) => shade(value, 0.93 + 0.14 * wrapped(x, y, 640)), 640));
   return made;

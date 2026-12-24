@@ -90,9 +90,9 @@ export class LightsLayer {
         const { path, section, edge } = way;
         const s = end === 1 ? path.length - edge.stop[1] : edge.stop[0];
         const direction = end === 1 ? 1 : -1;
-        const sides = way.oneway && edge.lanes > 1 ? [1, -1] : [1];
+        const sides = way.oneway && edge.lanes[0] > 1 ? [1, -1] : [1];
         for (const side of sides) {
-          const { x, y } = path.beside(s, direction * side * (section.half + BESIDE));
+          const { x, y } = path.beside(s, edge.off + direction * side * (section.half + BESIDE));
           if (x < minX || y < minY || x > maxX || y > maxY) continue;
           const key = `${way.id} ${end} ${side}`;
           const known = old.get(key);

@@ -13,8 +13,12 @@ export interface CityIndex {
   arrows: string[];
   roads: string[];
   props: string[];
-  /** Numbers of the trees that grow in forests. */
-  trees?: number[];
+  /** For each kind of tree, see `TREE`, the things that look like it: their number and the width of their crown in dm. */
+  trees: [number, number][][];
+  /** Colours of the roofs as 0xRRGGBB. */
+  palette: number[];
+  /** Measured colours of the kinds of ground, red, green and blue. */
+  grounds: Readonly<Record<string, readonly [number, number, number]>>;
 }
 
 /** Closed outlines as x, y, x, y, … in px from the corner of the tile. What lies inside an odd number of them is filled. */
@@ -25,6 +29,8 @@ export interface GroundPatch {
   level: -1 | 0 | 1;
   /** Has a kerb and a gutter along its edge. */
   kerbed: boolean;
+  /** How its measured colour differs from the usual one of its surface, see `toneOf`; 0 where nobody measured. */
+  tone: number;
   rings: Rings;
   bounds: Box;
 }
@@ -52,23 +58,46 @@ export interface Symbol {
   angle: number;
 }
 
-export const ROOF = { flat: 0, pitched: 1, green: 2, industry: 3, glass: 4, church: 5, shed: 6, canopy: 7 } as const;
+/** What a house is, and what a face of its roof is made of. tools/munich/houses.py has the same lists. */
+export const HOUSE = { home: 0, office: 1, hall: 2, shed: 3, church: 4, glasshouse: 5, canopy: 6, garage: 7 } as const;
+export const COVER = { gravel: 0, tiles: 1, seam: 2, sheet: 3, green: 4, glass: 5, felt: 6 } as const;
+
+/** A plane piece of a roof. */
+export interface RoofFace {
+  cover: number;
+  /** Colour in the sun as 0xRRGGBB. */
+  colour: number;
+  /** Outlines as numbers of corners of the house. */
+  rings: number[][];
+}
 
 export interface House {
   kind: number;
-  /** In metres. */
+  /** In metres, from the ground to the highest point. */
   height: number;
-  /** Colour of the roof as 0xRRGGBB, or -1 if nobody knows. */
-  tone: number;
-  /** Random number that belongs to the house, 0 to 1. */
-  roll: number;
+  storeys: number;
   /** Whether it touches this tile itself, not only with its shadow. */
   own: boolean;
+  /** Corners of the roof: x and y in px of the tile, height above the ground in decimetres. */
+  corners: Int32Array;
+  /** The walls. Empty for roofs on pillars. */
   rings: Rings;
-  /** For every edge of the first ring: 1 where the roof does not slope down to it, at gables and party walls. */
-  gables: number[];
+  faces: RoofFace[];
   bounds: Box;
 }
+
+/** A tree that stands alone, as the survey from the air saw it. */
+export interface TileTree {
+  x: number;
+  y: number;
+  /** Width of the crown in px and height in m. */
+  crown: number;
+  height: number;
+  /** See `TREE`. */
+  kind: number;
+}
+
+export const TREE = { broad: 0, conifer: 1, light: 2, red: 3 } as const;
 
 export interface TileProp {
   /** Number in `CityIndex.props`. */
@@ -87,12 +116,22 @@ export interface LaneEdge {
   b: number;
   kind: string;
   oneway: boolean;
-  level: number;
-  /** Lanes per direction. */
-  lanes: number;
-  laneWidth: number;
-  half: number;
+  /** Leads from one road onto another. */
+  link: boolean;
+  roundabout: boolean;
+  /** Inside a town, where other speeds and other people are to be expected. */
+  town: boolean;
   parking: boolean;
+  level: number;
+  /** Lanes along the line and against it. */
+  lanes: [number, number];
+  laneWidth: number;
+  /** Half the width of the asphalt, where its middle lies beside the line, and where the two directions meet; positive to the right. */
+  half: number;
+  off: number;
+  middle: number;
+  /** Where each lane leads, along the line and against it, from left to right as its drivers see it: 1 left, 2 straight on, 4 right, 8 and 16 merge to the left or right. Empty if nothing is painted. */
+  turns: [number[], number[]];
   /** km/h. */
   speed: number;
   /** At both ends, see `CONTROL`. */
@@ -115,8 +154,6 @@ export interface Track {
   /** 1 runs along the line, -1 against it, 0 both ways. */
   heading: number;
   level: number;
-  /** Where trams stop, measured along the line. */
-  stops: number[];
   points: Point[];
 }
 
@@ -138,6 +175,7 @@ export interface Tile {
   strokes: Stroke[];
   symbols: Symbol[];
   houses: House[];
+  trees: TileTree[];
   props: TileProp[];
   cars: { x: number; y: number; angle: number }[];
   /** Bridges, the ways onto them, tunnels, the ways into them. */
@@ -146,6 +184,9 @@ export interface Tile {
   tubes: Rings;
   downs: Rings;
   woods: Rings;
+  scrub: Rings;
+  /** Share of conifers in its forests. */
+  needles: number;
   edges: LaneEdge[];
   tracks: Track[];
   underpasses: Underpass[];
@@ -226,42 +267,86 @@ export function readFromPack(data: Uint8Array, index: CityIndex, column: number,
   return readTile(data.subarray(start, start + lengths.getUint32(place * 4, true)), index, column, row, size);
 }
 
+/** Factors for red, green and blue that `GroundPatch.tone` stands for. */
+export function toneOf(tone: number): [number, number, number] | null {
+  if (tone === 0) return null;
+  const part = (shift: number): number => 0.5 + (((tone - 1) >> shift) & 31) / 31;
+  return [part(0), part(5), part(10)];
+}
+
 function readTile(bytes: Uint8Array, index: CityIndex, column: number, row: number, size: number): Tile {
   const from = new Reader(bytes);
   const [left, top] = [column * size, row * size];
   const flag = (): boolean => from.number() === 1;
   const pair = (): [number, number] => [from.number(), from.number()];
   const ground = from.list((): GroundPatch => {
-    const [surface, level, kerbed] = [index.surfaces[from.number()], from.number() as 0, flag()];
+    const [surface, level, kerbed, tone] = [index.surfaces[from.number()], from.number() as 0, flag(), from.number()];
     const rings = from.rings();
-    return { surface, level, kerbed, rings, bounds: boundsOfRings(rings) };
+    return { surface, level, kerbed, tone, rings, bounds: boundsOfRings(rings) };
   });
   const strokes = from.list((): Stroke => {
     const [style, level, points] = [index.styles[from.number()], from.number() as 0, from.line()];
     return { style, level, points, bounds: boundsOfRings([points]) };
   });
   const symbols = from.list((): Symbol => ({ kind: index.arrows[from.number()], level: from.number(), x: from.number(), y: from.number(), angle: from.number() * TURN }));
-  const houses = from.list((): House => {
-    const [kind, height, tone, roll, own] = [from.number(), from.number() / 10, from.number() - 1, from.number() / 65536, flag()];
-    const rings = from.rings();
-    return { kind, height, tone, roll, own, rings, gables: from.list(() => from.number()), bounds: boundsOfRings(rings) };
+  const houses = from.list(() => readHouse(from, index.palette));
+  let [treeX, treeY] = [0, 0];
+  const trees = from.list((): TileTree => {
+    treeX += from.number();
+    treeY += from.number();
+    const code = from.number();
+    // Decimetres and steps of half a metre become px.
+    return { x: treeX * 2, y: treeY * 2, crown: (2 + (code & 31) / 2) * 20, height: ((code >> 5) & 31) * 1.5, kind: code >> 10 };
   });
   const props = from.list((): TileProp => {
     const code = from.number();
     return { kind: code >> 1, raised: code % 2 === 1, x: from.number(), y: from.number(), angle: from.number() * TURN };
   });
   const cars = from.list(() => ({ x: from.number(), y: from.number(), angle: from.number() * TURN }));
-  const [decks, ups, tubes, downs, woods] = [from.rings(), from.rings(), from.rings(), from.rings(), from.rings()];
-  const edges = from.list((): LaneEdge => ({
-    id: from.number(), a: from.number(), b: from.number(), kind: index.roads[from.number()], oneway: flag(), level: from.number(), lanes: from.number(), laneWidth: from.number(),
-    half: from.number(), parking: flag(), speed: from.number(), control: pair(), stop: pair(), clear: pair(), group: pair().map((group) => group - 1) as [number, number], phase: pair(),
-    points: from.points(left, top),
-  }));
-  const tracks = from.list((): Track => ({
-    id: from.number(), a: from.number(), b: from.number(), heading: from.number(), level: from.number(), stops: from.list(() => from.number()), points: from.points(left, top),
-  }));
+  const [decks, ups, tubes, downs, woods, scrub] = [from.rings(), from.rings(), from.rings(), from.rings(), from.rings(), from.rings()];
+  const needles = from.number() / 10;
+  const edges = from.list((): LaneEdge => {
+    const [id, a, b, kind, flags, level] = [from.number(), from.number(), from.number(), index.roads[from.number()], from.number(), from.number()];
+    return {
+      id, a, b, kind, level, oneway: (flags & 1) > 0, link: (flags & 2) > 0, roundabout: (flags & 4) > 0, parking: (flags & 8) > 0, town: (flags & 16) > 0,
+      lanes: pair(), laneWidth: from.number(), half: from.number(), off: from.number(), middle: from.number(), speed: from.number(), control: pair(), stop: pair(), clear: pair(),
+      group: pair().map((group) => group - 1) as [number, number], phase: pair(), turns: [from.list(() => from.number()), from.list(() => from.number())], points: from.points(left, top),
+    };
+  });
+  const tracks = from.list((): Track => ({ id: from.number(), a: from.number(), b: from.number(), heading: from.number(), level: from.number(), points: from.points(left, top) }));
   const underpasses = from.list((): Underpass => ({
     ax: from.number() + left, ay: from.number() + top, bx: from.number() + left, by: from.number() + top, length: from.number(), half: from.number(),
   }));
-  return { column, row, ground, strokes, symbols, houses, props, cars, decks, ups, tubes, downs, woods, edges, tracks, underpasses };
+  return { column, row, ground, strokes, symbols, houses, trees, props, cars, decks, ups, tubes, downs, woods, scrub, needles, edges, tracks, underpasses };
+}
+
+function readHouse(from: Reader, palette: readonly number[]): House {
+  const [kind, height, storeys, own] = [from.number(), from.number() / 10, from.number(), from.number() === 1];
+  const corners = new Int32Array(from.number() * 3);
+  for (let i = 0; i < corners.length; i++) corners[i] = from.number() + (i > 2 ? corners[i - 3] : 0);
+  const rings = from.list(() => {
+    const ring = new Int32Array(from.number() * 2);
+    for (let i = 0; i < ring.length; i += 2) {
+      const corner = from.number();
+      ring[i] = corner < 0 ? corners[0] + from.number() : corners[corner * 3];
+      ring[i + 1] = corner < 0 ? corners[1] + from.number() : corners[corner * 3 + 1];
+    }
+    return ring;
+  });
+  const faces = from.list((): RoofFace => {
+    const [what, tint] = [from.number(), from.number() + 96];
+    const outline = (): number[] => {
+      let corner = 0;
+      return from.list(() => (corner += from.number()));
+    };
+    return { cover: what & 7, colour: palette[tint], rings: what >= 8 ? from.list(outline) : [outline()] };
+  });
+  const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (let i = 0; i < corners.length; i += 3) {
+    bounds.minX = Math.min(bounds.minX, corners[i]);
+    bounds.maxX = Math.max(bounds.maxX, corners[i]);
+    bounds.minY = Math.min(bounds.minY, corners[i + 1]);
+    bounds.maxY = Math.max(bounds.maxY, corners[i + 1]);
+  }
+  return { kind, height, storeys, own, corners, rings, faces, bounds };
 }

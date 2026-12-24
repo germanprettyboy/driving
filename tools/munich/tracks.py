@@ -1,13 +1,107 @@
 """Tram tracks between switches, with the direction in which they are used. The timetable (timetable.py) and the packs count them in the same order."""
 import math
+import os
 
+import numpy as np
 import shapely
 from shapely import STRtree
+
+import ground
+from area import CACHE
 
 # A tram turns by this much at a switch, not more; in radians.
 SHARPEST = 0.75
 # Longer pieces than this many metres are cut: a tile holds those whose middle lies in it.
 LONGEST = 400
+
+
+# What mappers call the bed of a track.
+NOTED = {'grass': 'grass', 'ground': 'grass', 'earth': 'grass', 'ballast': 'gravel', 'gravel': 'gravel', 'asphalt': 'asphalt', 'concrete': 'asphalt', 'paving_stones': 'pavement', 'sett': 'setts', 'cobblestone': 'setts'}
+# Metres between two places where the photo is asked, and how many places have to disagree before the bed changes.
+STEP, FIRM = 4, 5
+
+
+def beds(G):
+    """What every tram line lies in, as a list of (from, to, surface) in metres: noted by mappers, or as the photo shows it.
+
+    Grass is green, ballast is brown, asphalt and slabs are grey like the streets of the same photo. Neighbouring places and the track
+    beside have a say, so that a bed does not change with every shadow."""
+    from scipy.spatial import cKDTree
+    trams, grey = G['trams'], np.median(G['street_colours'], axis=0)
+    lines = np.array([tram['line'] for tram in trams], dtype=object)
+    counts = np.maximum((shapely.length(lines) / STEP).astype(int), 1)
+    owner = np.repeat(np.arange(len(lines)), counts)
+    share = np.concatenate([(np.arange(n) + 0.5) / n for n in counts])
+    middle = shapely.get_coordinates(shapely.line_interpolate_point(lines[owner], share, normalized=True))
+    ahead = shapely.get_coordinates(shapely.line_interpolate_point(lines[owner], np.minimum(share + 0.5 / counts[owner], 1), normalized=True)) - middle
+    ahead /= np.maximum(np.hypot(*ahead.T), 1e-6)[:, None]
+    beside = np.column_stack((-ahead[:, 1], ahead[:, 0]))
+    offsets = [(u, v) for u in (-1.6, -0.8, 0, 0.8, 1.6) for v in (-0.4, 0, 0.4)] + [(u, v) for u in (-1.2, 0, 1.2) for v in (-1.35, 1.35)]
+    file = os.path.join(CACHE, 'tones-beds.npy')
+    colours = np.load(file) if os.path.exists(file) else np.zeros(0)
+    if len(colours) != len(middle):
+        found = ground.at(np.concatenate([middle + ahead * u + beside * v for u, v in offsets])).reshape(len(offsets), -1, 3)
+        colours = np.nanmedian(np.where(np.isfinite(found), found, np.nan), axis=0)
+        np.save(file, colours)
+    light = ground.light_of(colours)
+    seen = np.isfinite(light) & (light > 0.42 * ground.light_of(grey))
+    own = np.column_stack((ground.green_of(colours), colours[:, 0] - colours[:, 2])) / np.maximum(light, 1)[:, None] - np.array((ground.green_of(grey), grey[0] - grey[2])) / ground.light_of(grey)
+    own = np.column_stack((own, light / ground.light_of(grey)))
+    own[~seen] = 0
+    tree = cKDTree(middle)
+    total, weight = np.zeros_like(own), np.zeros(len(own))
+    pairs = tree.query_pairs(9, output_type='ndarray')
+    for a, b in ((pairs[:, 0], pairs[:, 1]), (pairs[:, 1], pairs[:, 0])):
+        parallel = np.abs((ahead[a] * ahead[b]).sum(axis=1)) > 0.9
+        w = np.where(seen[b] & parallel, 1.0, 0)
+        np.add.at(total, a, own[b] * w[:, None])
+        np.add.at(weight, a, w)
+    total += own * (seen * 1.5)[:, None]
+    weight += seen * 1.5
+    green, brown, bright = (total / np.maximum(weight, 0.01)[:, None]).T
+    # How badly each bed fits, for grass, gravel and the grey of streets.
+    usual = G['usual']['grass']
+    lawn = max(0.1, 0.5 * (ground.green_of(usual) / ground.light_of(usual) - ground.green_of(grey) / ground.light_of(grey)))
+    stone = 0.12
+    misfit = np.column_stack((np.clip((lawn - green) / 0.05, -1, 1), np.clip((stone - brown) / 0.035, -1, 1) + 2 * (green > lawn), np.maximum(np.clip((brown - stone) / 0.035, -1, 1), np.clip((green - lawn) / 0.05, -1, 1)))) * (weight > 0)[:, None]
+    result, first = [], np.cumsum(counts) - counts
+    for k, tram in enumerate(trams):
+        noted = NOTED.get(tram['surface'])
+        long = lines[k].length
+        if noted:
+            result.append([(0, long, noted)])
+            continue
+        costs = misfit[first[k]:first[k] + counts[k]].copy()
+        if tram['speed'] >= 70:
+            costs[:, 1] -= 1
+        # The cheapest row of beds, where each change costs as well.
+        best, back = costs[0], []
+        for cost in costs[1:]:
+            change = best.min() + FIRM
+            back.append(np.where(best <= change, np.arange(3), best.argmin()))
+            best = np.minimum(best, change) + cost
+        state = int(best.argmin())
+        states = [state]
+        for previous in back[::-1]:
+            state = int(previous[state])
+            states.append(state)
+        states = states[::-1]
+        pieces, start = [], 0
+        for n in range(1, counts[k] + 1):
+            if n < counts[k] and states[n] == states[start]:
+                continue
+            name = ('grass', 'gravel', 'asphalt')[states[start]]
+            if name == 'asphalt' and np.median(bright[first[k] + start:first[k] + n]) > 1.09:
+                name = 'pavement'
+            pieces.append((start / counts[k] * long, n / counts[k] * long, name))
+            start = n
+        result.append(pieces)
+    sums = {}
+    for pieces in result:
+        for a, b, name in pieces:
+            sums[name] = sums.get(name, 0) + (b - a) / 1000
+    print('beds of trams in km', {name: round(value, 1) for name, value in sums.items()}, flush=True)
+    return result
 
 
 def shorter(c, low, high):

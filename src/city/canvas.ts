@@ -51,12 +51,12 @@ export class Canvas {
   readonly labels: Uint8Array;
   private readonly rows: number[][];
 
-  /** `left` and `top` are the corner of the picture in px of the tile. */
-  constructor(size: number, left: number, top: number, labelled = false) {
+  /** `left` and `top` are the corner of the picture in px of the tile. Without `coloured` it only knows which pixels lie inside of something. */
+  constructor(size: number, left: number, top: number, labelled = false, coloured = true) {
     this.size = size;
     this.left = left;
     this.top = top;
-    this.pixels = new Uint32Array(size * size);
+    this.pixels = new Uint32Array(coloured ? size * size : 0);
     this.labels = new Uint8Array(labelled ? size * size : 0);
     this.rows = Array.from({ length: size }, () => []);
   }

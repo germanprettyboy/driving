@@ -6,35 +6,26 @@ import type { Point } from '../physics/polygon.ts';
 import type { World } from '../sim/world.ts';
 import { FLAG } from './build.ts';
 import type { City } from './city.ts';
-import type { Track } from './tile.ts';
+import { Line } from './rails.ts';
+import type { Timetable, Underway } from './timetable.ts';
+import type { TramKind } from './tram-kinds.ts';
 
-/** The three parts of a tram from front to back: picture, length in px, and how far its middle lies behind the nose. */
-export const SECTIONS = [
-  { picture: 'trams/tram_front', length: 160, behind: 80 },
-  { picture: 'trams/tram_middle', length: 130, behind: 235 },
-  { picture: 'trams/tram_rear', length: 160, behind: 390 },
-] as const;
-const LENGTH = 470;
-export const TRAM_WIDTH = 46;
-const WIDTH = TRAM_WIDTH;
-/** 30 t in three parts. */
-const MASS = 10000;
-/** Share of a part between its two bogies. */
+/** Share of a part between its two bogies, or between the joints that carry it. */
 const BOGIES = 0.31;
-/** m/s and m/s². */
-const TOP = 50 / 3.6;
-const SLOWEST = 4.2;
+/** m/s and m/s². In a street trams go no faster than cars. */
+const IN_STREET = 50 / 3.6;
+const CALM = 5.5;
 const PULL = 1.1;
 const BRAKE = 1.1;
 const EMERGENCY = 2.7;
-/** Sideways push in bends that standing passengers bear. */
-const SIDEWAYS = 0.9;
+/** Distances to the player in m: where trams appear, and beyond which they are given up. */
 const OUT_OF_VIEW = 125;
 const KEPT = 430;
 /** Those in a jam may vanish closer by, still beyond the picture. */
 const OUT_OF_SIGHT = 85;
-const MOST = 6;
-const APART = 170;
+const MOST = 18;
+/** Trams of one line and direction that are closer than this many m are taken for the same. */
+const APART = 90;
 const LIGHT = 120;
 /** Seconds in front of something that does not move until the tram shoves it aside, and how fast it does. */
 const PATIENCE = 9;
@@ -43,6 +34,10 @@ const SHOVE = 1.6;
 const HEADWAY = 0.9;
 /** Seconds until two trams that block each other sort it out. */
 const STANDOFF = 5;
+/** Seconds that a tram stands at a stop at least, how long its doors move, and until the driver has walked to the other cab. */
+const DWELL = 13;
+const DOORS = 1.6;
+const CHANGE = 15;
 
 /** Seconds that drivers look ahead for a tram, and the longest way in m. */
 const FORESIGHT = 9;
@@ -50,165 +45,25 @@ const FARTHEST = 95;
 /** Seconds ahead for which a tram reckons with cars that are about to cross. */
 const CAUTION = 1.5;
 
+/** What platforms are made of. */
+const PLATFORM: ReadonlySet<string> = new Set(['pavement', 'paving', 'concrete']);
+
 /** Where a tram is and where it will be: `s` from its nose in px, `after` in seconds until the nose is there at the earliest. */
 export interface Outlook {
   points: { x: number; y: number; s: number; after: number }[];
   raised: boolean;
   length: number;
+  width: number;
   minX: number;
   maxX: number;
   minY: number;
   maxY: number;
 }
 
-interface TrackPoint extends Point {
-  s: number;
-  pace: number;
-  level: number;
-}
-
-interface Joint {
-  track: Track;
-  /** 0 where the line of the track begins, 1 where it ends. */
-  end: 0 | 1;
-}
-
-/** The rails around the player. */
-export class Rails {
-  readonly tracks = new Map<number, Track>();
-  readonly nodes = new Map<number, Joint[]>();
-
-  add(tracks: readonly Track[]): void {
-    for (const track of tracks) {
-      if (this.tracks.has(track.id) || track.points.length < 2) continue;
-      this.tracks.set(track.id, track);
-      ([track.a, track.b] as const).forEach((id, end) => {
-        const node = this.nodes.get(id);
-        const joint: Joint = { track, end: end as 0 | 1 };
-        if (node) node.push(joint);
-        else this.nodes.set(id, [joint]);
-      });
-    }
-  }
-
-  remove(tracks: readonly Track[]): void {
-    for (const { id } of tracks) {
-      const track = this.tracks.get(id);
-      if (!track) continue;
-      this.tracks.delete(id);
-      for (const node of [track.a, track.b]) {
-        const rest = (this.nodes.get(node) ?? []).filter((joint) => joint.track !== track);
-        if (rest.length > 0) this.nodes.set(node, rest);
-        else this.nodes.delete(node);
-      }
-    }
-  }
-}
-
-/** The way of one tram: a chain of tracks as one line, with bends and stops. */
-class Line {
-  points: TrackPoint[] = [];
-  /** Where the nose stands at a stop. */
-  stops: number[] = [];
-  ended = false;
-  private readonly rails: Rails;
-  private readonly random: Rng;
-  private track: Track;
-  private direction: 1 | -1;
-
-  constructor(rails: Rails, random: Rng, track: Track, direction: 1 | -1) {
-    this.rails = rails;
-    this.random = random;
-    this.track = track;
-    this.direction = direction;
-    this.append();
-  }
-
-  get length(): number {
-    return this.points[this.points.length - 1].s;
-  }
-
-  grow(s: number): void {
-    for (let i = 0; i < 20 && !this.ended && this.length < s; i++) {
-      const next = this.next();
-      if (!next) {
-        this.ended = true;
-        return;
-      }
-      this.track = next.track;
-      this.direction = next.end === 0 ? 1 : -1;
-      this.append();
-    }
-  }
-
-  /** Forgets what lies behind a place. */
-  prune(s: number): void {
-    let count = 0;
-    while (count < this.points.length - 2 && this.points[count + 1].s < s) count++;
-    if (count > 80) this.points.splice(0, count);
-    this.stops = this.stops.filter((stop) => stop > s);
-  }
-
-  /** Place on the line; before its start or beyond its end it goes on straight. */
-  at(s: number): { x: number; y: number; level: number } {
-    const { points } = this;
-    let [low, high] = [0, points.length - 1];
-    while (high - low > 1) {
-      const middle = (low + high) >> 1;
-      if (points[middle].s <= s) low = middle;
-      else high = middle;
-    }
-    const [a, b] = [points[low], points[high]];
-    const share = (s - a.s) / (b.s - a.s || 1);
-    return { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share, level: share < 0.5 ? a.level : b.level };
-  }
-
-  private next(): Joint | null {
-    const { track, direction } = this;
-    const node = direction > 0 ? track.b : track.a;
-    const [a, b] = this.points.slice(-2);
-    const heading = Math.atan2(b.y - a.y, b.x - a.x);
-    const options: { joint: Joint; score: number }[] = [];
-    for (const joint of this.rails.nodes.get(node) ?? []) {
-      const { track: other, end } = joint;
-      if (other === track || (end === 0 ? other.heading < 0 : other.heading > 0)) continue;
-      const line = end === 0 ? other.points : [...other.points].reverse();
-      const turn = Math.abs(angleDelta(heading, Math.atan2(line[1].y - line[0].y, line[1].x - line[0].x)));
-      if (turn < 0.7) options.push({ joint, score: 1 / (0.12 + turn) });
-    }
-    let left = this.random() * options.reduce((sum, { score }) => sum + score, 0);
-    return (options.find(({ score }) => (left -= score) < 0) ?? options[0])?.joint ?? null;
-  }
-
-  private append(): void {
-    const { track, direction, points } = this;
-    const line = direction > 0 ? track.points : [...track.points].reverse();
-    const first = points.length;
-    const start = points[first - 1]?.s ?? 0;
-    for (const { x, y } of line) {
-      const last = points[points.length - 1];
-      const step = last ? Math.hypot(x - last.x, y - last.y) : 0;
-      if (last && step < 2) continue;
-      // Long straight pieces are cut, so that bends show their true radius.
-      const pieces = Math.max(Math.ceil(step / (4 * M)), 1);
-      for (let i = 1; i <= pieces; i++) {
-        const share = i / pieces;
-        points.push(last ? { x: last.x + (x - last.x) * share, y: last.y + (y - last.y) * share, s: last.s + step * share, pace: TOP, level: track.level } : { x, y, s: 0, pace: TOP, level: track.level });
-      }
-    }
-    const total = this.length - start;
-    for (const stop of track.stops) this.stops.push(start + (direction > 0 ? stop : total - stop));
-    this.stops.sort((a, b) => a - b);
-    for (let i = Math.max(first - 3, 1); i < points.length - 1; i++) {
-      const [a, b, c] = [points[Math.max(i - 2, 0)], points[i], points[Math.min(i + 2, points.length - 1)]];
-      const turn = Math.abs(angleDelta(Math.atan2(b.y - a.y, b.x - a.x), Math.atan2(c.y - b.y, c.x - b.x)));
-      if (turn > 0.02) b.pace = Math.min(b.pace, Math.max(Math.sqrt((SIDEWAYS * (c.s - a.s)) / 2 / M / turn), SLOWEST));
-    }
-  }
-}
-
 export class Tram {
+  readonly kind: TramKind;
   readonly bodies: Body[];
+  readonly line: Line;
   /** Distance of the nose from the start of its line in px, and speed in m/s. */
   s: number;
   speed = 0;
@@ -216,10 +71,21 @@ export class Tram {
   /** How strongly the wheels squeal in a bend, 0 to 1. */
   squeal = 0;
   braking = false;
-  /** Seconds left at a stop, and the stop that is done. */
+  /** Seconds left at a stop, 0 on the way. */
   pause = 0;
+  /** How far the doors are open, 0 to 1, and on which side: 1 is the right one. */
+  doors = 0;
+  side: 1 | -1 = 1;
+  /** The driver has reached the other cab: from here it goes back. */
+  turns = false;
   blocked = 0;
-  waited = 0;
+  /** When its journey began, in seconds of `World.time`. */
+  readonly began: number;
+  /** Seconds that it has stood at the stop. */
+  private stood = 0;
+  /** The stop whose passengers are getting on and off. */
+  private changing = false;
+  private boarding = false;
   private bell = 0;
   private before = 0;
   /** Whether the thing in front is going to move without help. */
@@ -230,40 +96,47 @@ export class Tram {
   private ignored: Tram | null = null;
   private room = Infinity;
   private roomSpeed = 0;
-  readonly line: Line;
 
-  constructor(line: Line, s: number, ids: number[]) {
+  constructor(line: Line, s: number, began: number, ids: () => number) {
     this.line = line;
+    this.kind = line.journey.kind;
     this.s = s;
-    this.voice = ids[0];
-    this.bodies = SECTIONS.map(({ length }, i) => {
-      const body = createBody({ id: ids[i], x: 0, y: 0, angle: 0, length, width: WIDTH, mass: MASS });
+    this.began = began;
+    this.bodies = this.kind.parts.map(({ length, mass }) => {
+      const body = createBody({ id: ids(), x: 0, y: 0, angle: 0, length, width: this.kind.width, mass });
       body.railed = true;
       return body;
     });
+    this.voice = this.bodies[0].id;
     this.settle();
+    for (const body of this.bodies) Object.assign(body, { previousX: body.x, previousY: body.y, previousAngle: body.angle });
+  }
+
+  /** The part in the middle. */
+  private get heart(): Body {
+    return this.bodies[this.bodies.length >> 1];
   }
 
   get x(): number {
-    return this.bodies[1].x;
+    return this.heart.x;
   }
 
   get y(): number {
-    return this.bodies[1].y;
+    return this.heart.y;
   }
 
   /** What drivers around have to know about it. */
   outlook(): Outlook | null {
-    const { line, s, speed } = this;
+    const { line, s, speed, kind: { length, width, top } } = this;
     const pause = Math.max(this.pause, 0);
     const left = Math.max(FORESIGHT - pause, 0);
-    let reach = Math.min(speed * left + (PULL * left * left) / 2, FARTHEST, Math.max((TOP * left), 0));
+    let reach = Math.min(speed * left + (PULL * left * left) / 2, FARTHEST, Math.max(top * left, 0));
     // One that is held up does not get further than whatever is in front of it.
     if (speed < 0.5 && this.room < 12) reach = Math.min(reach, Math.max(this.room, 0) + 1);
     const points: Outlook['points'] = [];
     let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
     const step = 3 * M;
-    const [from, until] = [-LENGTH - 0.5 * M, reach * M + 0.8 * M];
+    const [from, until] = [-length - 0.5 * M, reach * M + 0.8 * M];
     const count = Math.ceil((until - from) / step);
     let level = 0;
     for (let i = 0; i <= count; i++) {
@@ -274,45 +147,69 @@ export class Tram {
       [minX, maxX, minY, maxY] = [Math.min(minX, at.x), Math.max(maxX, at.x), Math.min(minY, at.y), Math.max(maxY, at.y)];
       if (away <= 0) level = at.level;
     }
-    return level < 0 ? null : { points, raised: level > 0, length: LENGTH, minX, maxX, minY, maxY };
+    return level < 0 ? null : { points, raised: level > 0, length, width, minX, maxX, minY, maxY };
+  }
+
+  /** How many seconds are left until the timetable lets it leave a stop. */
+  private until(due: number, world: World): number {
+    return this.began + due - world.time;
   }
 
   /** Decides how fast to go and gives the parts that speed. */
   drive(world: World, dt: number, look: boolean): void {
-    const { line } = this;
+    const { line, kind } = this;
     this.bell += dt;
     if (look) this.watch(world);
     this.room -= (this.speed - this.roomSpeed) * dt;
+    const isOpen = this.boarding && this.pause > DOORS + 0.6 && this.stood > 0.5;
+    this.doors = clamp(this.doors + (isOpen ? dt : -dt) / DOORS, 0, 1);
     if (this.pause > 0) {
       this.pause -= dt;
+      this.stood += dt;
       this.braking = true;
       this.push(0, dt);
-      if (this.pause <= 0) this.ring(world);
+      if (this.pause > 0) return;
+      this.boarding = false;
+      this.turns = this.changing;
+      if (!this.turns) this.ring(world);
       return;
     }
-    let pace = TOP;
     const brake = (metres: number, target = 0): number => Math.sqrt(target * target + 2 * BRAKE * Math.max(metres, 0));
+    const reach = this.speed ** 2 / (2 * BRAKE) + 12;
+    // Without rails there is no way on, whether they end here or are not there yet.
+    let pace = Math.min(kind.top, brake((line.length - this.s) / M - 1));
     let turn = 0;
     for (const point of line.points) {
       const away = (point.s - this.s) / M;
       // The whole tram has to be out of the bend before it speeds up.
-      if (away < -LENGTH / M) continue;
-      if (away > 90) break;
+      if (away < -kind.length / M) continue;
+      if (away > reach) break;
       pace = Math.min(pace, brake(away, point.pace));
-      if (away < 0 && point.pace < TOP) turn = Math.max(turn, 1 - point.pace / TOP);
+      if (away < 0 && point.pace < kind.top) turn = Math.max(turn, 1 - point.pace / IN_STREET);
     }
-    const stop = line.stops[0];
-    if (stop !== undefined) {
-      const away = (stop - this.s) / M;
+    const [stop] = line.stops;
+    if (stop) {
+      const away = (stop.s - this.s) / M;
+      const left = this.until(stop.due, world);
       if (away < 0.4) {
         line.stops.shift();
-        if (away > -3 && this.speed < 1.5) {
-          this.pause = 9 + world.random() * 7;
+        // One that starts between two stops has left some behind.
+        if (away > -12 && this.speed < 1.5) {
+          const isStop = stop.due !== 0 || !stop.turns;
+          this.boarding = isStop;
+          this.changing = stop.turns;
+          this.stood = 0;
+          // Early ones wait, but only where a trip begins do they wait for long.
+          this.pause = isStop ? Math.max(DWELL + world.random() * 5, stop.first ? left : Math.min(left, 40)) : CHANGE;
           this.speed = 0;
+          this.side = this.platformSide(world);
         }
-      } else pace = Math.min(pace, Math.max(brake(away - 0.3), 0.5));
+      } else {
+        pace = Math.min(pace, Math.max(brake(away - 0.3), 0.5));
+        // Nobody hurries who would only have to wait at the next stop.
+        if (left > 0) pace = Math.min(pace, Math.max((away / Math.max(left - DWELL, 1)) * 1.3, CALM));
+      }
     }
-    if (line.ended) pace = Math.min(pace, brake((line.length - this.s) / M - 1));
     let force = BRAKE;
     if (this.room < 90) {
       const free = this.room - 1.5 - Math.max(this.roomSpeed, 0) * HEADWAY;
@@ -331,11 +228,25 @@ export class Tram {
     this.push(next, dt);
   }
 
+  /** Trams with two cabs have doors on both sides, all others on the right. */
+  private platformSide(world: World): 1 | -1 {
+    const ground = world.map.city?.ground;
+    if (this.kind.cabs === 1 || !ground) return 1;
+    let sum = 0;
+    for (const { x, y, angle } of this.bodies) {
+      for (const side of [1, -1]) {
+        const off = side * (this.kind.width / 2 + 1.2 * M);
+        if (PLATFORM.has(ground.at(x - Math.sin(angle) * off, y + Math.cos(angle) * off))) sum += side;
+      }
+    }
+    return sum < 0 ? -1 : 1;
+  }
+
   /** What the solver left of the speed; then everything back onto the rails. */
   settleAfter(dt: number): void {
     const now = this.along();
     // Only hits change the speed of thirty tonnes, and never beyond what the driver wanted.
-    this.speed = clamp(this.speed + (now - this.before), 0, TOP);
+    this.speed = clamp(this.speed + (now - this.before), 0, this.kind.top);
     this.s += this.speed * M * dt;
     this.settle();
   }
@@ -352,7 +263,7 @@ export class Tram {
   }
 
   private place(i: number, s: number): { x: number; y: number; angle: number; level: number } {
-    const { behind, length } = SECTIONS[i];
+    const { behind, length } = this.kind.parts[i];
     const reach = length * BOGIES;
     const [front, rear] = [this.line.at(s - behind + reach), this.line.at(s - behind - reach)];
     return { x: (front.x + rear.x) / 2, y: (front.y + rear.y) / 2, angle: Math.atan2(front.y - rear.y, front.x - rear.x), level: rear.level };
@@ -379,10 +290,6 @@ export class Tram {
     });
   }
 
-  settleFirst(): void {
-    for (const body of this.bodies) Object.assign(body, { previousX: body.x, previousY: body.y, previousAngle: body.angle });
-  }
-
   /** Looks along the rails for anything that is in the way. */
   private watch(world: World): void {
     const { line, s } = this;
@@ -406,12 +313,13 @@ export class Tram {
   }
 
   /** Whether something is on the rails ahead, some seconds from now. */
-  private meets(ahead: readonly TrackPoint[], other: Body, later: number, world: World): boolean {
+  private meets(ahead: readonly { x: number; y: number; s: number }[], other: Body, later: number, world: World): boolean {
+    const { width } = this.kind;
     const [mx, my] = [other.vx * later, other.vy * later];
     const [cos, sin] = [Math.cos(other.angle), Math.sin(other.angle)];
     // Two trams only need room for both of their middles, everything else is measured at its outline.
     const across = other.railed ? [0] : [-other.halfWidth, other.halfWidth];
-    const wide = other.railed ? WIDTH - 4 : WIDTH / 2 + 3;
+    const wide = other.railed ? width - 4 : width / 2 + 3;
     let [near, along] = [Infinity, 0];
     for (const u of [-1, -0.5, 0, 0.5, 1]) {
       for (const v of across) {
@@ -449,34 +357,55 @@ export class Tram {
   }
 }
 
-/** All trams around the player. */
+/** All trams around the player: those that the timetable has there at this time of the day. */
 export class Trams {
   readonly trams: Tram[] = [];
   enabled = true;
+  /** The hour of the day, for the timetable. */
+  hour = 13;
   private readonly world: World;
   private readonly city: City;
+  private readonly timetable: Timetable;
   private readonly random: Rng;
+  /** How far into the hour the game began, in seconds. */
+  private readonly offset: number;
   private step = 0;
   private id = -1;
+  /** Seconds left in which trams may appear in full view, because the player has only just got there, and where the player was. */
+  private fresh = 0.5;
+  private seen: Point | null = null;
 
-  constructor(world: World, city: City, seed = 11) {
+  constructor(world: World, city: City, timetable: Timetable, seed = 11) {
     this.world = world;
     this.city = city;
+    this.timetable = timetable;
     this.random = createRng(seed);
+    this.offset = Math.floor(this.random() * 3600);
+  }
+
+  /** Second of the day. An hour of the game only lasts a minute, trams take their time: within the hour they go by the real one. */
+  get second(): number {
+    return Math.floor(this.hour) * 3600 + ((this.offset + this.world.time) % 3600);
   }
 
   update(dt: number): void {
     this.step++;
+    const { x, y } = this.world.player.body;
+    if (this.seen && Math.hypot(x - this.seen.x, y - this.seen.y) > 60 * M) this.fresh = 0.5;
+    this.seen = { x, y };
     for (const tram of [...this.trams]) {
       const away = this.distance(tram);
-      const done = tram.line.ended && tram.s > tram.line.length - 4 * M;
       const jammed = tram.blocked > PATIENCE && tram.obstacle?.railed === true && away > OUT_OF_SIGHT;
+      const done = tram.line.ended && !tram.line.journey.turn && tram.s > tram.line.length - 4 * M;
       if (!this.enabled || away > KEPT || (done && away > OUT_OF_VIEW) || jammed) this.remove(tram);
+      else if (tram.turns) this.turn(tram, away);
     }
-    if (this.enabled && this.trams.length < MOST && (this.world.time < 2 || this.step % 20 === 0)) this.send();
+    if (this.enabled && (this.fresh > 0 || this.step % 20 === 0)) this.send();
+    this.fresh -= dt;
     this.trams.forEach((tram, i) => {
-      tram.line.grow(tram.s + 140 * M);
-      tram.line.prune(tram.s - LENGTH - 5 * M);
+      const { length, top } = tram.kind;
+      tram.line.grow(tram.s + ((top * top) / (2 * BRAKE) + 30) * M);
+      tram.line.prune(tram.s - length - 5 * M);
       tram.drive(this.world, dt, (this.step + i) % 5 === 0);
     });
   }
@@ -498,22 +427,69 @@ export class Trams {
     this.world.removeBodies(new Set(tram.bodies));
   }
 
+  private add(tram: Tram): void {
+    this.world.bodies.push(...tram.bodies);
+    this.trams.push(tram);
+    this.world.fleetVersion++;
+  }
+
+  private readonly limit = (x: number, y: number): number => (this.city.ground.at(x, y) === 'asphalt' ? IN_STREET : Infinity);
+
+  private lineOf(journey: Line['journey'], index: number): Line {
+    return new Line(this.city.rails, this.timetable, this.random, this.limit, journey, index);
+  }
+
+  /** The same tram again, only that its front is now its rear. */
+  private turn(tram: Tram, away: number): void {
+    const { line, s, kind: { length } } = tram;
+    if (!line.journey.turn) return;
+    const other = this.lineOf(line.journey.turn.next, 0);
+    other.grow(length + 40 * M);
+    const [rear, nose] = [line.at(s - length), line.at(s)];
+    const front = other.length > 0 ? other.nearest(rear.x, rear.y) : 0;
+    const behind = other.length > 0 ? other.at(front - length) : null;
+    if (behind && Math.hypot(behind.x - nose.x, behind.y - nose.y) < 3 * M) {
+      this.remove(tram);
+      const back = new Tram(other, front, tram.began, () => this.id--);
+      back.pause = CHANGE;
+      this.add(back);
+    } else if (away > OUT_OF_SIGHT) this.remove(tram);
+  }
+
+  /** Lets those appear that should be here and are not. */
   private send(): void {
     const { rails } = this.city;
-    const tracks = [...rails.tracks.values()].filter(({ points }) => this.distance(points[points.length >> 1]) < KEPT - 60);
-    if (tracks.length === 0) return;
-    const track = tracks[Math.floor(this.random() * tracks.length)];
-    const direction = track.heading !== 0 ? (track.heading as 1 | -1) : this.random() < 0.5 ? 1 : -1;
-    const line = new Line(rails, this.random, track, direction);
-    line.grow(LENGTH + 60 * M);
-    const s = LENGTH + this.random() * Math.max(line.length - LENGTH - 50 * M, 0);
-    if (line.length < s + 30 * M) return;
-    for (const behind of [0, LENGTH / 2, LENGTH]) if (this.distance(line.at(s - behind)) < OUT_OF_VIEW) return;
-    const nose = line.at(s);
-    if (this.trams.some((tram) => tram.bodies.some(({ x, y }) => {
-      return Math.hypot(nose.x - x, nose.y - y) < (Math.cos(tram.bodies[0].angle - Math.atan2(line.at(s).y - line.at(s - M).y, line.at(s).x - line.at(s - M).x)) > 0 ? APART : 40) * M;
-    }))) return;
-    const tram = new Tram(line, s, SECTIONS.map(() => this.id--));
+    for (const due of this.timetable.underway(this.second)) {
+      if (this.trams.length >= MOST) return;
+      const nose = this.placeOf(due);
+      if (!nose || !rails.tracks.has(Math.abs(this.timetable.wayOf(due.trip)[due.index]) - 1)) continue;
+      const away = this.distance(nose);
+      if (away > KEPT - 60 || (this.fresh <= 0 && away < OUT_OF_VIEW) || this.trams.some(({ line }) => line.journey.trips.includes(due.trip))) continue;
+      this.bring(due);
+    }
+  }
+
+  private placeOf({ trip, index, at }: Underway): Point | null {
+    const number = this.timetable.wayOf(trip)[index];
+    return this.city.rails.placeOn(number, at / this.timetable.lengthOf(number));
+  }
+
+  private bring(due: Underway): void {
+    const { trip, late } = due;
+    const journey = this.timetable.journey(trip);
+    const { length } = journey.kind;
+    // The line begins far enough behind the nose for the whole tram.
+    let [index, behind] = [due.index, due.at * (M / 10)];
+    while (index > 0 && behind < length + 2 * M) behind += this.timetable.lengthOf(journey.way[--index]) * (M / 10);
+    const line = this.lineOf(journey, index);
+    line.grow(behind + 60 * M);
+    if (line.length < behind + 5 * M) return;
+    const nose = this.placeOf(due) as Point;
+    const s = line.nearest(nose.x, nose.y);
+    if (this.fresh <= 0) for (const back of [length / 2, length]) if (this.distance(line.at(s - back)) < OUT_OF_VIEW) return;
+    const angle = Math.atan2(line.at(s).y - line.at(s - M).y, line.at(s).x - line.at(s - M).x);
+    if (this.trams.some((tram) => tram.line.journey.line === journey.line && Math.cos(tram.bodies[0].angle - angle) > 0 && Math.hypot(tram.bodies[0].x - nose.x, tram.bodies[0].y - nose.y) < APART * M)) return;
+    const tram = new Tram(line, s, this.world.time - late, () => this.id--);
     let free = true;
     for (const { shape } of tram.bodies) {
       this.world.physics.queryBodies(shape.minX, shape.minY, shape.maxX, shape.maxY, (other) => {
@@ -521,11 +497,8 @@ export class Trams {
       });
     }
     if (!free) return;
-    line.stops = line.stops.filter((stop) => stop > s + 20 * M);
-    tram.settleFirst();
-    tram.speed = Math.min(line.points.find((point) => point.s > s)?.pace ?? 5, 8);
-    this.world.bodies.push(...tram.bodies);
-    this.trams.push(tram);
-    this.world.fleetVersion++;
+    line.stops = line.stops.filter((stop) => stop.s > s - M);
+    tram.speed = line.stops[0] && line.stops[0].s - s < 25 * M ? 0 : Math.min(line.points.find((point) => point.s > s)?.pace ?? 5, 8);
+    this.add(tram);
   }
 }

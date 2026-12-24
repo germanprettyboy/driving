@@ -1,6 +1,7 @@
 import { noise } from '../city/canvas.ts';
-import { ROOF, type CityIndex, type House, type Rings, type Tile } from '../city/tile.ts';
+import { HOUSE, type CityIndex, type House, type Rings, type Tile } from '../city/tile.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
+import { RoadPath } from '../map/road-path.ts';
 import type { GameMap } from '../map/types.ts';
 import { LAYERS, type Feature, type Layer } from './atlas.ts';
 
@@ -209,27 +210,28 @@ export function paintFar(pen: Pen, atlas: readonly Feature[][], unit: number, sc
 const GROUND: Record<string, string> = {
   grass: '#cfe0ae', meadow: '#d9e4b6', wheat: '#f0e2ab', field: '#e6d8ae', greens: '#b9d08c', gravel: '#ddd3bf', dirt: '#dccba6', sand: '#f1e0a8', concrete: '#e0dad0',
   paving: '#f1e8d8', setts: '#eadfcd', cobble: '#e8dcc9', asphalt: '#ffffff', pavement: '#e9dfce', water: '#8ec5dc', shallows: '#a9d5e4', cycle: '#ecc9b6', pitch: '#9fcb8f',
-  forest: '#a9c993', track: '#cf8f70', court: '#d99c78', deck: '#cdb38f',
+  forest: '#a9c993', track: '#cf8f70', court: '#d99c78', deck: '#cdb38f', foam: '#d8eef3',
 };
 const PLAIN = '#e4dccb';
 const TINTS: Record<string, string> = {
   motorway: '#f3a566', motorway_link: '#f3a566', trunk: '#fac27a', primary: '#fcdb93', secondary: '#fff1bd', tertiary: '#fff7d8',
 };
 const ROOFS: Record<number, string> = {
-  [ROOF.flat]: '#c9bcab', [ROOF.pitched]: '#cf8d6c', [ROOF.green]: '#afc48c', [ROOF.industry]: '#bdb7b4', [ROOF.glass]: '#b9dbe0', [ROOF.church]: '#a86b5c', [ROOF.shed]: '#bfa284',
-  [ROOF.canopy]: '#e6e1d8',
+  [HOUSE.home]: '#cf9d80', [HOUSE.office]: '#c9bcab', [HOUSE.hall]: '#bdb7b4', [HOUSE.shed]: '#bfa284', [HOUSE.church]: '#a86b5c', [HOUSE.glasshouse]: '#b9dbe0', [HOUSE.canopy]: '#e6e1d8',
+  [HOUSE.garage]: '#c4b8a8',
 };
 const STROKES: Record<string, [colour: string, metres: number]> = {
-  rail: ['#857b73', 1.5], tram: ['#c4383f', 0.6], wall: ['#a39684', 0.4], hedge: ['#7fa565', 1], fence: ['#b8ab95', 0.25], rail_fence: ['#b8ab95', 0.25], guard: ['#9d958c', 0.4], parapet: ['#8c8175', 0.6],
+  rail: ['#857b73', 1.5], rail_metre: ['#857b73', 1.1], tram: ['#c4383f', 0.6], tram_metre: ['#c4383f', 0.5], noise_wall: ['#8f9a86', 0.4], wall: ['#a39684', 0.4], hedge: ['#7fa565', 1], fence: ['#b8ab95', 0.25], rail_fence: ['#b8ab95', 0.25], guard: ['#9d958c', 0.4], parapet: ['#8c8175', 0.6],
 };
 
-function tint(house: House, x: number, y: number): string {
-  const base = ROOFS[house.kind] ?? ROOFS[ROOF.flat];
-  const light = 0.93 + noise(house.rings[0][0] + x, house.rings[0][1] + y) * 0.14;
-  const mapped = house.tone >= 0 ? 0.35 : 0;
-  const parts = [16, 8, 0].map((shift) => {
-    const own = parseInt(base.slice(1), 16) >> shift & 255;
-    return Math.min(Math.round((own * (1 - mapped) + (house.tone >> shift & 255) * mapped) * light), 255);
+/** Colour of a house on the map: mostly that of its real roof, softened. */
+function tint({ kind, corners, faces }: House, x: number, y: number): string {
+  const base = ROOFS[kind] ?? ROOFS[HOUSE.home];
+  const light = 0.95 + noise(corners[0] + x, corners[1] + y) * 0.1;
+  const mean = [16, 8, 0].map((shift) => faces.reduce((sum, { colour }) => sum + ((colour >> shift) & 255), 0) / Math.max(faces.length, 1));
+  const parts = [16, 8, 0].map((shift, i) => {
+    const own = (parseInt(base.slice(1), 16) >> shift) & 255;
+    return Math.min(Math.round((faces.length > 0 ? own * 0.4 + (mean[i] * 0.8 + 50) * 0.6 : own) * light), 255);
   });
   return `rgb(${parts.join(' ')})`;
 }
@@ -275,11 +277,12 @@ export function paintNear(pen: Pen, tile: Tile, index: CityIndex, trees: readonl
         pen.stroke();
       }
     }
-    for (const { kind, half, points, level: own } of tile.edges) {
+    for (const { kind, half, off, points, level: own } of tile.edges) {
       const colour = TINTS[kind];
       if (!colour || own !== deck) continue;
       pen.beginPath();
-      points.forEach(({ x, y }, i) => (i === 0 ? pen.moveTo(x - left, y - top) : pen.lineTo(x - left, y - top)));
+      const path = new RoadPath(points, false);
+      path.line(0, path.length, off).forEach(({ x, y }, i) => (i === 0 ? pen.moveTo(x - left, y - top) : pen.lineTo(x - left, y - top)));
       pen.strokeStyle = colour;
       pen.lineWidth = Math.max(half * 2 - 1.2 * M, 2 * M);
       pen.lineCap = 'butt';
@@ -296,7 +299,7 @@ export function paintNear(pen: Pen, tile: Tile, index: CityIndex, trees: readonl
   pen.fillStyle = '#5b4a3a4d';
   pen.beginPath();
   for (const { rings, height, kind } of tile.houses) {
-    const reach = Math.min(height, 45) * (kind === ROOF.canopy ? 0.15 : 0.32) * M;
+    const reach = Math.min(height, 45) * (kind === HOUSE.canopy ? 0.15 : 0.32) * M;
     for (const ring of rings.slice(0, 1)) {
       pen.moveTo(ring[0] + reach * 0.6, ring[1] + reach * 0.8);
       for (let i = 2; i < ring.length; i += 2) pen.lineTo(ring[i] + reach * 0.6, ring[i + 1] + reach * 0.8);

@@ -4,7 +4,6 @@ import { pickCar } from '../src/city/fleet.ts';
 import { Motorist } from '../src/city/motorist.ts';
 import { likes, Route } from '../src/city/route.ts';
 import { readPack } from '../src/city/tile.ts';
-import { SECTIONS } from '../src/city/trams.ts';
 import type { CityWay } from '../src/city/ways.ts';
 import { CITIES, CITY_CREDIT, START_MAP } from '../src/config.ts';
 import { createRng } from '../src/core/rng.ts';
@@ -61,7 +60,7 @@ describe('the city from map data', () => {
   });
 
   it('has a place for every kind of thing there is a picture of', { timeout: 240_000 }, () => {
-    const used = new Set<number>(INDEX.trees);
+    const used = new Set<number>(INDEX.trees.flat().map(([kind]) => kind));
     let [streets, tracks, houses] = [0, 0, 0];
     for (const { name, column, row } of packs()) {
       for (const tile of readPack(packOf(name) as Uint8Array, INDEX, column, row, SIZE)) {
@@ -100,7 +99,7 @@ describe('the city from map data', () => {
       const { nodes } = lab.city.ways;
       // A road on the ground that leads there.
       const leads = [...nodes.values()].flatMap(({ arms }) => {
-        const there = arms.find(({ way, end }) => Math.sign(way.edge.level) === level && way.edge.lanes > 1 && (end === 0 || !way.oneway));
+        const there = arms.find(({ way, end }) => Math.sign(way.edge.level) === level && way.edge.lanes[0] > 1 && (end === 0 || !way.oneway));
         return there ? arms.filter(({ way, end }) => way.edge.level === 0 && end === 1 && way.path.length > 15 * M && likes(way.edge.kind) >= 3) : [];
       });
       expect(leads.length).toBeGreaterThan(0);
@@ -195,7 +194,7 @@ describe('trams', () => {
         // The parts hang together.
         for (let k = 1; k < tram.bodies.length; k++) {
           const gap = Math.hypot(tram.bodies[k].x - tram.bodies[k - 1].x, tram.bodies[k].y - tram.bodies[k - 1].y);
-          if (Math.abs(gap - (SECTIONS[k].behind - SECTIONS[k - 1].behind)) > 14) off++;
+          if (Math.abs(gap - (tram.kind.parts[k].behind - tram.kind.parts[k - 1].behind)) > 14) off++;
         }
       }
     }

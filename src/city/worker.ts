@@ -111,7 +111,7 @@ self.addEventListener('message', ({ data }: MessageEvent<Setup | Order>) => {
     bundle = ArtBundle.load(data.art);
     ground = bundle.then(async (art) => {
       const names = art.names.filter((name) => name.startsWith('ground/'));
-      return groundArt(new Map(await Promise.all(names.map(async (name) => [name.slice(7), await art.get(name)] as const))));
+      return groundArt(new Map(await Promise.all(names.map(async (name) => [name.slice(7), await art.get(name)] as const))), data.index.grounds);
     });
     return;
   }

@@ -31,21 +31,16 @@ const GRID = 20 * M;
 /** From the middle of a car to its nose and a little more. */
 const NOSE = 2.8 * M;
 const LINE = 3 * M;
-/** Room that parked cars take beside a street. */
-const PARKED = 2.1 * M;
 const CONTROLS: Record<number, Gate['control']> = {
   [CONTROL.none]: 'through', [CONTROL.signals]: 'signals', [CONTROL.giveWay]: 'give_way', [CONTROL.priority]: 'priority', [CONTROL.stop]: 'stop', [CONTROL.rightFirst]: 'none', [CONTROL.inner]: 'through',
 };
 
-function sectionOf({ half, lanes: count, laneWidth, oneway, parking }: LaneEdge): CrossSection {
-  const room = oneway ? 2 * half - 0.4 * M : half - (parking ? PARKED : 0);
-  const width = Math.min(laneWidth, room / count);
-  const start = oneway ? (-width * count) / 2 : 0;
+/** The lanes where they really lie: the line that was mapped need not run along the middle of the asphalt. */
+function sectionOf({ half, lanes: [ahead, back], laneWidth, middle }: LaneEdge): CrossSection {
   const lanes: CrossSection['lanes'] = [];
-  for (const direction of oneway ? ([1] as const) : ([1, -1] as const)) {
-    for (let i = 0; i < count; i++) lanes.push({ direction, offset: direction * (start + (i + 0.5) * width), width, use: 'car' });
-  }
-  return { half, bay: 0, medianHalf: 0, laneStart: start, laneEdge: start + width * count, lanes, laneLines: [], cycle: [], tracks: [] };
+  for (let i = 0; i < ahead; i++) lanes.push({ direction: 1, offset: middle + (i + 0.5) * laneWidth, width: laneWidth, use: 'car' });
+  for (let i = 0; i < back; i++) lanes.push({ direction: -1, offset: middle - (i + 0.5) * laneWidth, width: laneWidth, use: 'car' });
+  return { half, bay: 0, medianHalf: 0, laneStart: middle, laneEdge: middle + laneWidth * ahead, lanes, laneLines: [], cycle: [], tracks: [] };
 }
 
 /** The streets around the player. They come and go with the tiles. */
@@ -115,11 +110,12 @@ export class CityWays implements StreetGuide {
           if (seen.has(road)) continue;
           seen.add(road);
           const { s, offset } = road.path.project(x, y);
-          if (Math.abs(offset) > road.section.half + beside) continue;
+          const away = Math.abs(offset - road.edge.off);
+          if (away > road.section.half + beside) continue;
           const { dx: ax, dy: ay } = road.path.at(s);
           const along = speed > M ? (vx * ax + vy * ay) / speed : 1;
           // One-way streets count only for those who follow them.
-          const score = Math.abs(offset) / road.section.half + (1 - (road.oneway ? along : Math.abs(along))) * 2;
+          const score = away / road.section.half + (1 - (road.oneway ? along : Math.abs(along))) * 2;
           if (score < least) [best, least] = [{ road, s, offset }, score];
         }
       }

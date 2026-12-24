@@ -16,6 +16,7 @@
   "greens":   { "texture": "greens",   "grip": 0.5, "soft": 0.11, "rough": 0.8, "dust": "#8b7a4c" },
   "gravel":   { "texture": "gravel",   "grip": 0.65, "soft": 0.03, "rough": 0.5, "dust": "#b8b2a4" },
   "snow":     { "texture": "snow",     "grip": 0.35, "soft": 0.08, "rough": 0.4, "dust": "#f4f8fc" },
+  "foam": { "texture": "shallows", "grip": 0.4, "soft": 0.24, "rough": 0.6, "dust": "#dfeeea" },
   "shallows": { "texture": "shallows", "grip": 0.42, "soft": 0.22, "rough": 0.4, "dust": "#bfe0dc" },
   "rock":     { "texture": "rock",     "grip": 0.5, "soft": 0.05, "rough": 0.9, "dust": null, "solid": true },
   "cycle":    { "texture": "pavement", "grip": 0.98, "soft": 0, "rough": 0.05, "dust": null },

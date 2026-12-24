@@ -6,9 +6,12 @@ import roads from '../data/roads.json';
 import roofs from '../data/roofs.json';
 import surfaces from '../data/surfaces.json';
 import traffic from '../data/traffic.json';
+import trams from '../data/trams.json';
 import vehicles from '../data/vehicles.json';
 import { parsePolice } from './ai/rules.ts';
 import { serviceCars, trafficMix, type TrafficCar, type TrafficRules } from './city/fleet.ts';
+import { Timetable, type TimetableData } from './city/timetable.ts';
+import { parseTrams, type TramSheet } from './city/tram-kinds.ts';
 import { parseRoofs } from './map/roofs.ts';
 import type { Catalog } from './map/types.ts';
 import type { Car } from './physics/cars.ts';
@@ -31,6 +34,11 @@ export const CATALOG: Catalog = {
 /** Everybody one meets in the city. */
 export function trafficOf(isDrawn?: (car: Car) => boolean): TrafficCar[] {
   return trafficMix(traffic as TrafficRules, props, GARAGE.cars, isDrawn);
+}
+
+/** The trams of a real city, from the timetable that was made for it. */
+export function timetableOf(city: string, data: TimetableData): Timetable {
+  return new Timetable(data, parseTrams((trams as unknown as Record<string, TramSheet>)[city]));
 }
 
 if (import.meta.hot) {

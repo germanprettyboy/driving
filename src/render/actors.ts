@@ -2,12 +2,15 @@ import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { lerp, lerpAngle } from '../core/math.ts';
 import { spanOf, type Bridge } from '../map/bridges.ts';
 import type { Body } from '../physics/body.ts';
-import { SECTIONS } from '../city/trams.ts';
+import type { Tram } from '../city/trams.ts';
+import type { TramKind } from '../city/tram-kinds.ts';
+import type { Texture as Pixels } from '../city/canvas.ts';
 import { isIntact, shiftAt } from '../physics/damage.ts';
 import type { Vehicle } from '../physics/vehicle.ts';
 import type { Prop, World } from '../sim/world.ts';
 import { pixelTexture, repaint } from './pixel-texture.ts';
 import type { SpriteLibrary } from './sprites.ts';
+import { doorsOf, drawCoupling, drawDoor, drawJoint, drawPart } from './tram-art.ts';
 import { bendCar, bendLights } from './wreck-art.ts';
 
 const SHADOW_ALPHA = 0.32;
@@ -66,6 +69,8 @@ interface Actor {
   tilt: number;
   /** The bellows of a tram between this part and the one in front of it. */
   joint: { view: Sprite; front: Body } | null;
+  /** Doors of a tram, which show while it stands at a stop. */
+  doors: { tram: Tram; view: Container } | null;
   /** What is left of burst tyres, in the order of `Damage.flats`. Made when the first one bursts. */
   flats: Sprite[];
 }
@@ -82,6 +87,7 @@ export class Actors {
   private fleetVersion = -1;
   private readonly blinker = pixelTexture({ width: 3, height: 3, rgba: new Uint8ClampedArray(36).map((_, i) => [255, 176, 32, 255][i % 4]) });
   private readonly sprites: SpriteLibrary;
+  private readonly tramArt = new Map<string, Texture>();
 
   /** `decks` wipes away what is below bridges; without it the bridges of the map do. */
   constructor(parent: Container, world: World, sprites: SpriteLibrary, decks: Container | null = null) {
@@ -124,6 +130,13 @@ export class Actors {
       shadow.position.set(x + shadowOffset * 0.7, y + shadowOffset);
       shadow.rotation = angle + actor.tilt;
       if (actor.joint) this.bridge(actor.joint, body, blend);
+      if (actor.doors) {
+        const { tram, view: doors } = actor.doors;
+        doors.visible = tram.doors > 0.05;
+        // They slide open to both sides, on the side of the platform.
+        doors.scale.y = tram.side;
+        for (const door of doors.children) door.scale.x = 0.35 + 0.65 * tram.doors;
+      }
       if (vehicle && (vehicle.signal !== 0 || actor.blinkers)) this.blink(actor, vehicle, world.time);
       if (brake && vehicle) brake.visible = vehicle.braking;
       if (actor.beacon && vehicle) this.flash(actor.beacon, vehicle, world.time);
@@ -234,7 +247,7 @@ export class Actors {
     };
     const [a, b] = [end(front, -1), end(rear, 1)];
     view.position.set((a.x + b.x) / 2, (a.y + b.y) / 2);
-    view.rotation = lerpAngle(b.angle, a.angle, 0.5) + Math.PI / 2;
+    view.rotation = lerpAngle(b.angle, a.angle, 0.5);
   }
 
   /** Large engines spit flames when they shift up under full power. */
@@ -252,7 +265,7 @@ export class Actors {
   /** Adds what is new and drops what is gone. */
   private sync({ vehicles, props, trams, fleetVersion }: World): void {
     this.fleetVersion = fleetVersion;
-    const rolling = new Map((trams?.trams ?? []).flatMap(({ bodies }) => bodies.map((body, i) => [body, { i, front: bodies[i - 1] }] as const)));
+    const rolling = new Map((trams?.trams ?? []).flatMap((tram) => tram.bodies.map((body, i) => [body, { tram, i }] as const)));
     const things = new Map(props.map((prop) => [prop.body, prop]));
     const present = new Set(vehicles);
     this.actors = this.actors.filter(({ body, vehicle, view, shadow, own, joint }) => {
@@ -264,7 +277,7 @@ export class Actors {
       return false;
     });
     for (const prop of things.values()) this.addProp(prop);
-    for (const [body, { i, front }] of rolling) this.addTram(body, SECTIONS[i].picture, front);
+    for (const [body, { tram, i }] of rolling) this.addTram(body, tram, i);
     for (const vehicle of present) this.addVehicle(vehicle);
   }
 
@@ -277,19 +290,32 @@ export class Actors {
     this.actors.push(actor);
   }
 
-  private addTram(body: Body, picture: string, front: Body | undefined): void {
-    const view = new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
-    const actor = this.actor(body, view, null, 9);
-    actor.tilt = Math.PI / 2;
-    this.sprites.lend(picture, (texture) => {
-      if (!view.destroyed) view.texture = actor.shadow.texture = texture;
-    });
-    if (front) {
-      const joint = new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
-      this.sprites.lend('trams/tram_joint', (texture) => {
-        if (!joint.destroyed) joint.texture = texture;
-      });
-      actor.joint = { view: joint, front };
+  /** One picture for all trams of a kind. */
+  private tramPicture(name: string, draw: () => Pixels): Texture {
+    let found = this.tramArt.get(name);
+    if (!found) {
+      const { width, height, pixels } = draw();
+      this.tramArt.set(name, found = pixelTexture({ width, height, rgba: new Uint8ClampedArray(pixels.buffer) }));
+    }
+    return found;
+  }
+
+  private addTram(body: Body, tram: Tram, i: number): void {
+    const kind: TramKind = tram.kind;
+    const texture = this.tramPicture(`${kind.id} ${i}`, () => drawPart(kind, i));
+    const doors = new Container({ visible: false });
+    for (const along of doorsOf(kind, i)) {
+      const door = new Sprite({ texture: this.tramPicture(`${kind.livery} door`, () => drawDoor(kind.livery)), anchor: { x: 0.5, y: 0 } });
+      door.position.set(along, kind.width / 2 - 1);
+      doors.addChild(door);
+    }
+    const actor = this.actor(body, new Container({ children: [doors, new Sprite({ texture, anchor: 0.5 })] }), null, 9);
+    actor.shadow.texture = texture;
+    actor.doors = { tram, view: doors };
+    if (i > 0) {
+      const isCoupled = kind.parts[i - 1].coupled;
+      const joint = this.tramPicture(isCoupled ? 'coupling' : `${kind.id} joint`, () => (isCoupled ? drawCoupling() : drawJoint(kind)));
+      actor.joint = { view: new Sprite({ texture: joint, anchor: 0.5 }), front: tram.bodies[i - 1] };
     }
     this.actors.push(actor);
   }
@@ -327,6 +353,6 @@ export class Actors {
     const shadow = silhouette ? this.part(silhouette) : new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
     shadow.tint = 0x000000;
     shadow.alpha = SHADOW_ALPHA;
-    return { body, shadow, shadowOffset, view, shown: false, below: false, car: null, brake: null, vehicle: null, flames: [], burning: Infinity, shifts: 0, version: 0, own: null, beacon: null, blinkers: null, tilt: 0, joint: null, flats: [] };
+    return { body, shadow, shadowOffset, view, shown: false, below: false, car: null, brake: null, vehicle: null, flames: [], burning: Infinity, shifts: 0, version: 0, own: null, beacon: null, blinkers: null, tilt: 0, joint: null, doors: null, flats: [] };
   }
 }

@@ -6,14 +6,16 @@ import { buildTile, settleTile } from '../src/city/build.ts';
 import { cityMap, type City } from '../src/city/city.ts';
 import { readFromPack, type CityIndex, type Tile } from '../src/city/tile.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
-import { CATALOG, GARAGE, trafficOf } from '../src/data.ts';
+import type { TimetableData } from '../src/city/timetable.ts';
+import { CATALOG, GARAGE, timetableOf, trafficOf } from '../src/data.ts';
 import { NO_INPUT, type DriveInput } from '../src/physics/vehicle.ts';
 import { World } from '../src/sim/world.ts';
 
-/** Reads the packs of a city from disk, for tests without a browser. `CITY=heidelberg` tries another one. */
+/** Reads the packs of a city from disk, for tests without a browser. `CITY=heidelberg` tries another one, `PACKS=/some/folder/` packs that lie elsewhere. */
 const ID = process.env.CITY ?? 'munich';
-const FOLDER = fileURLToPath(new URL(`../public/${ID}/`, import.meta.url));
+const FOLDER = process.env.PACKS ? `${process.env.PACKS}/` : fileURLToPath(new URL(`../public/${ID}/`, import.meta.url));
 export const INDEX = JSON.parse(readFileSync(`${FOLDER}index.json`, 'utf8')) as CityIndex;
+const TIMETABLE = timetableOf(ID, JSON.parse(readFileSync(`${FOLDER}trams.json`, 'utf8')) as TimetableData);
 const SIZE = INDEX.tile * M;
 export const STEP = 1 / 60;
 const packs = new Map<string, Uint8Array | null>();
@@ -51,7 +53,7 @@ export class CityLab {
   private readonly reach: number;
 
   constructor(x: number, y: number, angle: number, { police = null as PoliceRules | null, vehicle = 'aal', reach = 330 * M, seed = 1 } = {}) {
-    const map = cityMap({ id: ID, name: ID, index: INDEX, catalog: CATALOG, spawn: { vehicle, x, y, angle }, fleet: trafficOf() });
+    const map = cityMap({ id: ID, name: ID, index: INDEX, catalog: CATALOG, spawn: { vehicle, x, y, angle }, fleet: trafficOf(), timetable: TIMETABLE });
     this.city = map.city as City;
     this.reach = reach;
     this.supply(x, y);

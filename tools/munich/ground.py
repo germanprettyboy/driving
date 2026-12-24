@@ -1,4 +1,5 @@
 """What the ground looks like, measured on the aerial photos: the colour of every field, lawn, square and river, and which part of a yard is paved."""
+import math
 import os
 import time
 from multiprocessing import Pool
@@ -77,6 +78,21 @@ def measure(shapes, name, most=160):
     return result
 
 
+def at(points):
+    """The colour of the photo at places, not a number where there is none."""
+    packs = np.floor(points / PACK).astype(int)
+    names, member = np.unique(packs, axis=0, return_inverse=True)
+    order = np.argsort(member.ravel(), kind='stable')
+    limits = np.searchsorted(member.ravel()[order], np.arange(len(names) + 1))
+    jobs = [(tuple(int(v) for v in place), points[order[a:b]], order[a:b]) for place, a, b in zip(names, limits, limits[1:])]
+    result = np.full((len(points), 3), np.nan, dtype=np.float32)
+    with Pool(4) as pool:
+        for places, colours in pool.imap_unordered(sample, jobs, chunksize=2):
+            if len(places):
+                result[places] = colours
+    return result
+
+
 class Look:
     """The photo of a pack in cells of 0.8 m."""
 
@@ -89,6 +105,7 @@ class Look:
         self.size = size // step
         self.light = light_of(self.colour)
         self.green = green_of(self.colour)
+        self.slopes = None
 
     def mask(self, shapes):
         image = Image.new('L', (self.size, self.size), 0)
@@ -106,6 +123,17 @@ class Look:
         """Colours at places."""
         k = np.clip(((np.asarray(points) - (self.x, self.y)) / CELL).astype(int), 0, self.size - 1)
         return self.colour[k[:, 1], k[:, 0]]
+
+    def direction(self, shape):
+        """In which direction the lines within a shape run, such as those that a plough leaves, or None without clear ones."""
+        inside = self.mask([shape])
+        if inside.sum() < 500:
+            return None
+        if self.slopes is None:
+            self.slopes = np.gradient(ndimage.gaussian_filter(self.light, 0.7))
+        a, b = self.slopes[1][inside], self.slopes[0][inside]
+        xx, yy, xy = (a * a).sum(), (b * b).sum(), (a * b).sum()
+        return 0.5 * math.atan2(2 * xy, xx - yy) + math.pi / 2 if math.hypot(xx - yy, 2 * xy) > 0.16 * (xx + yy) else None
 
     def outline(self, share, least):
         """Areas where a value is above one half, as polygons without crumbs."""
@@ -151,3 +179,76 @@ def yards(look, where, hidden):
             result[name] = shape.intersection(where)
     return result
 
+
+
+# How many metres apart tractors leave their tracks in a field, and the wheels of a tractor.
+TRACKS, WHEELS = 18, 1.9
+
+
+def crops(look, where, grey):
+    """Fields within `where` as they were on the day of the photo: (surface, shape, colour) and the tracks of the tractors in them. `grey` is the grey of the streets."""
+    known = look.mask([where])
+    if known.sum() < 400:
+        return [], []
+    step = 2
+    size = look.size // step * step
+    fewer = lambda values: values[:size, :size].reshape(size // step, step, size // step, step, -1).mean(axis=(1, 3), dtype=np.float32)
+    inside = fewer(known.astype(np.float32)[..., None])[..., 0] > 0.6
+    colour = fewer(look.colour) / (grey / light_of(grey)).astype(np.float32)
+    weight = np.maximum(ndimage.gaussian_filter(inside.astype(np.float32), 2.2), 0.02)
+    smooth = np.stack([ndimage.gaussian_filter(np.where(inside, colour[..., k], 0), 2.2) / weight for k in range(3)], axis=-1)
+    light = light_of(smooth)
+    # What grows is greener than red, stubble and ripe corn are yellow and bright, soil is brown.
+    kind = np.where(smooth[..., 1] - smooth[..., 0] > 5, 0, np.where((smooth[..., 0] - smooth[..., 2] > 32) & (light > 118), 1, 2))
+    # Neighbours with the same crop are told apart by how bright they are.
+    label = kind * 4 + np.clip((light - 70) / 27, 0, 3).astype(int)
+    votes = np.stack([np.where(inside, ndimage.gaussian_filter((label == k).astype(np.float32) * inside, 3.4), 0) for k in range(12)], axis=-1)
+    label = np.where(inside, votes.argmax(axis=-1), -1)
+    names = ('meadow', 'wheat', 'field')
+    fields, tracks = [], []
+    for k in np.unique(label[label >= 0]):
+        marks, count = ndimage.label(label == k)
+        cells = np.bincount(marks.ravel(), minlength=count + 1)
+        boxes = ndimage.find_objects(marks)
+        for mark in np.flatnonzero(cells[1:] >= 330) + 1:
+            box_ = boxes[mark - 1]
+            part = np.pad(marks[box_] == mark, 2)
+            share = ndimage.gaussian_filter(part.astype(np.float32), 0.8)
+            left, top = look.x + (box_[1].start - 2 + 0.5) * CELL * step, look.y + (box_[0].start - 2 + 0.5) * CELL * step
+            shape = _polygons(share, 0.45, left, top, CELL * step, 90)
+            if shape.is_empty:
+                continue
+            shape = shape.simplify(1.3).buffer(0.9, join_style='mitre').intersection(where)
+            mine = colour[box_][marks[box_] == mark]
+            fields.append((names[k // 4], shape, np.median(mine, axis=0) * grey / light_of(grey)))
+            if k // 4 == 0 or shape.area < 2500:
+                continue
+            angle = look.direction(shape.buffer(-4))
+            if angle is None:
+                c = shapely.get_coordinates(shapely.minimum_rotated_rectangle(shape))
+                sides = np.diff(c[:3], axis=0)
+                dx, dy = sides[np.hypot(*sides.T).argmax()]
+                angle = np.arctan2(dy, dx)
+            tracks += [line for side in (-WHEELS / 2, WHEELS / 2) for line in rows(shape.buffer(-3), angle, TRACKS, side)]
+    return fields, tracks
+
+
+def _polygons(share, level, left, top, cell, least):
+    filled = contourpy.contour_generator(z=share, fill_type='OuterOffset', corner_mask=False).filled(level, 9.0)
+    parts = []
+    for points, offsets in zip(*filled):
+        rings = [points[a:b] * cell + (left, top) for a, b in zip(offsets, offsets[1:]) if b - a > 3]
+        if rings and _area(rings[0]) > least:
+            parts.append(shapely.Polygon(rings[0], [ring for ring in rings[1:] if _area(ring) > least]))
+    return shapely.union_all(shapely.make_valid(np.array(parts, dtype=object))) if parts else shapely.Polygon()
+
+
+def rows(shape, angle, apart, shift=0):
+    """Parallel lines through a shape."""
+    if shape.is_empty:
+        return []
+    (dx, dy), (x, y) = (np.cos(angle), np.sin(angle)), shapely.get_coordinates(shape.centroid)[0]
+    c = shapely.get_coordinates(shape) - (x, y)
+    along, across = c @ (dx, dy), c @ (-dy, dx)
+    lines = [shapely.LineString([(x + dx * s - dy * t, y + dy * s + dx * t) for s in (along.min() - 1, along.max() + 1)]) for t in np.arange(across.min() + apart / 2, across.max(), apart) + shift]
+    return [part for part in shapely.get_parts(shapely.intersection(np.array(lines, dtype=object), shape)) if part.geom_type == 'LineString' and part.length > 12] if lines else []

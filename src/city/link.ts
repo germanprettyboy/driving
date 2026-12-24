@@ -6,6 +6,7 @@ import type { City } from './city.ts';
 import { cityMap } from './city.ts';
 import type { TrafficCar } from './fleet.ts';
 import type { CityIndex } from './tile.ts';
+import type { Timetable, TimetableData } from './timetable.ts';
 import type { Answer, BlockPictures, Order, Setup } from './worker.ts';
 
 /** Orders for tiles that may wait for an answer at the same time. */
@@ -48,12 +49,12 @@ export class CityLink {
   }
 
   /** Reads the index and waits until the surroundings of the start are there. */
-  static async open(id: string, catalog: Catalog, fleet: readonly TrafficCar[]): Promise<CityLink> {
+  static async open(id: string, catalog: Catalog, fleet: readonly TrafficCar[], timetableOf: (city: string, data: TimetableData) => Timetable): Promise<CityLink> {
     const { name: title, start: spawn } = CITIES[id];
     const at = (path: string): string => new URL(`${import.meta.env.BASE_URL}${path}`, location.href).href;
     const base = at(`${id}/`);
-    const [index, gazetteer] = (await Promise.all(['index', 'map'].map(async (name) => (await fetch(`${base}${name}.json`)).json()))) as [CityIndex, Gazetteer];
-    const link = new CityLink(cityMap({ id, name: title, index, catalog, spawn, fleet }), { type: 'setup', base, art: at(CITY_ART), index, surfaces: catalog.surfaces, props: catalog.props }, gazetteer);
+    const [index, gazetteer, trams] = (await Promise.all(['index', 'map', 'trams'].map(async (name) => (await fetch(`${base}${name}.json`)).json()))) as [CityIndex, Gazetteer, TimetableData];
+    const link = new CityLink(cityMap({ id, name: title, index, catalog, spawn, fleet, timetable: timetableOf(id, trams) }), { type: 'setup', base, art: at(CITY_ART), index, surfaces: catalog.surfaces, props: catalog.props }, gazetteer);
     await Promise.all(link.city.wanted(spawn.x, spawn.y, 7000).map(({ column, row }) => link.load(column, row)));
     return link;
   }

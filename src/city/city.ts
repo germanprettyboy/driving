@@ -8,7 +8,8 @@ import { noise } from './canvas.ts';
 import { pickCar, pickPaint, type TrafficCar } from './fleet.ts';
 import { CityGround, CityTerrain } from './ground.ts';
 import type { CityIndex } from './tile.ts';
-import { Rails } from './trams.ts';
+import { Rails } from './rails.ts';
+import type { Timetable } from './timetable.ts';
 import { CityWays } from './ways.ts';
 
 /** Tiles this close to the player are loaded, and dropped again beyond the second distance. */
@@ -40,6 +41,8 @@ export interface CityOptions {
   spawn: Spawn;
   /** Who drives and parks here. */
   fleet: readonly TrafficCar[];
+  /** When which tram goes where; null for a city without any. */
+  timetable: Timetable | null;
 }
 
 /** A whole city of which only the surroundings of the player exist. Somebody else brings the tiles, see `link.ts`. */
@@ -55,15 +58,17 @@ export class City {
   readonly rails = new Rails();
   private readonly catalog: Catalog;
   readonly fleet: readonly TrafficCar[];
+  readonly timetable: Timetable | null;
   private readonly chunks = new Map<number, Chunk>();
   private strays: Body[] = [];
   private place = '';
   private due: { column: number; row: number; away: number }[] = [];
 
-  constructor({ index, catalog, fleet }: CityOptions) {
+  constructor({ index, catalog, fleet, timetable }: CityOptions) {
     this.index = index;
     this.catalog = catalog;
     this.fleet = fleet;
+    this.timetable = timetable;
     this.size = index.tile * M;
     this.columns = (index.right - index.left) / index.tile;
     this.rows = (index.bottom - index.top) / index.tile;

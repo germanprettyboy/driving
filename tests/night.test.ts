@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lightsOfTile, LIGHT, LIGHT_CELL, LIGHT_SIZE } from '../src/city/lights.ts';
-import { ROOF } from '../src/city/tile.ts';
+import { HOUSE } from '../src/city/tile.ts';
 import { CATALOG } from '../src/data.ts';
 import { isSkylight, lampOf } from '../src/map/lamps.ts';
 import { Beam } from '../src/render/beam.ts';
@@ -122,7 +122,7 @@ describe('lights of the city', () => {
     expect(lightsOfTile(wood, INDEX, CATALOG.props, size).lights.length % LIGHT_SIZE).toBe(0);
     const left = lightsOfTile(wood, INDEX, CATALOG.props, size).lights;
     for (let i = 0; i < left.length; i += LIGHT_SIZE) expect(left[i]).toBe(LIGHT.tunnel);
-    expect(tile.houses.some(({ kind }) => kind !== ROOF.canopy)).toBe(true);
+    expect(tile.houses.some(({ kind }) => kind !== HOUSE.canopy)).toBe(true);
   });
 
   it('knows what shines', () => {

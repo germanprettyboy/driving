@@ -19,7 +19,7 @@ export type ChartAnswer = { id: number; picture?: ImageBitmap; error?: string };
 const PACKS = 5;
 const TILES = 40;
 /** Crowns reach this many px beyond the tile that their trunk stands in. */
-const CROWN = 5 * M;
+const CROWN = 9 * M;
 
 let setup: ChartSetup;
 let atlas: Promise<Feature[][]> | undefined;
@@ -54,10 +54,13 @@ async function treesAround(column: number, row: number): Promise<{ x: number; y:
     for (const dx of [-1, 0, 1]) {
       const [c, r] = [column + dx, row + dy];
       if (c < 0 || r < 0 || c * index.tile >= index.right - index.left || r * index.tile >= index.bottom - index.top) continue;
-      for (const { kind, x, y, raised } of (await tileAt(c, r)).props) {
-        const at = { x: x + dx * size, y: y + dy * size, r: radius[kind] * M };
-        if (at.r > 0 && !raised && at.x > -CROWN && at.y > -CROWN && at.x < size + CROWN && at.y < size + CROWN) found.push(at);
-      }
+      const add = (x: number, y: number, r: number): void => {
+        const at = { x: x + dx * size, y: y + dy * size, r };
+        if (r > 0 && at.x > -CROWN && at.y > -CROWN && at.x < size + CROWN && at.y < size + CROWN) found.push(at);
+      };
+      const { props, trees } = await tileAt(c, r);
+      for (const { kind, x, y, raised } of props) if (!raised) add(x, y, radius[kind] * M);
+      for (const { x, y, crown } of trees) add(x, y, crown / 2);
     }
   }
   return found;
