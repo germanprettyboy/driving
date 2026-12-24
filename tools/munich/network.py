@@ -14,6 +14,7 @@ import shapely
 from shapely import STRtree
 from shapely.ops import substring
 
+import arrows
 import curves
 import gutter
 import kerb
@@ -301,8 +302,15 @@ def main():
     for edge in edges:
         edge['level'] = max(min(edge['level'], 1), -1)
     edges = fit(edges, places)
-    split = rules(edges, places, marks)
+    rules(edges, places, marks)
     lean(edges)
+    seen = arrows.search(edges, [index for index, edge in enumerate(edges) if arrows.matters(edge) and edge['line'].length > 3])
+    for index in arrows.settle(edges, seen):
+        edges[index]['axis'] = beside(edges[index]['line'], edges[index]['off'])
+    split = rules(edges, places, marks)
+    arrows.place(edges, seen)
+    for edge in edges:
+        del edge['marks']
     with open(os.path.join(CACHE, 'network.pickle'), 'wb') as file:
         pickle.dump(dict(edges=edges, nodes=np.array(places), forks=split, rails=rails, trams=trams, paths=paths), file)
     report(edges)
@@ -984,7 +992,6 @@ def edge_marks(edges, marks, real, lit, marked):
                 marked[index, end] = (name, away)
                 if name == 'traffic_signals':
                     lit.add(place)
-        del edge['marks']
 
 
 def report(edges):

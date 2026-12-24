@@ -70,6 +70,8 @@ YARDS = ('homes', 'works', 'public', 'bare', 'air', 'none', 'sport', 'rail', 'pa
 TONED = {'meadow', 'wheat', 'field', 'greens', 'grass', 'pitch', 'track', 'court', 'water', 'paving', 'asphalt', 'sand', 'gravel'}
 STONES = ('setts', 'cobble')
 SHADED = ('asphalt', 'concrete', *STONES)
+# How far from its line the houses beside a street for people may stand.
+STROLL = 17
 # m² from which a lawn is looked at in parts.
 LAWN = 3000
 PATHS = {'footway': 2.0, 'path': 1.4, 'steps': 2.6, 'cycleway': 2.0, 'bridleway': 2.0, 'platform': 2.6}
@@ -317,16 +319,17 @@ def street_tones(edges):
     good = np.isfinite(light) & (light > 78)
     main = np.isin(surface, ('asphalt', 'concrete'))
     G['street_colours'] = colours[good & main]
-    # Shadows are blue, dark asphalt is not.
+    # Shadows are blue, and so is the dark asphalt on some photos. Nothing that throws a shadow stands close to the middle of a wide road out of town.
     blue = colours[:, 2] / np.maximum(colours[:, 0], 1)
     usual_blue = np.median(blue[good & main])
+    limit = np.array([0.86 if edges[index]['town'] or edges[index]['rank'] < 7 else 0.6 for index in chosen])
     value = np.full(len(edges), np.nan)
     G['usual'] = {}
     for mine, name in ((main, None), *((surface == stone, stone) for stone in STONES)):
         if not (good & mine).any():
             continue
         usual = np.median(light[good & mine])
-        clear = good & mine & ~((light < 0.86 * usual) & (blue > 1.025 * usual_blue))
+        clear = good & mine & ~((light < limit * usual) & (blue > 1.025 * usual_blue))
         value[np.array(chosen)[clear]] = light[clear] / usual
         if name and clear.sum() > 30:
             G['usual'][name] = np.median(colours[clear], axis=0)
@@ -403,7 +406,7 @@ def grounds():
     looks = dict(water=(0.84, 1.45), paving=(0.92, 1.1), setts=(0.78, 1.1), cobble=(0.74, 1.1), pavement=(0.86, 1.0), gravel=(0.9, 1.1), sand=(0.98, 1.3), track=(0.92, 1.15), court=(0.9, 1.05), field=(0.9, 1.2), wheat=(0.98, 1.25))
     fresh = dict(grass=(92, 108, 66), meadow=(99, 118, 68), pitch=(96, 124, 66), greens=(101, 112, 66))
     # Stone is seen against the asphalt beside it, whose brightness is the same in all cities. The photos of one city are darker than those of another.
-    street = 185 / ground.light_of(np.median(G['street_colours'], axis=0))
+    street = max(185 / ground.light_of(np.median(G['street_colours'], axis=0)), 1)
     result = {}
     for name, colour in G['usual'].items():
         colour = colour / grey * (street if name in ('setts', 'cobble', 'paving', 'pavement') else 1)
@@ -800,6 +803,7 @@ def roads(pack):
             if name not in ('ruts', 'none'):
                 pack.add(base + 0.1 * order.index(name) + (2 if main else 0) + tint * 0.01, name, union(list_).simplify(0.05), lvl, STREET + (main or (name == 'cobble' and lvl == 0)), tone or (tone_of((tint,) * 3, 1, 1) if tint != 1 else 0))
     medians(pack, shapes, rank, here)
+    strolls(pack, near, surface, shade)
     walks, verge = streets.pavements(pack, G)
     # Small roads that lead across the pavement do not interrupt it.
     pack.pavement = walks
@@ -809,6 +813,41 @@ def roads(pack):
     bridges(pack, near, shapes, round_)
     tubes(pack, near)
     paths(pack)
+
+
+def strolls(pack, near, surface, shade):
+    """A street for people is paved from house to house, although the map only knows a line in the middle of it."""
+    edges = G['edges']
+    walls = [G['houses'][index] for index in pack.houses if G['house'][index][0] != CANOPY]
+    mine = [k for k, index in enumerate(near) if edges[index]['kind'] == 'pedestrian' and edges[index]['level'] == 0 and edges[index]['town'] and surface[k] in SHADED and edges[index]['line'].length > 4]
+    if not mine or not walls:
+        return
+    walls = union(walls)
+    shapely.prepare(walls)
+    found = defaultdict(list)
+    for k in mine:
+        edge = edges[near[k]]
+        count = max(int(edge['line'].length / 1.5), 2)
+        points, normals = kerb.frame(edge['line'], np.linspace(0, edge['line'].length, count + 1))
+        borders = []
+        for side in (-1, 1):
+            far = points + normals * side * STROLL
+            hits = shapely.intersection(shapely.linestrings(np.stack((points, far), axis=1)), walls)
+            free = shapely.distance(shapely.points(points), hits)
+            wall = np.flatnonzero(np.isfinite(free))
+            if len(wall) == 0:
+                free = np.full(count + 1, edge['half'])
+            else:
+                # Side streets leave gaps in the row of houses, a park has none.
+                gap = np.abs(np.arange(count + 1)[:, None] - wall[None]).min(axis=1)
+                free = np.where(gap > 5, edge['half'], np.interp(np.arange(count + 1), wall, free[wall]))
+            borders.append(points + normals * side * (np.maximum(free, 0.5) + 0.4)[:, None])
+        left, right = borders
+        found[surface[k], shade[k]].append(union([part for part in shapely.polygons(np.stack((left[:-1], left[1:], right[1:], right[:-1]), axis=1)).tolist() if part.is_valid]))
+    for (name, tint), shapes in found.items():
+        whole = union(shapes).buffer(1.2).buffer(-1.2)
+        pack.add(0.9 + 0.01 * tint, name, whole.simplify(0.1), tone=tone_of((tint,) * 3, 1, 1) if tint != 1 else 0)
+        pack.zones.setdefault('pedestrian', []).extend(part for part in polygons(whole) if part.area > 80)
 
 
 def medians(pack, shapes, rank, here):

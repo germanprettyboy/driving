@@ -418,9 +418,11 @@ def markings(pack, G, noise, ARROWS):
                     pack.stroke(style, shapely.simplify(drawn, 0.03), level)
         for at_end in (1, 0):
             if waits[at_end]:
-                bar(pack, G, edge, at_end, ARROWS, end - start)
-        if rank == 9 and edge['turns'][0]:
-            slots(pack, edge, 0, length, ARROWS, (30, 110, 190), long_=True)
+                bar(pack, edge, at_end)
+        for way, foot, lane, mask, size in edge['arrows']:
+            mid = edge['mid'] if way == 0 else -edge['mid']
+            (x, y), angle = spot(line, foot if way == 0 else length - foot, mid + (lane + 0.5) * edge['lane'], backwards=way == 1)
+            pack.symbols.append((ARROWS.index(MASKS[mask] + ('_long' if size > 5 else '')), level, x, y, angle))
         crossings(pack, edge)
     lanes_for_people(pack, G, noise)
 
@@ -445,8 +447,8 @@ def spot(line, s, right, forward=0.0, backwards=False):
     return (x + nx * right + fx * forward, y + ny * right + fy * forward), math.atan2(fy, fx)
 
 
-def bar(pack, G, edge, end, ARROWS, room):
-    """The line where a driver waits, and the arrows in front of it."""
+def bar(pack, edge, end):
+    """The line where a driver waits."""
     control = edge['control'][end]
     if edge['rank'] >= 9 or edge['rank'] == 0 or edge['link'] and control == 2 and edge['line'].length < 15:
         return
@@ -463,32 +465,6 @@ def bar(pack, G, edge, end, ARROWS, room):
     if math.dist(a, b) < 1.2:
         return
     pack.stroke('yield' if control == 2 else 'stop', shapely.LineString([a, b]), level)
-    if control == 1:
-        slots(pack, edge, 1 - end, s if end else line.length - s, ARROWS, (9, 27, 47) if edge['rank'] >= 5 else (9, 27), room=room)
-
-
-def slots(pack, edge, way, s, ARROWS, places, room=1e9, long_=False):
-    """Arrows on the lanes. `way` is 0 for those who drive along the line, 1 for the others; `s` is where they have to stop, as they count."""
-    turns = edge['turns'][way]
-    lanes = edge['fore'] if way == 0 else edge['back']
-    if not turns:
-        if lanes < 2 or edge['rank'] == 9:
-            return
-        turns = [6 if k == lanes - 1 else 1 if k == 0 and lanes > 2 else 3 if k == 0 else 2 for k in range(lanes)]
-    elif all(mask == 2 for mask in turns):
-        return
-    mid = edge['mid'] if way == 0 else -edge['mid']
-    length = edge['line'].length
-    for k, mask in enumerate(turns):
-        name = MASKS.get(mask)
-        if name is None or mask == 2 and long_:
-            continue
-        for away in places:
-            if away + 6 > min(s, room):
-                break
-            at = s - away
-            (x, y), angle = spot(edge['line'], at if way == 0 else length - at, mid + (k + 0.5) * edge['lane'], backwards=way == 1)
-            pack.symbols.append((ARROWS.index(name + ('_long' if long_ else '')), edge['level'], x, y, angle))
 
 
 def crossings(pack, edge):
