@@ -2,7 +2,7 @@ import type { Spawn } from './map/types.ts';
 
 /** What the player has chosen and finds again next time. */
 export interface Settings {
-  /** The driver cannot be hurt. */
+  /** Neither the driver nor the car can be hurt. */
   god: boolean;
   /** Every new start is somewhere else. */
   random: boolean;

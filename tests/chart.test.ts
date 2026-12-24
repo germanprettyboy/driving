@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { LAYERS, piecesIn, readAtlas, scaleFor, SCALES, spanOf, type Gazetteer } from '../src/chart/atlas.ts';
 import { distance } from '../src/chart/distance.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
+import { isIntact } from '../src/physics/damage.ts';
 import { Driver, FULL_HEALTH } from '../src/sim/driver.ts';
+import { crash } from './crash-lab.ts';
 import { CityLab, INDEX } from './city-lab.ts';
 
 const { unit, layers, labels, starts } = JSON.parse(readFileSync('public/munich/map.json', 'utf8')) as Gazetteer;
@@ -83,5 +85,25 @@ describe('god mode', () => {
     driver.invincible = false;
     driver.jolt(-60, 30, 1, 1);
     expect(driver.dead).toBe(true);
+  });
+  it('keeps the car whole, while the other one takes the whole blow', () => {
+    for (const into of ['wall', 'tree'] as const) {
+      const { player, driver } = crash(200, { into, god: true });
+      expect(isIntact(player.damage)).toBe(true);
+      expect(player.damage.wear.power).toBe(1);
+      expect(driver.health).toBe(FULL_HEALTH);
+    }
+    const deepest = (god: boolean): number => Math.max(...crash(90, { into: 'side', god }).vehicles[1].damage.depths);
+    expect(isIntact(crash(90, { into: 'side', god: true }).player.damage)).toBe(true);
+    expect(deepest(true)).toBeGreaterThan(deepest(false));
+  });
+
+  it('keeps the air in the tyres', () => {
+    const world = crash(0, { god: true });
+    world.puncture(world.player, 0);
+    expect(world.player.damage.flats[0]).toBe(0);
+    world.driver.invincible = false;
+    world.puncture(world.player, 0);
+    expect(world.player.damage.flats[0]).toBe(1);
   });
 });

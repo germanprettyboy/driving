@@ -229,10 +229,15 @@ export class World {
     settleVehicle(this.player);
   }
 
+  /** Whoever cannot be hurt sits in a car that cannot be dented either. What it hits takes the whole blow. */
+  private isUnbreakable(vehicle: Vehicle): boolean {
+    return vehicle === this.player && this.driver.invincible;
+  }
+
   /** Bursts a tyre: 0 front left, 1 front right, 2 rear left, 3 rear right. */
   puncture(vehicle: Vehicle, wheel: number): void {
     const { body, damage, spec } = vehicle;
-    if (damage.flats[wheel] === 1) return;
+    if (damage.flats[wheel] === 1 || this.isUnbreakable(vehicle)) return;
     puncture(damage, wheel, spec.engineBehind);
     const { x, y } = this.wheelsOf(body)[wheel];
     const { vx, vy } = body;
@@ -335,8 +340,9 @@ export class World {
     const joules = energy / PIXELS_PER_METRE ** 2;
     const both = sides.length === 2 && sides.every(({ vehicle }) => vehicle);
     sides.forEach(({ body, vehicle, sign, cos, sin, dx, dy, tough }, i) => {
-      if (!vehicle) return;
-      const share = both ? sides[1 - i].stiffness / (sides[0].stiffness + sides[1].stiffness) : b && !b.railed && !a.railed ? AGAINST_PROPS : 1;
+      if (!vehicle || this.isUnbreakable(vehicle)) return;
+      const other = sides[1 - i]?.vehicle;
+      const share = other && this.isUnbreakable(other) ? 1 : both ? sides[1 - i].stiffness / (sides[0].stiffness + sides[1].stiffness) : b && !b.railed && !a.railed ? AGAINST_PROPS : 1;
       const [px, py] = [x - body.x, y - body.y];
       const blow = { x: px * cos + py * sin, y: py * cos - px * sin, dx, dy, width: width / PIXELS_PER_METRE, energy: joules * share };
       const gap = crumple(vehicle.damage, body, blow, tough, vehicle.spec.engineBehind, this.random);

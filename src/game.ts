@@ -426,7 +426,8 @@ export class Game {
   private toggleGod(): void {
     this.settings.god = this.world.driver.invincible = !this.settings.god;
     if (this.settings.god) {
-      this.world.driver.heal();
+      this.world.repairPlayer();
+      this.panel.hide();
       this.renderer.hurt.clear();
     }
     this.notes.say(`god mode ${this.settings.god ? 'on' : 'off'}`);

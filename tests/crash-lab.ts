@@ -7,8 +7,8 @@ import { info, tiled } from './helpers.ts';
 const M = 20;
 
 /** An empty plain with one obstacle right of the car, which starts just in front of it. */
-export function crash(kmh: number, options: { into?: 'wall' | 'tree' | 'lamp' | 'car' | 'side'; angle?: number; offset?: number; car?: string; other?: string } = {}): World {
-  const { into = 'wall', angle = 0, offset = 0, car = 'aal', other = 'aal' } = options;
+export function crash(kmh: number, options: { into?: 'wall' | 'tree' | 'lamp' | 'car' | 'side'; angle?: number; offset?: number; car?: string; other?: string; god?: boolean } = {}): World {
+  const { into = 'wall', angle = 0, offset = 0, car = 'aal', other = 'aal', god = false } = options;
   const [x, y] = [1000, 1000];
   const layers: Record<string, object[]> = {
     buildings: into === 'wall' ? [{ type: 'flat', x: x + 100, y: 500, width: 200, height: 1000 }] : [],
@@ -22,6 +22,7 @@ export function crash(kmh: number, options: { into?: 'wall' | 'tree' | 'lamp' | 
   const { map, problems } = readMap('test', info, tiled(layers), CATALOG);
   if (!map) throw new Error(problems.join('\n'));
   const world = new World(map, CATALOG, GARAGE.specs);
+  world.driver.invincible = god;
   const { body } = world.player;
   const speed = (kmh / 3.6) * M;
   Object.assign(body, { vx: speed * Math.cos(body.angle), vy: speed * Math.sin(body.angle) });

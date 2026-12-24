@@ -29,7 +29,7 @@ export class Driver {
   health = FULL_HEALTH;
   /** Rest brings health back up to here only. */
   ceiling = FULL_HEALTH;
-  /** Nothing hurts while this is on. */
+  /** Nothing hurts while this is on, and `World` keeps the car whole. */
   invincible = false;
   private sinceHurt = Infinity;
   private crash = { forward: 0, side: 0, age: Infinity, harm: 0 };
