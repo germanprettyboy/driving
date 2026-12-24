@@ -8,7 +8,7 @@ const plain = (width: number, value: number): Texture => ({ width, height: width
 const art = { ground: new Map([['grass', plain(4, 0xff00ff00)]]), props: new Map([[0, { base: plain(12, 0xff112233), crown: plain(100, 0xff445566) }]]) };
 
 function tile(column: number, props: TileProp[]): Tile {
-  return { column, row: 0, ground: [], strokes: [], symbols: [], houses: [], props, cars: [], decks: [], ups: [], tubes: [], downs: [], woods: [], edges: [], tracks: [], underpasses: [] } as unknown as Tile;
+  return { column, row: 0, ground: [], strokes: [], symbols: [], houses: [], trees: [], props, cars: [], decks: [], ups: [], tubes: [], downs: [], woods: [], scrub: [], edges: [], tracks: [], underpasses: [] } as unknown as Tile;
 }
 
 it('asks for the neighbours at the edge of a tile only', () => {
