@@ -1,0 +1,33 @@
+{
+  "about": "Trams of the two cities, measured: https://de.wikipedia.org/wiki/Straßenbahn_München and /Straßenbahn_Heidelberg, see docs/real-cities.md. Lengths in m, mass in t, top speed in km/h. `parts` run from front to back; `gear` says whether a part stands on wheels of its own or hangs between its neighbours; `doors` lie on the right, on both sides of trams with two cabs. `lines` gives the share of each kind.",
+  "munich": {
+    "gauge": 1.435, "width": 2.3, "cabs": 1, "top": 60, "livery": "blue",
+    "kinds": {
+      "three": { "mass": 29, "parts": [{ "length": 8.93, "gear": true, "doors": 2 }, { "length": 8.94, "gear": true, "doors": 1, "pantograph": true }, { "length": 8.93, "gear": true, "doors": 1 }] },
+      "four": { "mass": 40, "parts": [{ "length": 9.14, "gear": true, "doors": 2 }, { "length": 9.15, "gear": true, "doors": 1, "pantograph": true }, { "length": 9.15, "gear": true, "doors": 2 }, { "length": 9.14, "gear": true, "doors": 1 }] },
+      "five": { "mass": 39, "parts": [{ "length": 8.2, "gear": true, "doors": 1 }, { "length": 6.3, "gear": false, "doors": 1 }, { "length": 4.94, "gear": true, "doors": 0, "pantograph": true }, { "length": 6.3, "gear": false, "doors": 1 }, { "length": 8.2, "gear": true, "doors": 1 }] },
+      "long": { "mass": 47.8, "parts": [{ "length": 9.21, "gear": true, "doors": 2 }, { "length": 9.21, "gear": true, "doors": 2, "pantograph": true }, { "length": 9.22, "gear": true, "doors": 2 }, { "length": 9.21, "gear": true, "doors": 2 }] },
+      "coupled": { "mass": 61, "parts": [{ "length": 9.55, "gear": true, "doors": 2 }, { "length": 9.55, "gear": true, "doors": 2, "pantograph": true, "coupler": 0.7 }, { "length": 9.23, "gear": true, "doors": 2 }, { "length": 9.24, "gear": true, "doors": 2, "pantograph": true }, { "length": 9.23, "gear": true, "doors": 2 }] }
+    },
+    "lines": {
+      "12": { "three": 1 }, "14": { "three": 0.7, "long": 0.3 }, "16": { "three": 0.5, "long": 0.5 }, "17": { "long": 0.9, "five": 0.1 }, "18": { "three": 0.4, "long": 0.6 }, "19": { "long": 0.65, "five": 0.35 },
+      "20": { "coupled": 0.6, "long": 0.4 }, "21": { "long": 1 }, "23": { "three": 0.6, "five": 0.4 }, "25": { "four": 0.55, "long": 0.45 }, "27": { "four": 0.5, "long": 0.5 }, "28": { "three": 1 }, "29": { "long": 1 },
+      "*": { "long": 0.6, "three": 0.4 }
+    }
+  },
+  "heidelberg": {
+    "gauge": 1, "width": 2.4, "cabs": 2, "top": 80, "livery": "orange",
+    "kinds": {
+      "three": { "mass": 45, "parts": [{ "length": 10.16, "gear": true, "doors": 2 }, { "length": 10.18, "gear": true, "doors": 2, "pantograph": true }, { "length": 10.16, "gear": true, "doors": 2 }] },
+      "four": { "mass": 58, "parts": [{ "length": 10.16, "gear": true, "doors": 2 }, { "length": 10.16, "gear": true, "doors": 1, "pantograph": true }, { "length": 10.17, "gear": true, "doors": 1 }, { "length": 10.16, "gear": true, "doors": 2 }] },
+      "six": { "mass": 85, "parts": [{ "length": 9.8, "gear": true, "doors": 2 }, { "length": 9.76, "gear": true, "doors": 1, "pantograph": true }, { "length": 9.78, "gear": true, "doors": 1 }, { "length": 9.78, "gear": true, "doors": 1 }, { "length": 9.76, "gear": true, "doors": 1, "pantograph": true }, { "length": 9.81, "gear": true, "doors": 2 }] },
+      "five": { "mass": 38, "parts": [{ "length": 7.6, "gear": true, "doors": 1 }, { "length": 5.6, "gear": false, "doors": 1 }, { "length": 4.1, "gear": true, "doors": 0, "pantograph": true }, { "length": 5.6, "gear": false, "doors": 1 }, { "length": 7.6, "gear": true, "doors": 1 }] },
+      "seven": { "mass": 48, "parts": [{ "length": 7.5, "gear": true, "doors": 1 }, { "length": 5.45, "gear": false, "doors": 1 }, { "length": 4.1, "gear": true, "doors": 0 }, { "length": 5.9, "gear": false, "doors": 1, "pantograph": true }, { "length": 4.1, "gear": true, "doors": 0 }, { "length": 5.45, "gear": false, "doors": 1 }, { "length": 7.5, "gear": true, "doors": 1 }] }
+    },
+    "lines": {
+      "1": { "six": 0.7, "four": 0.3 }, "2": { "four": 1 }, "5": { "six": 0.45, "four": 0.35, "three": 0.2 }, "6": { "four": 0.6, "five": 0.4 }, "6A": { "four": 0.6, "five": 0.4 }, "7": { "four": 1 }, "15": { "four": 1 }, "16": { "three": 1 },
+      "21": { "three": 1 }, "22": { "seven": 0.5, "four": 0.5 }, "23": { "seven": 0.55, "four": 0.45 }, "24": { "three": 1 }, "26": { "three": 0.6, "five": 0.4 }, "28": { "three": 1 },
+      "*": { "three": 1 }
+    }
+  }
+}

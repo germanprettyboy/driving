@@ -1,225 +1,330 @@
-"""Turns road and rail segments into edges between nodes, with widths, levels and the rules at their ends. Writes network.pickle."""
-import json
+"""Turns the streets and tracks of OpenStreetMap into edges between nodes: lanes, widths, levels and the rules at their ends. Writes network.pickle.
+
+What the map says about lanes, widths, parking and pavements is taken as it is. Where it is silent, the width of the street space in the land register and the German
+rules for new roads (RAA for motorways, RAL for the country, RASt for towns, see docs/real-cities.md) fill the gap."""
 import math
 import os
 import pickle
+import re
 from collections import defaultdict
+from multiprocessing import Pool
 
 import numpy as np
-import pyarrow.parquet as pq
 import shapely
 from shapely import STRtree
 from shapely.ops import substring
 
-from area import BOTTOM, CACHE, LEFT, RIGHT, TOP, flat
+from area import BOTTOM, CACHE, CITY, LEFT, RIGHT, TOP
 
-# Rank decides who has right of way. Widths in metres.
-#            rank lane  one two  extra pave speed surface
+# Rank decides who has right of way. Lane width in metres in town and in the country, usual speeds there.
+#            rank town land  speeds   surface
 KINDS = {
-    'motorway':      (9, 3.75, 2, 2, 4.0, 0.0, 130, 'asphalt'),
-    'motorway_link': (8, 4.50, 1, 1, 2.0, 0.0, 70, 'asphalt'),
-    'trunk':         (7, 3.25, 2, 2, 1.0, 0.0, 60, 'asphalt'),
-    'primary':       (6, 3.25, 2, 1, 1.0, 3.0, 50, 'asphalt'),
-    'secondary':     (5, 3.25, 2, 1, 1.0, 3.0, 50, 'asphalt'),
-    'tertiary':      (4, 3.25, 1, 1, 0.6, 2.5, 50, 'asphalt'),
-    'unclassified':  (3, 2.90, 1, 1, 0.2, 1.8, 50, 'asphalt'),
-    'residential':   (2, 2.75, 1, 1, 0.0, 2.2, 30, 'asphalt'),
-    'living_street': (1, 2.60, 1, 1, 0.0, 0.0, 10, 'setts'),
-    'service':       (0, 1.90, 1, 1, 0.0, 0.0, 20, 'asphalt'),
-    'driveway':      (0, 1.50, 1, 1, 0.0, 0.0, 10, 'asphalt'),
-    'parking_aisle': (0, 2.75, 1, 1, 0.0, 0.0, 10, 'asphalt'),
-    'pedestrian':    (0, 3.50, 1, 1, 0.0, 0.0, 10, 'paving'),
-    'track':         (0, 1.40, 1, 1, 0.0, 0.0, 30, 'dirt'),
+    'motorway':      (9, 3.75, 3.75, 130, 130, 'asphalt'),
+    'motorway_link': (8, 4.50, 4.50, 60, 80, 'asphalt'),
+    'trunk':         (7, 3.35, 3.50, 60, 100, 'asphalt'),
+    'primary':       (6, 3.25, 3.50, 50, 100, 'asphalt'),
+    'secondary':     (5, 3.25, 3.25, 50, 100, 'asphalt'),
+    'tertiary':      (4, 3.10, 3.00, 50, 80, 'asphalt'),
+    'unclassified':  (3, 2.90, 2.75, 50, 70, 'asphalt'),
+    'residential':   (2, 2.75, 2.75, 30, 50, 'asphalt'),
+    'living_street': (1, 2.50, 2.50, 10, 10, 'asphalt'),
+    'service':       (0, 2.00, 1.80, 20, 30, 'asphalt'),
+    'driveway':      (0, 1.50, 1.50, 10, 10, 'asphalt'),
+    'parking_aisle': (0, 2.90, 2.90, 10, 10, 'asphalt'),
+    'pedestrian':    (0, 3.00, 3.00, 10, 10, 'paving'),
+    'track':         (0, 1.40, 1.40, 30, 30, 'dirt'),
 }
 NAMES = list(KINDS)
-SURFACE = {'paving_stones': 'setts', 'gravel': 'gravel', 'dirt': 'dirt', 'unpaved': 'gravel'}
+SURFACE = {
+    'asphalt': 'asphalt', 'concrete': 'concrete', 'concrete:plates': 'concrete', 'concrete:lanes': 'concrete', 'paved': 'asphalt', 'paving_stones': 'setts', 'sett': 'cobble', 'cobblestone': 'cobble',
+    'unhewn_cobblestone': 'cobble', 'grass_paver': 'grass', 'compacted': 'gravel', 'gravel': 'gravel', 'fine_gravel': 'gravel', 'pebblestone': 'gravel', 'unpaved': 'gravel', 'dirt': 'dirt', 'ground': 'dirt',
+    'earth': 'dirt', 'mud': 'dirt', 'sand': 'sand', 'grass': 'grass',
+}
 LONGEST = 400
 # Tunnels of small roads that are longer lead into garages below the ground.
 PASSAGE = 45
+WALKS = ('footway', 'path', 'steps', 'cycleway', 'bridleway')
+RAILS = ('rail', 'light_rail', 'subway', 'narrow_gauge', 'disused', 'funicular')
+# What a turn lane allows, one bit each.
+LEFTWARDS, STRAIGHT, RIGHTWARDS, MERGE_LEFT, MERGE_RIGHT = 1, 2, 4, 8, 16
+TURNS = {'left': 1, 'slight_left': 1, 'sharp_left': 1, 'reverse': 1, 'through': 2, 'right': 4, 'slight_right': 4, 'sharp_right': 4, 'merge_to_left': 8, 'merge_to_right': 16}
+# How far parked cars reach from the kerb.
+PARKED = {'parallel': 2.0, 'diagonal': 4.6, 'perpendicular': 5.0}
 
 
-def ruled(rules, key, at, default=None):
-    for rule in rules or ():
-        span = rule['between']
-        if span is None or span[0] <= at <= span[1]:
-            return rule[key]
-    return default
+def number(text, default=None):
+    found = re.match(r'\s*(\d+(?:[.,]\d+)?)', text or '')
+    return float(found.group(1).replace(',', '.')) if found else default
 
 
-def borders(rules):
-    return [end for rule in rules or () if rule['between'] for end in rule['between']]
+def side_of(tags, key, side, default=None):
+    """`key:left`, `key:both` or `key`, whichever the mapper chose."""
+    for name in (f'{key}:{side}', f'{key}:both'):
+        if name in tags:
+            return tags[name]
+    said = tags.get(key)
+    if said in ('both', 'yes'):
+        return 'yes'
+    if said in ('left', 'right'):
+        return 'yes' if said == side else 'no'
+    return said if said is not None else default
 
 
-def flags_at(rules, at):
-    found = set()
-    for rule in rules or ():
-        if rule['between'] is None or rule['between'][0] <= at <= rule['between'][1]:
-            found.update(rule['values'])
-    return found
+def turns_of(text, count):
+    lanes = [sum({TURNS.get(word.strip(), 0) for word in part.split(';')}) for part in (text or '').split('|')]
+    return lanes if text and len(lanes) == count and any(lanes) else []
 
 
-def is_oneway(rules, heading='backward'):
-    for rule in rules or ():
-        when = rule['when'] or {}
-        if rule['access_type'] == 'denied' and when.get('heading') == heading and not when.get('mode') and not when.get('during'):
-            return True
-    return False
+def limit(tags, default):
+    said = tags.get('maxspeed', '')
+    if said == 'none':
+        return 130
+    if said == 'signals':
+        return 120
+    if said in ('walk', 'DE:living_street'):
+        return 7
+    return int(number(said, default))
 
 
-def read():
-    rows = pq.read_table(os.path.join(CACHE, 'segment.parquet')).to_pylist()
-    lines = shapely.from_wkb([row.pop('geometry') for row in rows])
-    lines = shapely.transform(lines, flat)
-    return rows, lines
+def kind_of(tags):
+    kind = tags.get('highway')
+    if kind == 'motorway_link':
+        return kind, True
+    if kind.endswith('_link'):
+        return kind[:-5], True
+    if kind == 'service' and tags.get('service') in ('driveway', 'parking_aisle'):
+        return tags['service'], False
+    if kind == 'busway':
+        return 'service', False
+    return kind, False
 
 
-def level_of(row, at, flags):
-    level = ruled(row['level_rules'], 'value', at, 0) or 0
-    if 'is_tunnel' in flags:
+def section(tags, kind, link, town):
+    """Lanes and what lies beside them, from the middle to the kerb. Widths in metres, sides as seen along the line."""
+    rank, inner, outer, slow, fast, surface = KINDS[kind]
+    oneway = tags.get('oneway') in ('yes', '1', 'true', '-1', 'reversible') or kind == 'motorway' or kind == 'motorway_link' and tags.get('oneway') != 'no' or tags.get('junction') in ('roundabout', 'circular')
+    lanes, fore, back = (int(number(tags.get(key), 0)) for key in ('lanes', 'lanes:forward', 'lanes:backward'))
+    known = lanes > 0
+    ahead, behind = tags.get('turn:lanes:forward'), tags.get('turn:lanes:backward')
+    unsure = False
+    if oneway:
+        ahead = ahead or tags.get('turn:lanes')
+        fore, back = lanes or (ahead.count('|') + 1 if ahead else 2 if rank in (7, 9) and not link else 1), 0
+    else:
+        if ahead and not fore:
+            fore = ahead.count('|') + 1
+        if behind and not back:
+            back = behind.count('|') + 1
+        if fore and not back:
+            back = max(lanes - fore, 1)
+        elif back and not fore:
+            fore = max(lanes - back, 1)
+        elif not fore:
+            fore, back = max(math.ceil(lanes / 2), 1), max(lanes // 2, 1)
+            # Three lanes: which way goes the second one? Found out later, see `lean`.
+            unsure = lanes >= 3 and lanes % 2 == 1
+    count = fore + back
+    lane = inner if town else outer
+    if kind == 'motorway':
+        # RQ 31 has 3.75 for both lanes, RQ 36 and RQ 43.5 have 3.75 for the first and 3.50 for the others.
+        lane = 3.75 if count <= 2 else (3.75 + 3.5 * (count - 1)) / count
+    elif kind == 'motorway_link' and count > 1:
+        lane = 3.6
+    elif rank in (7, 6, 5) and not town and count >= 3:
+        lane = 3.4
+    elif link:
+        lane = 3.75 if count == 1 else 3.25
+    part = dict(oneway=oneway, fore=fore, back=back, lane=lane, turns=(turns_of(ahead, fore), turns_of(behind, back)), known=known, unsure=unsure)
+
+    # Strips beside the lanes: paint at the edge, a hard shoulder, a lane for bicycles, cars at the kerb.
+    strip = [0.0, 0.0]
+    shoulder = 0.0
+    said = side_of(tags, 'shoulder', 'right')
+    if kind == 'motorway':
+        strip = [0.75, 0.3]
+        shoulder = 0.45 if said == 'no' else 3.0 if count <= 2 else 2.5
+    elif kind == 'motorway_link':
+        strip = [0.75, 0.75] if count == 1 else [0.5, 0.5]
+    elif said in ('yes', 'right', 'both') and rank >= 5 and not town:
+        strip, shoulder = [0.5, 0.25], 2.0
+    elif rank >= 4 and not town:
+        strip = [0.5, 0.5] if rank >= 6 else [0.25, 0.25]
+    bikes, parks, walks = [], [], []
+    for side in ('left', 'right'):
+        cycle = side_of(tags, 'cycleway', side, 'no')
+        wide = 0.0
+        if cycle == 'lane' and not (oneway and side == 'left' and 'cycleway:left' not in tags):
+            strict = tags.get(f'cycleway:{side}:lane', tags.get('cycleway:both:lane', 'exclusive' if rank >= 5 else 'advisory'))
+            wide = 1.85 if strict == 'exclusive' else 1.5
+        bikes.append((wide, wide == 1.85, cycle in ('track', 'opposite_track')))
+        place = side_of(tags, 'parking', side)
+        way = tags.get(f'parking:{side}:orientation', tags.get('parking:both:orientation'))
+        if place is None:
+            old = tags.get(f'parking:lane:{side}', tags.get('parking:lane:both'))
+            if old in PARKED:
+                place, way = 'lane', old
+            elif old:
+                place = 'no'
+        if place in ('yes', 'on_street', 'parallel', 'marked'):
+            place = 'lane'
+        elif place in ('no_parking', 'no_stopping', 'separate', 'fire_lane', 'none'):
+            place = 'no'
+        parks.append((place, way if way in PARKED else 'parallel'))
+        walk = side_of(tags, 'sidewalk', side)
+        walks.append({'yes': 'yes', 'separate': 'separate', 'no': 'no', 'none': 'no'}.get(walk))
+    part.update(strip=strip, shoulder=shoulder, bikes=bikes, parks=parks, walks=walks, width=number(tags.get('width:carriageway', tags.get('width'))), placement=tags.get('placement', ''))
+    return part
+
+
+def shift_of(part):
+    """How far the middle of the lanes lies to the right of the line that was mapped."""
+    whole = (part['fore'] + part['back']) * part['lane']
+    found = re.match(r'(right_of|left_of|middle_of):(\d+)$', part['placement'])
+    if not found or not part['oneway']:
+        return 0.0
+    place, index = found.group(1), int(found.group(2))
+    if index > part['fore']:
+        return 0.0
+    return whole / 2 - part['lane'] * {'right_of': index, 'left_of': index - 1, 'middle_of': index - 0.5}[place]
+
+
+def level_of(tags):
+    """Level and whether it is a tunnel. The way through a house is on the ground."""
+    layer = int(number(tags.get('layer', '0').lstrip('-+'), 0)) * (-1 if tags.get('layer', '').startswith('-') else 1)
+    if tags.get('tunnel') not in (None, 'no', 'building_passage'):
         return -1, True
-    if 'is_bridge' in flags:
-        return max(level, 1), False
-    return level, False
-
-
-def kind_of(row):
-    kind = row['class']
-    if kind == 'service' and row['subclass'] in ('driveway', 'parking_aisle'):
-        return row['subclass']
-    if row['subclass'] == 'link' and kind == 'motorway':
-        return 'motorway_link'
-    return kind
+    if tags.get('bridge') not in (None, 'no'):
+        return max(layer, 1), False
+    return layer, False
 
 
 def main():
-    rows, lines = read()
+    with open(os.path.join(CACHE, 'osm.pickle'), 'rb') as file:
+        base = pickle.load(file)
     box = shapely.box(LEFT - 300, TOP - 300, RIGHT + 300, BOTTOM + 300)
-    near = shapely.intersects(lines, box)
-    degree = defaultdict(int)
-    drive = []
-    for index, (row, line) in enumerate(zip(rows, lines)):
-        if not near[index] or row['subtype'] != 'road':
+    built = shapely.STRtree(shapely.points([(x, y) for x, y in houses_near(base)]))
+    drive, degree = [], defaultdict(int)
+    walks, rails, trams = [], [], []
+    for number_, refs, coords, tags in base['lines']:
+        line = shapely.LineString(coords)
+        # Rails hang together even where a piece is only centimetres long.
+        if line.length < (0.001 if 'railway' in tags else 0.2) or not line.intersects(box) or tags.get('indoor') == 'yes':
             continue
-        kind = kind_of(row)
-        if kind not in KINDS:
-            continue
-        flags = flags_at(row['road_flags'], 0.5)
-        if 'is_indoor' in flags or 'is_under_construction' in flags:
-            continue
-        level, tunnel = level_of(row, 0.5, flags)
-        if KINDS[kind][0] == 0 and (level < 0 and (not tunnel or line.length > PASSAGE)) and row['road_flags']:
-            continue
-        drive.append((row, line, kind))
-        for connector in row['connectors']:
-            degree[connector['connector_id']] += 1 if connector['at'] in (0.0, 1.0) else 2
+        way = tags.get('highway')
+        level, tunnel = level_of(tags)
+        if way in WALKS or way == 'platform':
+            walks.append((refs, coords, line, tags, level, tunnel))
+        elif way:
+            kind, link = kind_of(tags)
+            if kind not in KINDS or tags.get('area') == 'yes':
+                continue
+            if KINDS[kind][0] == 0 and (level < 0 and (not tunnel or line.length > PASSAGE)):
+                continue
+            if tags.get('oneway') == '-1':
+                refs, coords, line = refs[::-1], coords[::-1], shapely.reverse(line)
+            drive.append((refs, coords, line, tags, kind, link, level, tunnel))
+            for k, ref in enumerate(refs):
+                degree[ref] += 1 if k in (0, len(refs) - 1) else 2
+        elif tags.get('railway') in RAILS or tags.get('railway') == 'tram':
+            if tunnel or level < 0:
+                continue
+            item = dict(line=line, level=max(level, 0), refs=refs, id=number_, gauge=number(tags.get('gauge'), 1000 if tags['railway'] == 'narrow_gauge' or tags['railway'] == 'tram' and CITY == 'heidelberg' else 1435) / 1000, surface=tags.get('surface') or tags.get('embedded_rails'),
+                        service=tags.get('service', ''), speed=number(tags.get('maxspeed'), 0), wire=tags.get('electrified') == 'contact_line',
+                        oneway=tags.get('oneway') == 'yes' or tags.get('railway:preferred_direction') == 'forward' and tags.get('railway:bidirectional') != 'regular',
+                        turned=tags.get('railway:preferred_direction') == 'backward')
+            # Overland trams run on tracks that are mapped as narrow gauge railways.
+            (trams if tags['railway'] == 'tram' or tags['railway'] == 'narrow_gauge' and item['gauge'] == 1 else rails).append(item)
 
     nodes, places = {}, []
 
     def node(key, point):
         if key not in nodes:
             nodes[key] = len(places)
-            places.append((point.x, point.y))
+            places.append((float(point[0]), float(point[1])))
         return nodes[key]
 
     edges = []
-
-    def add(line, a, b, row, kind, level, tunnel, at):
-        rank, lane, one, two, extra, pave, speed, surface = KINDS[kind]
-        oneway = is_oneway(row['access_restrictions']) or kind in ('motorway', 'motorway_link')
-        turned = is_oneway(row['access_restrictions'], 'forward')
-        if turned and not is_oneway(row['access_restrictions']):
-            line, a, b, oneway = shapely.reverse(line), b, a, True
-        refs = {route['ref'] for route in row['routes'] or () if route['ref']}
-        lanes = one if oneway else two
-        if kind == 'motorway' and refs & {'A 99', 'A 9'}:
-            lanes = 3
-        if row['subclass'] == 'link' and kind != 'motorway_link':
-            lanes = 1
-        if kind == 'trunk' and not oneway:
-            lanes = 1 if level == 0 and rank < 7 else 2
-        width = lane * lanes * (1 if oneway else 2) + extra
-        if kind in ('service', 'driveway') and oneway:
-            width = 3.2
-        elif kind == 'residential' and oneway:
-            width = 4.0
-        elif kind == 'pedestrian':
-            width = 6.0
-        known = ruled(row['width_rules'], 'value', at)
-        if known and rank < 7 and 0.6 * width < known < 2.2 * width:
-            width = known
-        limit = ruled(row['speed_limits'], 'max_speed', at)
-        said = ruled(row['road_surface'], 'value', at)
-        if rank < 4 and said in SURFACE:
-            surface = SURFACE[said]
-        edges.append(dict(line=line, a=a, b=b, kind=kind, rank=rank, oneway=oneway, lanes=lanes, lane=lane, width=width, pave=pave, level=level, tunnel=tunnel,
-                          surface=surface, speed=limit['value'] if limit and limit['value'] else speed, link=row['subclass'] == 'link'))
-
-    for number, (row, line, kind) in enumerate(drive):
-        ends = {connector['at']: connector['connector_id'] for connector in row['connectors']}
-        cuts = {at for at, key in ends.items() if degree[key] > 2 or at in (0.0, 1.0)} | {0.0, 1.0}
-        cuts.update(at for rules in (row['level_rules'], row['road_flags'], row['road_surface']) for at in borders(rules))
-        cuts = sorted(cuts)
-        # Borders of rules and junctions often lie side by side.
-        steps = [cuts[0]]
-        for cut in cuts[1:]:
-            if (cut - steps[-1]) * line.length < 0.3:
-                if cut in ends and steps[-1] not in ends:
-                    steps[-1] = cut
+    marks = {ref: (tags, x, y) for ref, x, y, tags in base['points'] if tags.get('highway') in ('traffic_signals', 'give_way', 'stop', 'crossing') or 'traffic_calming' in tags or 'crossing' in tags}
+    for refs, coords, line, tags, kind, link, level, tunnel in drive:
+        steps = np.concatenate(([0], np.cumsum(np.hypot(*np.diff(coords, axis=0).T))))
+        town = is_town(tags, line, built)
+        part = section(tags, kind, link, town)
+        rank, _, _, slow, fast, surface = KINDS[kind]
+        said = SURFACE.get(tags.get('surface', '').split(';')[0])
+        if said and not (rank >= 3 and said in ('grass', 'gravel', 'dirt', 'sand')):
+            surface = said
+        elif kind == 'track':
+            surface = {'grade1': 'gravel', 'grade2': 'gravel'}.get(tags.get('tracktype'), 'dirt')
+        cuts = [0] + [k for k in range(1, len(refs) - 1) if degree[refs[k]] > 2] + [len(refs) - 1]
+        for low, high in zip(cuts, cuts[1:]):
+            if steps[high] - steps[low] < 0.2:
                 continue
-            steps.append(cut)
-        if len(steps) < 2:
-            continue
-        steps[-1] = 1.0
-        for start, end in zip(steps, steps[1:]):
-            middle = (start + end) / 2
-            level, tunnel = level_of(row, middle, flags_at(row['road_flags'], middle))
-            piece = substring(line, start, end, normalized=True)
-            if piece.length < 0.2:
-                continue
-            count = max(math.ceil(piece.length / LONGEST), 1)
+            piece = coords[low:high + 1]
+            count = max(math.ceil((steps[high] - steps[low]) / LONGEST), 1)
+            whole = shapely.LineString(piece)
+            points = [(float(steps[k] - steps[low]), refs[k]) for k in range(low, high + 1) if refs[k] in marks]
             for k in range(count):
-                part = substring(piece, k / count, (k + 1) / count, normalized=True) if count > 1 else piece
-                names = [ends.get(at, (number, round(at, 6))) for at in (start, end)]
-                keys = [names[0] if k == 0 else (number, start, k), names[1] if k == count - 1 else (number, start, k + 1)]
-                coords = shapely.get_coordinates(part)
-                a, b = node(keys[0], shapely.Point(coords[0])), node(keys[1], shapely.Point(coords[-1]))
-                add(part, a, b, row, kind, level, tunnel, middle)
+                along = substring(whole, k / count, (k + 1) / count, normalized=True) if count > 1 else whole
+                c = shapely.get_coordinates(along)
+                a = node(refs[low] if k == 0 else (refs[low], refs[high], k), c[0])
+                b = node(refs[high] if k == count - 1 else (refs[low], refs[high], k + 1), c[-1])
+                start = whole.length * k / count
+                edges.append(dict(line=along, a=a, b=b, kind=kind, rank=rank, link=link, level=level, tunnel=tunnel, surface=surface, town=town, speed=limit(tags, slow if town else fast),
+                                  round=tags.get('junction') in ('roundabout', 'circular'), passage=tags.get('tunnel') == 'building_passage' or tags.get('covered') == 'yes',
+                                  painted=tags.get('lane_markings', 'yes') != 'no', bus=tags.get('highway') == 'busway' or tags.get('access') == 'no' and 'bus' in tags,
+                                  marks=[(s - start, ref) for s, ref in points if start - 0.01 <= s <= start + along.length + 0.01], **part))
 
-    # Roads in a cutting are on the ground like everything else, except where something really passes above.
-    rails, trams = [], []
     paths = []
-    for index, (row, line) in enumerate(zip(rows, lines)):
-        if not near[index]:
+    for refs, coords, line, tags, level, tunnel in walks:
+        if tunnel or level < 0 and tags.get('covered') == 'yes':
             continue
-        cuts = sorted({0.0, 1.0, *borders(row['level_rules']), *borders(row['road_flags']), *borders(row['rail_flags'])})
-        rail = row['subtype'] == 'rail'
-        if rail and row['class'] not in ('standard_gauge', 'tram', 'narrow_gauge', 'unknown', 'subway', 'light_rail'):
-            continue
-        if not rail and row['class'] not in ('footway', 'path', 'steps', 'cycleway', 'bridleway'):
-            continue
-        for start, end in zip(cuts, cuts[1:]):
-            middle = (start + end) / 2
-            flags = flags_at(row['rail_flags'] if rail else row['road_flags'], middle)
-            level, tunnel = level_of(row, middle, flags)
-            if tunnel or 'is_indoor' in flags or 'is_abandoned' in flags or 'is_under_construction' in flags or (level < 0 and rail):
-                continue
-            piece = substring(line, start, end, normalized=True)
-            if piece.length < 0.5:
-                continue
-            if rail:
-                names = [next((c['connector_id'] for c in row['connectors'] if abs(c['at'] - at) < 1e-6), None) for at in (start, end)]
-                inner = [(c['connector_id'], c['at']) for c in row['connectors'] if start < c['at'] < end]
-                if row['class'] == 'tram':
-                    trams.append(dict(line=piece, level=max(level, 0), ends=names, inner=inner, span=(start, end), whole=line, oneway=is_oneway(row['access_restrictions'])))
-                elif row['class'] != 'unknown' or 'is_disused' not in flags:
-                    rails.append(dict(line=piece, level=max(level, 0)))
-            else:
-                known = ruled(row['width_rules'], 'value', middle)
-                said = ruled(row['road_surface'], 'value', middle, '')
-                paths.append(dict(line=piece, kind=row['class'], sub=row['subclass'] or '', level=1 if level > 0 else 0, width=known, surface=said))
+        way = tags['highway']
+        crossing = 'crossing' in (tags.get('footway'), tags.get('cycleway'), tags.get('path'))
+        sub = ('cycle_crossing' if way == 'cycleway' else 'crosswalk') if crossing else 'sidewalk' if tags.get('footway') == 'sidewalk' or tags.get('path') == 'sidewalk' else ''
+        kind = 'cycleway' if way == 'path' and tags.get('bicycle') == 'designated' and tags.get('segregated') != 'no' and tags.get('foot') not in ('designated', 'yes') else way
+        paths.append(dict(line=line, kind=kind, sub=sub, level=1 if level > 0 else 0, width=number(tags.get('width')), surface=tags.get('surface', '').split(';')[0], shared=tags.get('segregated') == 'yes',
+                          paint=tags.get('crossing:markings', ''), sort=tags.get('crossing', ''), bridge=tags.get('bridge') not in (None, 'no')))
 
-    ground = [rail['line'] for rail in rails if rail['level'] == 0] + [edge['line'] for edge in edges if edge['level'] == 0 and edge['rank'] >= 1]
-    owner = [None] * sum(rail['level'] == 0 for rail in rails) + [edge for edge in edges if edge['level'] == 0 and edge['rank'] >= 1]
+    edges = lower(edges, places, [rail['line'] for rail in rails + trams if rail['level'] == 0])
+    edges = [edge for edge in edges if edge['a'] != edge['b'] or edge['line'].length > 15]
+    print(len(edges), 'edges', len(places), 'nodes', round(sum(edge['line'].length for edge in edges) / 1000), 'km;', len(rails), 'rails', len(trams), 'trams', len(paths), 'paths')
+    for edge in edges:
+        edge['level'] = max(min(edge['level'], 1), -1)
+    fit(edges)
+    rules(edges, places, marks)
+    lean(edges)
+    with open(os.path.join(CACHE, 'network.pickle'), 'wb') as file:
+        pickle.dump(dict(edges=edges, nodes=np.array(places), rails=rails, trams=trams, paths=paths), file)
+    report(edges)
+
+
+def houses_near(base):
+    """One point per building, to tell town from country."""
+    return [shape.representative_point().coords[0] for _, shape, tags in base['areas'] if 'building' in tags and shape.area > 40]
+
+
+def is_town(tags, line, built):
+    zone = tags.get('zone:traffic', tags.get('maxspeed:type', ''))
+    if 'urban' in zone:
+        return True
+    if 'rural' in zone or 'motorway' in zone:
+        return False
+    speed = number(tags.get('maxspeed'), 0)
+    if speed >= 70 or tags.get('highway') in ('motorway', 'motorway_link', 'track'):
+        return False
+    if tags.get('sidewalk') in ('both', 'left', 'right') or 0 < speed <= 30:
+        return True
+    count = max(int(line.length / 40), 1)
+    probes = [line.interpolate((k + 0.5) / count, normalized=True) for k in range(count)]
+    hits = built.query(probes, predicate='dwithin', distance=45)[0]
+    return len(set(hits)) > 0.5 * count
+
+
+def lower(edges, places, tracks):
+    """Roads in a cutting are on the ground like everything else, except where something really passes above."""
+    above = [edge for edge in edges if edge['level'] == 0 and edge['rank'] >= 1]
+    ground = tracks + [edge['line'] for edge in above]
+    owner = [None] * len(tracks) + above
     tree = STRtree(ground)
     result = []
     for edge in edges:
@@ -232,7 +337,7 @@ def main():
             other = owner[hit]
             if other and {other['a'], other['b']} & {edge['a'], edge['b']}:
                 continue
-            half = 2.5 if other is None else other['width'] / 2 + 1.5
+            half = 2.5 if other is None else (other['fore'] + other['back']) * other['lane'] / 2 + 2.5
             for point in shapely.get_parts(shapely.intersection(line, ground[hit])):
                 if point.geom_type != 'Point':
                     continue
@@ -255,44 +360,222 @@ def main():
             last = edge['b'] if k == len(pieces) - 1 else len(places)
             part = substring(line, low, high)
             if last == len(places):
-                places.append(shapely.get_coordinates(part)[-1])
-            result.append({**edge, 'line': part, 'a': first, 'b': last, 'level': level, 'tunnel': level < 0})
+                places.append(tuple(shapely.get_coordinates(part)[-1]))
+            result.append({**edge, 'line': part, 'a': first, 'b': last, 'level': level, 'tunnel': level < 0, 'marks': [(s - low, ref) for s, ref in edge['marks'] if low <= s <= high]})
             first = last
-    edges = [edge for edge in result if edge['a'] != edge['b'] or edge['line'].length > 15]
-    print(len(edges), 'edges', len(places), 'nodes', round(sum(edge['line'].length for edge in edges) / 1000), 'km;', len(rails), 'rails', len(trams), 'trams', len(paths), 'paths')
+    return result
 
-    for edge in edges:
-        edge['line'] = shapely.simplify(edge['line'], 0.12)
-        edge['level'] = max(min(edge['level'], 1), -1)
-    fit(edges)
-    rules(edges, places)
-    with open(os.path.join(CACHE, 'network.pickle'), 'wb') as file:
-        pickle.dump(dict(edges=edges, nodes=np.array(places), rails=rails, trams=trams, paths=paths), file)
+
+REACH, CELL = 26, 1000
+_land = {}
+
+
+def street_space(area):
+    """Everything around a place that the land register calls a street, a way or a square, in one piece. `area` is a box."""
+    if not _land:
+        with open(os.path.join(CACHE, 'land.pickle'), 'rb') as source:
+            shapes = np.array([shape for kind, word, shape in pickle.load(source) if kind in ('street', 'zone', 'square')], dtype=object)
+        _land['shapes'] = shapely.make_valid(shapes)
+        _land['tree'] = STRtree(_land['shapes'])
+    near = _land['shapes'][_land['tree'].query(area, predicate='intersects')]
+    if len(near) == 0:
+        return []
+    whole = shapely.union_all(shapely.intersection(near, area), grid_size=0.01)
+    # Slits between neighbours are no borders of a street.
+    whole = whole.buffer(0.15, join_style='mitre').buffer(-0.15, join_style='mitre')
+    return [part for part in shapely.get_parts(whole) if part.geom_type == 'Polygon' and part.area > 3]
+
+
+def measure(job):
+    """How far some rays get before they leave the street space, not a number for those that begin outside of it."""
+    (x, y), rays = job
+    away = np.full(len(rays), np.nan)
+    space = street_space(shapely.box(x - REACH - 4, y - REACH - 4, x + CELL + REACH + 4, y + CELL + REACH + 4))
+    if not space:
+        return away
+    starts = shapely.points(rays[:, 0])
+    away[STRtree(space).query(starts, predicate='within')[0]] = REACH
+    coords = [shapely.get_coordinates(ring) for part in space for ring in (part.exterior, *part.interiors)]
+    walls = shapely.linestrings(np.concatenate([np.stack((c[:-1], c[1:]), axis=1) for c in coords]))
+    lines = shapely.linestrings(rays)
+    found, hits = STRtree(walls).query(lines, predicate='intersects')
+    known = ~np.isnan(away[found])
+    found, hits = found[known], hits[known]
+    distance = shapely.distance(shapely.intersection(lines[found], walls[hits]), starts[found])
+    np.minimum.at(away, found, distance)
+    return away
+
+
+def room(lines):
+    """Distance from every line to both borders of the street space, and how much of the line lies inside it. Not a number where unknown."""
+    rays, owners, sides = [], [], []
+    for index, line in enumerate(lines):
+        length = line.length
+        count = min(max(int(length / 9), 1), 14)
+        margin = min(7, length * 0.25)
+        for k in range(count):
+            s = margin + (length - 2 * margin) * (k + 0.5) / count
+            p, q = line.interpolate(max(s - 0.5, 0)), line.interpolate(min(s + 0.5, length))
+            d = math.dist((p.x, p.y), (q.x, q.y))
+            if d < 0.3:
+                continue
+            x, y, nx, ny = (p.x + q.x) / 2, (p.y + q.y) / 2, -(q.y - p.y) / d, (q.x - p.x) / d
+            for side in (-1, 1):
+                rays.append(((x, y), (x + nx * side * REACH, y + ny * side * REACH)))
+                owners.append(index)
+                sides.append(side)
+    rays, owners, sides = np.array(rays), np.array(owners), np.array(sides)
+    cells = np.floor(rays[:, 0] / CELL).astype(int)
+    names, member = np.unique(cells, axis=0, return_inverse=True)
+    order = np.argsort(member.ravel(), kind='stable')
+    borders = np.searchsorted(member.ravel()[order], np.arange(len(names) + 1))
+    groups = [order[low:high] for low, high in zip(borders, borders[1:])]
+    away = np.full(len(rays), np.nan)
+    street_space(shapely.box(0, 0, 1, 1))
+    with Pool(4) as pool:
+        for mine, values in zip(groups, pool.imap(measure, [(tuple(name * CELL), rays[mine]) for name, mine in zip(names, groups)])):
+            away[mine] = values
+    result = np.full((len(lines), 2), np.nan)
+    share = np.zeros(len(lines))
+    borders = np.searchsorted(owners, np.arange(len(lines) + 1))
+    for index, (low, high) in enumerate(zip(borders, borders[1:])):
+        if low == high:
+            continue
+        good = ~np.isnan(away[low:high])
+        share[index] = good.mean()
+        for column, side in enumerate((-1, 1)):
+            values = away[low:high][good & (sides[low:high] == side)]
+            if len(values):
+                result[index, column] = np.median(values)
+    return result, share
 
 
 def fit(edges):
-    """No street is wider than the room between the houses. What is left beside the lanes goes to parked cars and pavements."""
-    rows = pq.read_table(os.path.join(CACHE, 'building.parquet'), columns=['geometry', 'class', 'is_underground'])
-    houses = shapely.transform(shapely.from_wkb(rows['geometry'].to_numpy(zero_copy_only=False)), flat)
-    keep = np.array([kind not in ('roof', 'carport') and not deep for kind, deep in zip(rows['class'].to_pylist(), rows['is_underground'].to_pylist())])
-    tree = STRtree(houses[keep])
+    """Gives every street its true width: what the map says, otherwise what the register leaves room for. The line moves to the middle of the asphalt."""
+    with open(os.path.join(CACHE, 'houses.pickle'), 'rb') as file:
+        found = pickle.load(file)
+    # Under a roof without walls one can drive.
+    houses = found['walls'][found['house'][:, 0] != 6]
     lines = np.array([edge['line'] for edge in edges], dtype=object)
-    (index, _), distance = tree.query_nearest(lines, max_distance=14, return_distance=True, all_matches=False)
-    room = np.full(len(edges), 14.0)
-    room[index] = distance
-    for edge, free in zip(edges, room):
-        half = edge['width'] / 2
-        edge['parking'] = 0
-        if edge['level'] == 0 and free > 1.5:
-            if half > free - 0.4:
-                half = max(free - 0.4, 1.4)
-            elif edge['kind'] in ('residential', 'tertiary', 'living_street') and not edge['link']:
-                spare = free - half - 1.4
-                edge['parking'] = 2 if spare > 2.1 else 0
-                half += 2.0 if edge['parking'] else 0
-        edge['half'] = half
-        edge['pave'] = min(edge['pave'], max(free - half, 0)) if edge['level'] == 0 else min(edge['pave'], 1.5)
-        edge['room'] = float(free)
+    tree = STRtree(houses)
+    (index, _), distance = tree.query_nearest(lines, max_distance=16, return_distance=True, all_matches=False)
+    free = np.full(len(edges), 16.0)
+    free[index] = distance
+    borders, share = room(lines)
+    # Neighbours whose windows look onto the street want to park there.
+    middle = shapely.line_interpolate_point(lines, 0.5, normalized=True)
+    crowd = np.zeros(len(edges))
+    found, hits = tree.query(middle, predicate='dwithin', distance=45)
+    np.add.at(crowd, found, np.minimum(shapely.area(houses)[hits], 900))
+    for k, edge in enumerate(edges):
+        carriageway(edge, borders[k] if share[k] > 0.6 else (np.nan, np.nan), float(free[k]), float(crowd[k]) / 6360)
+
+
+def carriageway(edge, border, free, crowd):
+    kind, rank, town = edge['kind'], edge['rank'], edge['town']
+    count = edge['fore'] + edge['back']
+    left, right = (float(value) for value in border)
+    known = left == left and right == right
+    space = left + right if known else math.nan
+    parks, bikes, walks = edge['parks'], edge['bikes'], edge['walks']
+    calm = rank in (1, 2, 3, 4) and town and not edge['link'] and not edge['round']
+    edge['fill'] = min(0.25 + crowd * 1.6, 0.92)
+    if calm and walks == [None, None] and known and space > 7.5:
+        walks = ['yes', 'yes'] if rank > 1 else walks
+    kept = [1.8 if walk == 'yes' else 0.3 for walk in walks]
+    if calm and not edge['width'] and known and rank <= 3:
+        # The register knows from fence to fence. Pavements take their share, the rest is for cars.
+        sides = [min(max(space * 0.19, 1.5), 3.2) if walk in ('yes', 'separate') else 0.5 for walk in walks]
+        width = min(max(space - sum(sides), 3.4 if edge['oneway'] or space < 5 else 4.4), 11 if any(place not in (None, 'no') for place, _ in parks) else 8.5)
+        width = min(width, space)
+        if parks == [(None, 'parallel'), (None, 'parallel')] and crowd > 0.1:
+            spare = width - (3.3 if edge['oneway'] else 4.6 if crowd < 0.3 else 3.6)
+            if spare > 3.9:
+                parks = [('lane', 'parallel'), ('lane', 'parallel')]
+            elif spare > 1.9:
+                parks = [('no', 'parallel'), ('lane', 'parallel')]
+        depth = [PARKED[way] if place in ('lane', 'street_side') else 0 for place, way in parks]
+        lanes = min(max(width - sum(depth) - sum(bike[0] for bike in bikes), 2.8 * (1 if edge['oneway'] else 1.2)), 3.2 * count + 0.6)
+        edge['lane'] = lanes / count
+    elif edge['width'] and rank < 9:
+        depth = [PARKED[way] if place == 'lane' else 0 for place, way in parks]
+        width = edge['width']
+        if kind in ('service', 'driveway', 'parking_aisle', 'track', 'pedestrian'):
+            edge['lane'] = min(max(width, 1.8), 14) / count
+        else:
+            lanes = width - sum(bike[0] for bike in bikes) - sum(edge['strip']) - edge['shoulder']
+            if (lanes - sum(depth)) / count > 2.2:
+                lanes -= sum(depth)
+            if 1.5 < lanes / count < 5:
+                edge['lane'] = lanes / count
+    elif edge['width'] and 2.9 < (edge['width'] / count) < 4.1:
+        edge['lane'] = edge['width'] / count
+    elif kind in ('service', 'driveway', 'pedestrian') and edge['oneway']:
+        edge['lane'] = {'service': 3.3, 'driveway': 3.0, 'pedestrian': 5.0}[kind]
+    # At junctions of two lanes a street does not end up wider than the space between the houses.
+    side = [edge['strip'][0] + bikes[0][0], edge['strip'][1] + bikes[1][0] + edge['shoulder']]
+    bays = [0.0, 0.0]
+    for k, (place, way) in enumerate(parks):
+        if place in ('lane', 'street_side', 'half_on_kerb', 'shoulder') and not edge['link'] and rank < 8:
+            bays[k] = PARKED[way] * (0.5 if place == 'half_on_kerb' else 1)
+    shift = shift_of(edge)
+    width = count * edge['lane']
+    if edge['level'] == 0 and rank < 9:
+        if known:
+            for k, limit_ in enumerate((left + shift, right - shift)):
+                # What the register calls a street ends at the fence; a pavement needs its room as well.
+                over = width / 2 + side[k] + bays[k] + kept[k] - limit_
+                if over > 0 and rank <= 7:
+                    cut = min(over, bays[k] if calm and parks[k][0] != 'street_side' and bays[k] < 2.1 else 0)
+                    bays[k] -= cut if bays[k] - cut < 0.5 else 0
+        tight = max(free - 0.4, 1.3)
+        most = max(width / 2 + side[k] + bays[k] for k in (0, 1))
+        if most > tight:
+            bays = [0.0, 0.0]
+            scale = min(tight / (width / 2 + max(side)), 1)
+            edge['lane'] *= scale
+            side = [value * scale for value in side]
+            width *= scale
+    half = (width + sum(side) + sum(bays)) / 2
+    middle = shift + (side[1] + bays[1] - side[0] - bays[0]) / 2
+    line = shapely.simplify(edge['line'], 0.08)
+    edge['line'] = line
+    # The mapped line runs on from street to street. The middle of the asphalt lies `off` to the right of it, the line between the directions `mid`.
+    edge['off'] = middle
+    edge['half'] = half
+    edge['mid'] = middle - half + side[0] + bays[0] + edge['back'] * edge['lane']
+    edge['axis'] = beside(line, middle)
+    edge['bays'] = bays
+    edge['bikes'] = [(min(wide, side[k]), strict, track) for k, (wide, strict, track) in enumerate(bikes)]
+    edge['parks'] = [(place or 'no', way) for place, way in parks]
+    edge['walks'] = [walk or ('yes' if town and rank >= 2 and rank < 8 else 'no') for walk in walks]
+    edge['width'] = 2 * half
+    edge['room'] = free
+    # How far the street space reaches to either side of the mapped line, None where the register knows no street.
+    edge['border'] = (left, right) if known else None
+    # How wide a pavement is where nobody knows better.
+    pave = 0.0
+    if 'yes' in edge['walks'] or 'separate' in edge['walks'] and town:
+        pave = min(max(free - abs(middle) - half, 0), 2.4 if rank <= 2 else 3.0)
+    edge['pave'] = pave if 1 <= rank < 8 else 0.0
+
+
+def beside(line, offset):
+    """The line moved to the right, or to the left if `offset` is negative."""
+    if abs(offset) < 0.05 or line.length < 0.5:
+        return line
+    moved = shapely.offset_curve(line, offset, quad_segs=2, join_style='mitre', mitre_limit=3)
+    if moved.geom_type != 'LineString' or moved.is_empty or abs(moved.length - line.length) > 0.25 * line.length + 2 * abs(offset):
+        return line
+    return moved
+
+
+def lean(edges):
+    """Where a road has three lanes and nobody wrote down which way the third one goes: towards the traffic lights."""
+    for edge in edges:
+        if edge['unsure'] and edge['control'][0] in (1, 2, 4) and edge['control'][1] not in (1, 2, 4):
+            edge['fore'], edge['back'] = edge['back'], edge['fore']
+            edge['mid'] += (edge['back'] - edge['fore']) * edge['lane']
 
 
 def heading(line, from_start):
@@ -308,9 +591,8 @@ def heading(line, from_start):
     return math.atan2(far[1] - c[0][1], far[0] - c[0][0])
 
 
-def rules(edges, places):
+def rules(edges, places, marks):
     """Right of way, traffic lights and where to stop, for both ends of every edge."""
-    count = len(places)
     arms = defaultdict(list)
     for index, edge in enumerate(edges):
         edge['control'] = [0, 0]
@@ -337,41 +619,8 @@ def rules(edges, places):
                 clear = max(clear, min((arm['half'] + edge['half'] * math.cos(turn)) / sine, 24))
             edge['clear'][end] = min(max(clear, 0) + 0.8, edge['line'].length * 0.48)
 
-    rows = pq.read_table(os.path.join(CACHE, 'infrastructure.parquet'), columns=['geometry', 'class']).to_pylist()
-    points = {name: [] for name in ('traffic_signals', 'give_way', 'stop')}
-    for row in rows:
-        if row['class'] in points:
-            points[row['class']].append(row['geometry'])
-    points = {name: shapely.transform(shapely.from_wkb(list_), flat) if list_ else np.array([]) for name, list_ in points.items()}
-    drive = [index for index, edge in enumerate(edges) if edge['rank'] > 0]
-    tree = STRtree([edges[index]['line'] for index in drive])
-    lit = set()
-    marked = {}
-    for name, list_ in points.items():
-        if len(list_) == 0:
-            continue
-        found, hits = tree.query(list_, predicate='dwithin', distance=0.8)
-        for f, h in zip(found, hits):
-            index = drive[h]
-            edge = edges[index]
-            s = edge['line'].project(list_[f])
-            length = edge['line'].length
-            ends = []
-            for end, away in ((0, s), (1, length - s)):
-                place = (edge['a'], edge['b'])[end]
-                if edge['oneway'] and end == 0 and away > 3:
-                    continue
-                if away < 60 and place in real:
-                    ends.append((away, end, place))
-            if not ends:
-                continue
-            away, end, place = min(ends)
-            if away < 3 and name == 'traffic_signals':
-                lit.add(place)
-            else:
-                marked[index, end] = (name, away)
-                if name == 'traffic_signals':
-                    lit.add(place)
+    lit, marked = set(), {}
+    edge_marks(edges, marks, real, lit, marked)
     # Junctions of divided roads consist of several nodes that share their lights.
     lights = sorted(lit)
     parent = list(range(len(lights)))
@@ -386,11 +635,7 @@ def rules(edges, places):
         for i, j in zip(*STRtree(spots).query(spots, predicate='dwithin', distance=38)):
             parent[root(i)] = root(j)
     group = {key: root(i) for i, key in enumerate(lights)}
-    nodes_of = defaultdict(set)
-    for key, name in group.items():
-        nodes_of[name].add(key)
     # Whatever connects two nodes of such a junction lies inside it.
-    spots = np.array(places)
     for key in real:
         if key in group:
             continue
@@ -411,6 +656,7 @@ def rules(edges, places):
         ranks = [edges[index]['rank'] for index, _ in list_]
         top = max(ranks)
         tops = [arm for arm, rank in zip(list_, ranks) if rank == top]
+        circle = any(edges[index]['round'] for index, _ in list_)
         for (index, end), rank in zip(list_, ranks):
             edge = edges[index]
             other = edge['b'] if end == 0 else edge['a']
@@ -418,7 +664,7 @@ def rules(edges, places):
             edge['stop'][end] = edge['clear'][end] + 0.5
             incoming = not (edge['oneway'] and end == 0)
             if key in group and rank > 0:
-                inner = other in group and group[other] == group[key] and edge['line'].length < 45
+                inner = other in group and group[other] == group[key] and edge['line'].length < 45 and not (mark and mark[0] == 'traffic_signals')
                 edge['group'][end] = group[key]
                 turn = abs(math.remainder(edge['heads'][end] - axis[group[key]][1], math.pi))
                 edge['phase'][end] = 0 if turn < math.pi / 4 else 1
@@ -426,9 +672,12 @@ def rules(edges, places):
                     edge['control'][end] = 6
                 elif incoming:
                     edge['control'][end] = 1
-                    edge['stop'][end] = max(mark[1] if mark and mark[0] == 'traffic_signals' else 0, edge['clear'][end] + 4.5)
+                    edge['stop'][end] = max(mark[1] if mark and mark[0] == 'traffic_signals' else 0, edge['clear'][end] + (0.6 if mark else 4.5))
             elif not incoming:
                 continue
+            elif circle and rank > 0:
+                # In a roundabout one has right of way.
+                edge['control'][end] = 3 if edge['round'] else 2
             elif edge['line'].length < 14 and other in real and rank > 3:
                 edge['control'][end] = 6
             elif mark and mark[0] != 'traffic_signals':
@@ -451,6 +700,58 @@ def rules(edges, places):
         for control in edge['control']:
             tally[control] += 1
     print('controls', dict(tally), 'light groups', len(set(group.values())), 'real nodes', len(real))
+
+
+def edge_marks(edges, marks, real, lit, marked):
+    """Signs and lights that somebody mapped on a street belong to the junction ahead of them. Also collects where people cross."""
+    for index, edge in enumerate(edges):
+        length = edge['line'].length
+        edge['crossings'] = []
+        for s, ref in edge['marks']:
+            tags = marks[ref][0]
+            name = tags.get('highway')
+            if name == 'crossing' or 'crossing' in tags and name != 'traffic_signals':
+                edge['crossings'].append((s, tags.get('crossing', ''), tags.get('crossing:markings', ''), tags.get('crossing:island') == 'yes', tags.get('crossing:signals', '')))
+            if tags.get('traffic_calming') == 'island':
+                edge['crossings'].append((s, 'island', 'no', True, ''))
+            if name == 'traffic_signals' and tags.get('crossing') in ('traffic_signals', 'pedestrian_signals') or tags.get('traffic_signals') in ('pedestrian_crossing', 'crossing_only'):
+                edge['crossings'].append((s, 'traffic_signals', tags.get('crossing:markings', ''), False, 'yes'))
+            if name not in ('traffic_signals', 'give_way', 'stop') or edge['rank'] == 0:
+                continue
+            said = tags.get('traffic_signals:direction', tags.get('direction', ''))
+            ends = []
+            for end, away in ((0, s), (1, length - s)):
+                place = (edge['a'], edge['b'])[end]
+                if edge['oneway'] and end == 0 and away > 3 or said == ('backward', 'forward')[1 - end] and away > 3:
+                    continue
+                if away < 70 and place in real:
+                    ends.append((away, end, place))
+            if not ends:
+                continue
+            away, end, place = min(ends)
+            if away < 3 and name == 'traffic_signals':
+                lit.add(place)
+            else:
+                marked[index, end] = (name, away)
+                if name == 'traffic_signals':
+                    lit.add(place)
+        del edge['marks']
+
+
+def report(edges):
+    """Numbers to compare with the real network."""
+    lanes = defaultdict(lambda: defaultdict(float))
+    widths = defaultdict(list)
+    for edge in edges:
+        length = edge['line'].length / 1000
+        lanes[edge['kind']][f"{edge['fore']}+{edge['back']}" if edge['back'] else str(edge['fore'])] += length
+        widths[edge['kind']].append((edge['width'], length))
+    for kind, list_ in widths.items():
+        width, length = np.array(list_).T
+        order = np.argsort(width)
+        share = np.cumsum(length[order]) / length.sum()
+        marks_ = [round(float(width[order][np.searchsorted(share, q)]), 1) for q in (0.1, 0.5, 0.9)]
+        print(f'{kind:14s} {length.sum():6.0f} km, width {marks_}, lanes', {k: round(v, 1) for k, v in sorted(lanes[kind].items(), key=lambda item: -item[1])[:7]})
 
 
 if __name__ == '__main__':

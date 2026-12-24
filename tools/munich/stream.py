@@ -9,6 +9,10 @@ class Stream:
     def put(self, *numbers):
         self.parts.append(np.array(numbers, dtype=np.int64))
 
+    def raw(self, numbers):
+        """An array of whole numbers as it is."""
+        self.parts.append(np.asarray(numbers, dtype=np.int64))
+
     def line(self, coords):
         """Points in whole px, the first one as it is, the others as steps."""
         points = np.rint(coords).astype(np.int64)

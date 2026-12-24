@@ -35,7 +35,9 @@ class Scenery:
     def build(self, scene):
         plan = Plan(self.roll, self.decks)
         scene['build'](plan)
-        return plan.items, reach_of(plan.items)
+        # Where every real tree is known, arrangements bring none of their own.
+        items = [item for item in plan.items if not (self.pack.planted and item[0].startswith('tree_') and PROPS[item[0]].get('canopy'))]
+        return (items, reach_of(items)) if items else (plan.items, reach_of(plan.items))
 
     def fits(self, items, reach, x, y, angle, bad, gap, within=None):
         """The whole plan on free ground, and every piece clear of what stands there already."""

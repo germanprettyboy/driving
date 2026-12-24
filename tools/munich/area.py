@@ -18,7 +18,8 @@ PIXELS = 20
 
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache' if CITY == 'munich' else f'cache-{CITY}')
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
-OUT = os.path.join(ROOT, 'public', CITY)
+# `PACKS=/some/folder` bakes elsewhere, to try something out.
+OUT = os.environ.get('PACKS') or os.path.join(ROOT, 'public', CITY)
 
 
 def flat(points):

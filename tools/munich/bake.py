@@ -1,4 +1,4 @@
-"""Makes the packs in public/munich from network.pickle and the downloaded tables. See docs/superpowers/specs/2026-12-23-munich-design.md."""
+"""Makes the packs in public/munich from what the other tools prepared: streets (network.py), houses (houses.py), ground (land.py, ground.py) and trees (trees.py). See README.md."""
 import gzip
 import json
 import math
@@ -16,37 +16,43 @@ from shapely import STRtree, box
 from shapely.ops import substring
 
 import furnish
+import ground
+import streets
 from area import BOTTOM, CACHE, LEFT, OUT, PACK, PIXELS, RIGHT, TILE, TOP, flat
-from network import NAMES
+from houses import CANOPY
+from network import NAMES, number
 from stream import Stream
+from streets import EMPTY, FLAT, ROUND, union
 
 SURFACES = ['grass', 'meadow', 'wheat', 'field', 'greens', 'gravel', 'dirt', 'sand', 'concrete', 'paving', 'setts', 'cobble', 'asphalt', 'pavement', 'water',
-            'shallows', 'cycle', 'pitch', 'forest', 'track', 'court', 'deck']
+            'shallows', 'cycle', 'pitch', 'forest', 'track', 'court', 'deck', 'foam']
 STYLES = ['centre', 'centre_solid', 'lane', 'lane_solid', 'edge', 'motorway_lane', 'motorway_edge', 'stop', 'yield', 'furt', 'zebra', 'bay', 'chalk', 'rail', 'tram',
-          'fence', 'wall', 'hedge', 'guard', 'parapet', 'tunnel_wall', 'portal', 'rail_fence', 'rural_edge', 'rural_centre', 'cycle_line', 'block_line']
-ARROWS = ['straight', 'left', 'right', 'straight_left', 'straight_right', 'left_right']
+          'fence', 'wall', 'hedge', 'guard', 'parapet', 'tunnel_wall', 'portal', 'rail_fence', 'rural_edge', 'rural_centre', 'cycle_line', 'block_line',
+          'motorway_left', 'rural_lane', 'cycle_solid', 'rail_metre', 'tram_metre', 'wire', 'kerb', 'noise_wall']
+ARROWS = ['straight', 'left', 'right', 'straight_left', 'straight_right', 'left_right', 'merge_left', 'merge_right']
+ARROWS += [name + '_long' for name in ARROWS]
 MARGIN = 2
-FLAT = dict(cap_style='flat', join_style='round', quad_segs=3)
-ROUND = dict(cap_style='round', join_style='round', quad_segs=3)
 G = {}
 
+# How land use is drawn, and in which order. Built-up areas are not here: their yards are measured on the photo, see `yards`.
 LAND_USE = {
-    'residential': ('grass', 0), 'commercial': ('concrete', 0), 'retail': ('concrete', 0), 'industrial': ('concrete', 0), 'works': ('concrete', 0),
-    'railway': ('gravel', 0), 'farmyard': ('dirt', 1), 'garages': ('asphalt', 1), 'construction': ('dirt', 1), 'brownfield': ('dirt', 1), 'greenfield': ('meadow', 1),
-    'quarry': ('gravel', 1), 'landfill': ('dirt', 1), 'military': ('grass', 0), 'school': ('paving', 1), 'schoolyard': ('paving', 1), 'university': ('paving', 1),
-    'college': ('paving', 1), 'education': ('paving', 1), 'kindergarten': ('grass', 1), 'hospital': ('grass', 1), 'clinic': ('grass', 1), 'religious': ('paving', 1),
-    'park': ('grass', 1), 'grass': ('grass', 3), 'garden': ('grass', 3), 'village_green': ('grass', 2), 'recreation_ground': ('grass', 1), 'dog_park': ('grass', 2),
-    'cemetery': ('grass', 1), 'grave_yard': ('grass', 1), 'allotments': ('greens', 1), 'orchard': ('meadow', 1), 'plant_nursery': ('greens', 1), 'vineyard': ('greens', 1),
+    'greenfield': ('meadow', 1), 'quarry': ('gravel', 1), 'grass': ('grass', 3), 'garden': ('grass', 3), 'village_green': ('grass', 2), 'recreation_ground': ('grass', 1), 'dog_park': ('grass', 2),
+    'allotments': ('greens', 1), 'orchard': ('meadow', 1), 'plant_nursery': ('greens', 1), 'vineyard': ('greens', 1),
     'greenhouse_horticulture': ('greens', 1), 'meadow': ('meadow', 2), 'golf_course': ('grass', 1), 'fairway': ('pitch', 2), 'green': ('pitch', 3), 'tee': ('pitch', 3),
     'driving_range': ('pitch', 2), 'rough': ('meadow', 2), 'bunker': ('sand', 4), 'water_hazard': ('water', 4), 'lateral_water_hazard': ('water', 4),
     'playground': ('sand', 4), 'plaza': ('paving', 4), 'pedestrian': ('paving', 4), 'traffic_island': ('grass', 4), 'flowerbed': ('greens', 4), 'pitch': ('pitch', 4),
-    'track': ('track', 4), 'camp_site': ('meadow', 1), 'zoo': ('grass', 1), 'theme_park': ('paving', 1), 'water_park': ('grass', 1), 'stadium': ('concrete', 1),
-    'sled': ('meadow', 2), 'animal_keeping': ('dirt', 2), 'barracks': ('concrete', 1), 'range': ('meadow', 1),
+    'track': ('track', 4), 'camp_site': ('meadow', 1), 'sled': ('meadow', 2), 'animal_keeping': ('dirt', 2), 'range': ('meadow', 1),
 }
 LAND = {'grassland': ('meadow', 2), 'grass': ('grass', 2), 'meadow': ('meadow', 2), 'wetland': ('meadow', 2), 'heath': ('meadow', 2), 'scrub': ('meadow', 2), 'shrubbery': ('greens', 3),
-        'wood': ('forest', 2), 'forest': ('forest', 2), 'shingle': ('gravel', 5), 'scree': ('gravel', 5), 'bare_rock': ('gravel', 5), 'rock': ('gravel', 5), 'sand': ('sand', 5), 'beach': ('sand', 5)}
-FARM = ['wheat', 'field', 'greens', 'meadow', 'wheat', 'meadow', 'field', 'greens']
-PATHS = {'footway': 1.9, 'path': 1.4, 'steps': 2.4, 'cycleway': 2.0, 'bridleway': 2.0}
+        'wood': ('forest', 2), 'forest': ('forest', 2), 'shingle': ('gravel', 6.6), 'scree': ('gravel', 5), 'bare_rock': ('gravel', 5), 'rock': ('gravel', 5), 'sand': ('sand', 6.6), 'beach': ('sand', 6.6)}
+# What the land register calls a piece of ground, where nothing better is known.
+REGISTER = {'zone': ('paving', 0.4), 'square': ('paving', 0.4), 'parking': ('asphalt', 0.4), 'rail': ('meadow', 0.2), 'plots': ('greens', 0.2), 'forest': ('forest', 0.2), 'grove': ('meadow', 0.2),
+            'heath': ('meadow', 0.2), 'meadow': ('meadow', 0.2), 'pit': ('gravel', 0.2)}
+# Where the photo decides what is paved.
+YARDS = ('homes', 'works', 'public', 'bare', 'air', 'none', 'sport', 'rail', 'parking', 'street', 'graves', 'square', 'pit')
+# Surfaces whose colour is measured: how a field, a lawn or a car park differs from the usual one.
+TONED = {'meadow', 'wheat', 'field', 'greens', 'grass', 'pitch', 'track', 'water', 'paving', 'asphalt', 'sand', 'gravel'}
+PATHS = {'footway': 2.0, 'path': 1.4, 'steps': 2.6, 'cycleway': 2.0, 'bridleway': 2.0, 'platform': 2.6}
 
 
 def table(name):
@@ -58,22 +64,66 @@ def table(name):
 def noise(*numbers):
     """A number from 0 to 1 that depends on a place only."""
     x = 0.0
-    for k, number in enumerate(numbers):
-        x += number * (12.9898, 78.233, 37.719)[k]
+    for k, number_ in enumerate(numbers):
+        x += number_ * (12.9898, 78.233, 37.719)[k]
     x = math.sin(x) * 43758.5453
     return x - math.floor(x)
 
 
-def unary_union(shapes):
-    """On a grid of 5 mm, which keeps nearly equal edges from confusing the sums."""
-    try:
-        return shapely.union_all(shapes, grid_size=0.005)
-    except shapely.errors.GEOSException:
-        return shapely.union_all([shapely.make_valid(shape).buffer(0) for shape in shapes], grid_size=0.02)
-
-
 def polygons(shape):
     return [part for part in shapely.get_parts(shape) if part.geom_type == 'Polygon'] if shape.geom_type != 'Polygon' else [shape]
+
+
+def tone_of(colour, usual, strength=0.85):
+    """How a measured colour differs from the usual one of its kind, in 15 bits: 32 steps from half to one and a half times. 0 where nothing was measured."""
+    if colour is None or not np.isfinite(colour).all():
+        return 0
+    ratio = np.clip((np.asarray(colour) / usual) ** strength, 0.5, 1.5)
+    r, g, b = (int(round(v)) for v in (ratio - 0.5) * 31)
+    return 1 + r + (g << 5) + (b << 10)
+
+
+def parts():
+    """The few areas and lines of OpenStreetMap that carry more than the tables of Overture tell. Kept in <cache>/parts.pickle."""
+    file, source = os.path.join(CACHE, 'parts.pickle'), os.path.join(CACHE, 'osm.pickle')
+    if os.path.exists(file) and os.path.getmtime(file) > os.path.getmtime(source):
+        with open(file, 'rb') as stream:
+            return pickle.load(stream)
+    with open(source, 'rb') as stream:
+        base = pickle.load(stream)
+    found = dict(bridges=[], lots=[], strips=[], spaces=[], platforms=[], islands=[], weirs=[], walls=[], trees=[])
+    for _, shape, tags in base['areas']:
+        deep = tags.get('layer', '0').startswith('-') or tags.get('location') == 'underground' or tags.get('tunnel') == 'yes'
+        if tags.get('man_made') == 'bridge':
+            found['bridges'].append((shape, tags))
+        elif tags.get('amenity') == 'parking' and not deep:
+            kind = tags.get('parking', 'surface')
+            if kind in ('street_side', 'lane', 'on_kerb', 'half_on_kerb', 'shoulder', 'layby'):
+                found['strips'].append((shape, tags))
+            elif kind in ('surface', 'yes', 'carports', 'garage_boxes'):
+                found['lots'].append((shape, tags))
+        elif tags.get('amenity') == 'parking_space' and not deep and tags.get('parking') not in ('underground', 'multi-storey'):
+            found['spaces'].append((shape, tags))
+        elif (tags.get('railway') == 'platform' or tags.get('public_transport') == 'platform' or tags.get('highway') == 'platform') and not deep:
+            found['platforms'].append((shape, tags))
+        elif tags.get('area:highway') == 'traffic_island':
+            found['islands'].append((shape, tags))
+        elif tags.get('waterway') in ('weir', 'dam') or tags.get('natural') == 'shoal':
+            found['weirs'].append((shape, tags))
+    for _, _, coords, tags in base['lines']:
+        if tags.get('waterway') in ('weir', 'waterfall', 'dam'):
+            found['weirs'].append((shapely.LineString(coords), tags))
+        elif tags.get('railway') == 'platform' or tags.get('public_transport') == 'platform':
+            found['platforms'].append((shapely.LineString(coords).buffer(1.3, cap_style='flat'), tags))
+        elif 'noise_barrier' in (tags.get('wall'), tags.get('barrier')):
+            found['walls'].append((shapely.LineString(coords), 'noise_wall'))
+    for _, x, y, tags in base['points']:
+        if tags.get('natural') == 'tree':
+            found['trees'].append((x, y, number(tags.get('height'), 0), number(tags.get('diameter_crown'), 0), tags.get('leaf_type', ''), tags.get('genus', '')))
+    with open(file, 'wb') as out:
+        pickle.dump(found, out, protocol=5)
+    print({name: len(list_) for name, list_ in found.items()}, flush=True)
+    return found
 
 
 def load():
@@ -82,7 +132,8 @@ def load():
     edges = network['edges']
     G['edges'] = edges
     G['lines'] = np.array([edge['line'] for edge in edges], dtype=object)
-    for name in ('half', 'pave', 'level', 'rank', 'a', 'b', 'parking', 'lanes', 'width'):
+    G['axes'] = np.array([edge['axis'] for edge in edges], dtype=object)
+    for name in ('half', 'pave', 'level', 'rank', 'a', 'b'):
         G[name] = np.array([edge[name] for edge in edges])
     G['tree'] = STRtree(G['lines'])
     G['nodes'] = network['nodes']
@@ -91,47 +142,49 @@ def load():
         arms[edge['a']].append((index, 0))
         arms[edge['b']].append((index, 1))
     G['arms'] = arms
+    G['next'] = streets.neighbours(edges, arms)
     G['tunnels'] = tunnels(edges, arms)
+    G['shade'] = asphalt_tones(edges)
     for name in ('rails', 'trams', 'paths'):
         G[name] = network[name]
         G[name + '_tree'] = STRtree([item['line'] for item in network[name]])
 
-    data, shapes = table('land_use')
-    names = data['class']
+    more = parts()
+    for name in ('bridges', 'strips', 'platforms', 'islands', 'weirs'):
+        G[name] = more[name]
+        G[name + '_tree'] = STRtree([shape for shape, _ in more[name]])
+    G['lots'] = [shape for shape, _ in more['lots']]
+    G['spaces'] = [shape for shape, _ in more['spaces']]
+
     use = []
-    for shape, name in zip(shapes, names):
+    data, shapes = table('land_use')
+    G['zones'] = []
+    for shape, name in zip(shapes, data['class']):
         if shape.geom_type not in ('Polygon', 'MultiPolygon'):
             continue
+        G['zones'].append((shape, name))
         if name == 'farmland':
-            c = shape.representative_point()
-            use.append((shape, FARM[int(noise(round(c.x), round(c.y)) * 8)], 1, name))
+            use.append((shape, 'farm', 1))
         elif name in LAND_USE:
-            use.append((shape, *LAND_USE[name], name))
+            use.append((shape, *LAND_USE[name]))
     data, shapes = table('land')
-    points = []
     for shape, name in zip(shapes, data['class']):
-        if name == 'tree' and shape.geom_type == 'Point':
-            points.append((shape.x, shape.y))
-        elif name == 'tree_row' and shape.geom_type == 'LineString':
-            count = max(int(shape.length / 9), 1)
-            points += [(p.x, p.y) for p in (shape.interpolate(k / count, normalized=True) for k in range(count + 1))]
-        elif name in LAND and shape.geom_type in ('Polygon', 'MultiPolygon'):
-            use.append((shape, *LAND[name], name))
-    G['trees'] = np.array(points)
+        if name in LAND and shape.geom_type in ('Polygon', 'MultiPolygon'):
+            G['zones'].append((shape, name))
+            use.append((shape, *LAND[name]))
     data, shapes = table('water')
     streams = []
     for shape, name, level in zip(shapes, data['class'], data['level']):
         if (level or 0) < 0:
             continue
         if shape.geom_type in ('Polygon', 'MultiPolygon'):
-            use.append((shape, 'water', 6, name))
+            G['zones'].append((shape, name))
+            use.append((shape, 'water', 6))
         elif shape.geom_type == 'LineString' and name in ('stream', 'ditch', 'drain', 'canal'):
             streams.append((shape, {'stream': 1.3, 'canal': 2.0}.get(name, 0.7)))
     data, shapes = table('infrastructure')
     G['points'] = defaultdict(list)
-    G['walls'] = []
-    G['lots'] = []
-    G['spaces'] = []
+    G['walls'] = list(more['walls'])
     styles = {'fence': 'fence', 'wall': 'wall', 'hedge': 'hedge', 'retaining_wall': 'wall', 'guard_rail': 'guard', 'handrail': 'fence', 'jersey_barrier': 'guard'}
     G['areas'] = []
     for shape, name, level in zip(shapes, data['class'], data['level']):
@@ -141,20 +194,14 @@ def load():
             G['points'][name].append((shape.x, shape.y))
         elif name in styles:
             G['walls'].append((shape if shape.geom_type == 'LineString' else shape.boundary, styles[name]))
-        elif name == 'parking' and shape.geom_type in ('Polygon', 'MultiPolygon'):
-            G['lots'].append(shape)
-            use.append((shape, 'asphalt', 4, name))
-        elif name == 'parking_space' and shape.geom_type == 'Polygon':
-            G['spaces'].append(shape)
-            use.append((shape, 'asphalt', 4, name))
-        elif name == 'platform' and shape.geom_type == 'Polygon':
-            use.append((shape, 'paving', 7, name))
-            G['areas'].append((shape, name))
+        elif name in ('parking', 'parking_space'):
+            continue
         elif name in ('apron', 'helipad', 'substation', 'storage_tank') and shape.geom_type == 'Polygon':
-            use.append((shape, 'concrete', 3, name))
+            use.append((shape, 'concrete', 3))
             G['areas'].append((shape, name))
         elif shape.geom_type == 'Polygon':
             G['areas'].append((shape, name))
+    use += [(shape, 'asphalt', 4) for shape in G['lots'] + G['spaces']]
     if os.path.exists(os.path.join(CACHE, 'fuel.parquet')):
         data, shapes = table('fuel')
         for shape, sure in zip(shapes, data['confidence']):
@@ -163,74 +210,632 @@ def load():
                 G['points']['fuel'].append((shape.x, shape.y))
     G['points'] = {name: np.array(list_) for name, list_ in G['points'].items() if len(list_)}
     G['point_trees'] = {name: STRtree(shapely.points(list_)) for name, list_ in G['points'].items()}
-    G['use'] = use
+
+    with open(os.path.join(CACHE, 'land.pickle'), 'rb') as file:
+        land_ = pickle.load(file)
+    shapes = shapely.make_valid(np.array([shape for _, _, shape in land_], dtype=object))
+    G['land'] = [(kind, shape) for (kind, _, _), shape in zip(land_, shapes)]
+    G['land_tree'] = STRtree(shapes)
+    for kind, shape in G['land']:
+        if kind == 'field':
+            use.append((shape, 'farm', 0.3))
+        elif kind in REGISTER:
+            use.append((shape, *REGISTER[kind]))
+    G['use'] = toned(use)
     G['use_tree'] = STRtree([item[0] for item in use])
+    G['zones_tree'] = STRtree([item[0] for item in G['zones']])
     G['streams'] = streams
     G['streams_tree'] = STRtree([item[0] for item in streams])
     G['walls_tree'] = STRtree([item[0] for item in G['walls']])
     G['lots_tree'] = STRtree(G['lots'])
     G['spaces_tree'] = STRtree(G['spaces'])
     G['areas_tree'] = STRtree([item[0] for item in G['areas']])
-    G['trees_tree'] = STRtree(shapely.points(G['trees']))
-    houses()
 
-
-# Kinds of roof as src/city/roofs.ts draws them.
-FLAT_ROOF, PITCHED, GREEN, INDUSTRY, GLASS, CHURCH, SHED, CANOPY = range(8)
-FLATTISH = {'office', 'commercial', 'retail', 'parking', 'school', 'kindergarten', 'university', 'sports_centre', 'hospital', 'hotel', 'supermarket', 'garages', 'garage', 'carport',
-            'public', 'civic', 'sports_hall', 'college', 'train_station', 'transportation', 'service', 'bunker'}
-SHEDS = {'industrial', 'warehouse', 'hangar', 'manufacture', 'factory'}
-
-
-def houses():
-    data, shapes = table('building')
-    good = np.array([shape.geom_type in ('Polygon', 'MultiPolygon') for shape in shapes]) & (shapely.area(shapes) > 5) & ~np.array([bool(deep) for deep in data['is_underground']])
-    shapes = shapely.make_valid(shapely.simplify(shapes, 0.12))
-    area = shapely.area(shapes)
-    centre = shapely.get_coordinates(shapely.centroid(shapes))
-    found = []
-    for index in np.flatnonzero(good):
-        name = data['class'][index]
-        shape_name = data['roof_shape'][index]
-        floors, height = data['num_floors'][index], data['height'][index]
-        size = area[index]
-        roll = noise(*np.round(centre[index]))
-        if name in ('roof', 'carport'):
-            kind = CANOPY
-        elif name == 'greenhouse' or data['roof_material'][index] == 'glass':
-            kind = GLASS
-        elif name in ('church', 'chapel', 'cathedral'):
-            kind = CHURCH
-        elif name in SHEDS or (size > 2500 and name is None):
-            kind = INDUSTRY
-        elif shape_name in ('gabled', 'hipped', 'half_hipped', 'saltbox', 'gambrel', 'mansard', 'pyramidal', 'skillion'):
-            kind = PITCHED
-        elif shape_name in ('flat', 'round', 'dome'):
-            kind = FLAT_ROOF
-        elif name in ('shed', 'allotment_house', 'hut', 'farm_auxiliary', 'barn'):
-            kind = SHED
-        elif name in FLATTISH:
-            kind = FLAT_ROOF
-        elif size > 900:
-            kind = FLAT_ROOF if roll < 0.75 else PITCHED
-        else:
-            kind = PITCHED if roll < 0.82 else FLAT_ROOF
-        if kind == FLAT_ROOF and (data['roof_material'][index] == 'grass' or (size > 60 and roll * 7 % 1 < 0.16)):
-            kind = GREEN
-        if not height:
-            height = floors * 3.1 + (2.5 if kind == PITCHED else 0.5) if floors else {CANOPY: 3, GLASS: 3.5, SHED: 2.6, INDUSTRY: 9, CHURCH: 18}.get(kind)
-        if not height:
-            height = 3 if size < 45 else 7.5 if size < 220 else 12 if size < 900 else 10
-        colour = data['roof_color'][index]
-        tone = 0
-        if colour and colour.startswith('#') and len(colour) == 7:
-            tone = int(colour[1:], 16) + 1
-        found.append((index, kind, min(height, 200), tone, name, roll))
-    keep = np.array([item[0] for item in found])
-    G['houses'] = shapes[keep]
-    G['house'] = [(kind, height, tone, name, roll) for _, kind, height, tone, name, roll in found]
+    with open(os.path.join(CACHE, 'houses.pickle'), 'rb') as file:
+        found = pickle.load(file)
+    G['houses'] = found.pop('walls')
+    G['house_data'] = found
+    G['house_area'] = shapely.area(G['houses'])
+    roll = [noise(round(x), round(y)) for x, y in zip(found['x'], found['y'])]
+    G['house'] = [(int(kind), float(height), 0, name, own) for (kind, height, _, _), name, own in zip(found['house'], found['name'], roll)]
     G['house_tree'] = STRtree(G['houses'])
-    G['house_area'] = area[keep]
+    # Which share of a roof is flat.
+    owner = np.repeat(np.arange(len(G['houses'])), np.diff(found['first']))
+    whole = np.bincount(owner, found['area'], len(G['houses']))
+    G['flat'] = np.bincount(owner, found['area'] * (found['tilt'] < 0.09), len(G['houses'])) / np.maximum(whole, 0.01)
+    load_trees(more['trees'])
+
+
+def asphalt_tones(edges):
+    """Old asphalt is light, new asphalt is dark, some motorways are of concrete: five shades per street, alike along a street."""
+    chosen = [index for index, edge in enumerate(edges) if edge['rank'] >= 1 and edge['level'] >= 0 and edge['surface'] in ('asphalt', 'concrete')]
+    colours = ground.measure([edges[index]['axis'].buffer(min(edges[index]['half'] * 0.6, 2.5), cap_style='flat') for index in chosen], 'streets', most=40)
+    light = ground.light_of(colours)
+    # Streets in the shade of houses say nothing.
+    good = np.isfinite(light) & (light > 78)
+    usual = np.median(light[good])
+    value = np.full(len(edges), np.nan)
+    value[np.array(chosen)[good]] = light[good] / usual
+    around = defaultdict(list)
+    for (index, _), (other, _) in G['next'].items():
+        around[index].append(other)
+    for _ in range(3):
+        old = value.copy()
+        for index in chosen:
+            near = [old[other] for other in around.get(index, ()) if np.isfinite(old[other])]
+            if near:
+                value[index] = np.mean(near) if not np.isfinite(old[index]) else 0.5 * old[index] + 0.5 * np.mean(near)
+    steps = np.array([0.8, 0.9, 1.0, 1.1, 1.2])
+    return steps[np.abs(np.nan_to_num(value, nan=1.0)[:, None] - steps).argmin(axis=1)]
+
+
+def toned(use):
+    """Gives every area its measured colour, and fields the crop that they look like."""
+    chosen = [index for index, (_, surface, _) in enumerate(use) if surface in TONED or surface == 'farm']
+    colours = np.full((len(use), 3), np.nan, dtype=np.float32)
+    colours[chosen] = ground.measure([use[index][0] for index in chosen], 'use')
+    kinds = [surface for _, surface, _ in use]
+    for index in chosen:
+        if kinds[index] != 'farm':
+            continue
+        c = colours[index]
+        if not np.isfinite(c).all():
+            kinds[index] = 'field'
+            continue
+        green, warm, light = ground.green_of(c), c[0] - c[2], ground.light_of(c)
+        kinds[index] = 'meadow' if green > 24 and light < 128 else 'greens' if green > 12 else 'wheat' if warm > 34 and light > 118 else 'field'
+    kinds = np.array(kinds, dtype=object)
+    result = []
+    usual = {}
+    for name in set(kinds[chosen]):
+        mine = colours[kinds == name]
+        mine = mine[np.isfinite(mine).all(axis=1)]
+        if len(mine):
+            usual[name] = np.median(mine, axis=0)
+    G['usual'] = usual
+    print('usual colours', {name: [int(v) for v in colour] for name, colour in usual.items()}, flush=True)
+    for (shape, _, order), name, colour in zip(use, kinds, colours):
+        result.append((shape, name, order, tone_of(colour, usual[name]) if name in usual else 0))
+    return result
+
+
+def load_trees(mapped):
+    """Trees with their height and the width of their crown: those of the survey, and what people mapped beside them."""
+    file = os.path.join(CACHE, 'trees.npy')
+    trees = np.load(file) if os.path.exists(file) else np.zeros((0, 3), dtype=np.float32)
+    points = trees[:, :2]
+    G['surveyed'] = len(trees) > 0
+    from scipy.spatial import cKDTree
+    extra = np.array([(x, y, height, crown) for x, y, height, crown, _, _ in mapped], dtype=np.float32).reshape(-1, 4)
+    if len(trees):
+        away, _ = cKDTree(points).query(extra[:, :2], distance_upper_bound=4.5)
+        extra = extra[~np.isfinite(away)]
+        crowns = trees[:, 3] if trees.shape[1] > 3 else None
+        if crowns is None:
+            # Crowns of free trees are about half as wide as the tree is high; neighbours leave each other room.
+            near, _ = cKDTree(points).query(points, k=3, workers=4)
+            crowns = np.minimum(1.6 + 0.40 * trees[:, 2], np.maximum(near[:, 1] * 0.65 + near[:, 2] * 0.45, 2.6))
+        trees = np.column_stack((points, trees[:, 2], np.clip(crowns, 2.4, 20)))
+    else:
+        trees = np.zeros((0, 4), dtype=np.float32)
+    height = np.where(extra[:, 2] > 1, extra[:, 2], 8)
+    trees = np.concatenate((trees, np.column_stack((extra[:, :2], height, np.where(extra[:, 3] > 1, extra[:, 3], 5.5))))).astype(np.float32)
+    order = np.lexsort((trees[:, 1], np.floor(trees[:, 0] / 50)))
+    G['trees'] = trees[order]
+    G['tree_cells'] = np.floor(G['trees'][:, 0] / 50)
+    conifer = [(x, y) for x, y, _, _, leaf, genus in mapped if leaf == 'needleleaved' or genus in ('Pinus', 'Picea', 'Abies', 'Larix', 'Taxus', 'Thuja')]
+    G['conifers'] = STRtree(shapely.points(conifer)) if conifer else STRtree([])
+    print('trees', len(G['trees']), flush=True)
+
+
+def trees_in(x0, y0, x1, y1):
+    cells, trees = G['tree_cells'], G['trees']
+    found = []
+    for cell in range(math.floor(x0 / 50), math.floor(x1 / 50) + 1):
+        a, b = np.searchsorted(cells, (cell, cell + 1))
+        low, high = a + np.searchsorted(trees[a:b, 1], (y0, y1))
+        found.append(np.arange(low, high))
+    found = np.concatenate(found)
+    return found[(trees[found, 0] >= x0) & (trees[found, 0] < x1)]
+
+
+class Pack:
+    """Everything of one pack, before it is cut into tiles."""
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+        self.rect = box(x, y, x + PACK, y + PACK)
+        self.region = self.rect.buffer(45, join_style='mitre')
+        self.ground = []  # order, surface, level, kerbed, shape, tone
+        self.strokes = []  # style, level, line
+        self.symbols = []
+        self.cars = []
+        self.stripes = []
+        self.steps = []
+        self.islands = []
+        self.props = []
+        self.zones = defaultdict(list)
+        # Whether the survey knows every tree here.
+        self.planted = G['surveyed']
+
+    def near(self, tree):
+        return np.sort(tree.query(self.region, predicate='intersects'))
+
+    def add(self, order, surface, shape, level=0, kerbed=False, tone=0):
+        if not shape.is_empty:
+            self.ground.append((order, SURFACES.index(surface), level, kerbed, shape, tone))
+
+    def stroke(self, style, line, level=0):
+        for part in shapely.get_parts(line):
+            if part.geom_type == 'LineString' and part.length > 0.2:
+                self.strokes.append((STYLES.index(style), level, part))
+            elif part.geom_type in ('MultiLineString', 'GeometryCollection'):
+                self.stroke(style, part, level)
+
+
+def bake(place):
+    pack = Pack(*place)
+    file = os.path.join(CACHE, 'photo', f'{pack.x // PACK}_{pack.y // PACK}.jpg')
+    pack.look = ground.Look(pack.x // PACK, pack.y // PACK) if os.path.exists(file) else None
+    pack.houses = pack.near(G['house_tree'])
+    land(pack)
+    roads(pack)
+    yards(pack)
+    lots(pack)
+    streets.markings(pack, G, noise, ARROWS)
+    streets.parked(pack, G, noise)
+    rails(pack)
+    walls(pack)
+    pack.trees = plant(pack)
+    furnish.furnish(pack, G, noise)
+    return place, write(pack)
+
+
+def land(pack):
+    groups = {}
+    for index in pack.near(G['use_tree']):
+        shape, surface, order, tone = G['use'][index]
+        groups.setdefault((order, surface, tone), []).append(shape)
+    for index in pack.near(G['zones_tree']):
+        shape, name = G['zones'][index]
+        pack.zones[name].append(shape)
+    water = []
+    for (order, surface, tone), shapes in sorted(groups.items(), key=lambda item: (item[0][0], item[0][1])):
+        shape = shapes[0] if len(shapes) == 1 else union([part if part.is_valid else part.buffer(0) for part in shapes])
+        shape = shapely.intersection(shape if shape.is_valid else shape.buffer(0), pack.region)
+        if surface == 'water':
+            pack.add(order, 'shallows', shape, tone=tone)
+            pack.add(order + 0.1, 'water', shape.buffer(-1.6, quad_segs=2), tone=tone)
+            water.append(shape)
+        else:
+            pack.add(order, surface, shape, tone=tone)
+    streams = [G['streams'][index] for index in pack.near(G['streams_tree'])]
+    if streams:
+        pack.add(5.9, 'shallows', union([line.buffer(half, quad_segs=2) for line, half in streams]))
+    pack.water = union(water) if water else None
+    foam = []
+    for index in pack.near(G['weirs_tree']):
+        shape, tags = G['weirs'][index]
+        if tags.get('natural') == 'shoal':
+            pack.add(6.6, 'gravel', shape)
+        elif shape.geom_type == 'LineString':
+            foam.append(shape.buffer(2.6, **FLAT))
+        else:
+            foam.append(shape)
+    if foam and pack.water is not None:
+        pack.add(6.2, 'foam', union(foam).intersection(pack.water))
+    pack.register = defaultdict(list)
+    for index in pack.near(G['land_tree']):
+        kind, shape = G['land'][index]
+        pack.register[kind].append(shape)
+    space = [shape for kind in ('street', 'zone', 'square') for shape in pack.register[kind]]
+    if space:
+        whole = shapely.union_all([shapely.intersection(shape, pack.region) for shape in space], grid_size=0.01)
+        pack.space = union(polygons(whole.buffer(0.15, join_style='mitre').buffer(-0.15, join_style='mitre')))
+    else:
+        pack.space = EMPTY
+
+
+def yards(pack):
+    """Paved yards, car parks and station grounds as the photo shows them."""
+    if pack.look is None:
+        return
+    where = [shape for kind in YARDS for shape in pack.register[kind]]
+    if not where:
+        return
+    where = shapely.union_all([shapely.intersection(shape, pack.region) for shape in where], grid_size=0.02)
+    where = union(polygons(where.buffer(0.2, join_style='mitre').buffer(-0.2, join_style='mitre')))
+    hidden = [*G['houses'][pack.houses], pack.carriage]
+    found = ground.yards(pack.look, where, hidden)
+    rail = union([shape for shape in pack.register['rail']]).intersection(pack.region) if pack.register['rail'] else EMPTY
+    homes = union([shape for shape in pack.register['homes']]).intersection(pack.region) if pack.register['homes'] else EMPTY
+    covered = union([pack.carriage, pack.pavement])
+    for kind, shape in found.items():
+        if not covered.is_empty:
+            # Only what is well inside of a street; the exact edges are drawn above.
+            shape = shape.difference(covered.buffer(-0.6))
+        if kind == 'soil':
+            pack.add(0.6, 'dirt', shape)
+            continue
+        if not rail.is_empty:
+            pack.add(0.7, 'gravel', shape.intersection(rail))
+            shape = shape.difference(rail)
+        lived = shape.intersection(homes) if not homes.is_empty else EMPTY
+        rest = shape.difference(homes) if not homes.is_empty else shape
+        light = kind == 'light'
+        pack.add(0.8, 'paving' if light else 'setts', lived)
+        pack.add(0.8, 'concrete' if light else 'asphalt', rest, tone=0 if light else tone_of((1.06, 1.06, 1.06), 1))
+
+
+def corners(pack, near, shapes, surface, kerbed, shade):
+    """Rounded corners where streets meet: closing gaps narrower than the radius, but only near the junction."""
+    edges = G['edges']
+    position = {index: k for k, index in enumerate(near)}
+    found = defaultdict(list)
+    seen = set()
+    for index in near:
+        for key in (edges[index]['a'], edges[index]['b']):
+            if key in seen:
+                continue
+            seen.add(key)
+            arms = [index for index, _ in G['arms'][key]]
+            if len(arms) < 3 and not (len(arms) == 2 and (arms[0], 0) not in G['next'] and (arms[0], 1) not in G['next']):
+                continue
+            x, y = G['nodes'][key]
+            if not pack.region.contains(shapely.Point(x, y)):
+                continue
+            best = max(arms, key=lambda index: edges[index]['rank'])
+            top = edges[best]
+            here = top['level']
+            mine = [shapes[position[index]] for index in arms if index in position and edges[index]['level'] == here]
+            if len(mine) < 2:
+                continue
+            small = min(edges[index]['rank'] for index in arms)
+            radius = 9 if top['rank'] >= 5 and small >= 4 else 6 if top['rank'] >= 4 and small >= 2 else 4 if top['rank'] >= 1 and small >= 1 else 2
+            disc = shapely.Point(x, y).buffer(top['half'] + abs(top['off']) + radius + 5, quad_segs=4)
+            mixed = union(mine)
+            filled = mixed.intersection(disc).buffer(radius, quad_segs=4).buffer(-radius, quad_segs=4).difference(mixed)
+            if not filled.is_empty:
+                k = position.get(best)
+                if k is not None:
+                    found[here, surface[k], bool(kerbed[k]), shade[k]].append(filled)
+    return found
+
+
+def roads(pack):
+    edges = G['edges']
+    near = pack.near(G['tree'])
+    pack.near_edges = near
+    pack.decks, pack.tubes, pack.ups, pack.downs = [], [], [], []
+    pack.pavement = pack.front = pack.carriage = pack.main = EMPTY
+    pack.footways, pack.crossings = {}, []
+    lines, level, rank = G['lines'][near], G['level'][near], G['rank'][near]
+    surface = np.array([edges[index]['surface'] for index in near], dtype=object)
+    shade = G['shade'][near] if len(near) else np.zeros(0)
+    # Where people have the street to themselves, small roads look like the rest of the square.
+    walk = [shape for name in ('pedestrian', 'plaza') for shape in pack.zones.get(name, [])] + pack.register['zone']
+    kerbed = np.array([edges[index]['rank'] >= 1 and edges[index]['rank'] < 8 and any(walk_ in ('yes', 'separate') for walk_ in edges[index]['walks']) and edges[index]['town'] for index in near], dtype=bool)
+    if walk and len(near):
+        zone = union([shape.buffer(0) for shape in walk])
+        inside = shapely.length(shapely.intersection(lines, zone)) > shapely.length(lines) * 0.5
+        calm = inside & (rank <= 2) & (level == 0)
+        surface[calm] = 'paving'
+        kerbed &= ~calm
+    shapes = np.array([streets.asphalt(G, index) for index in near], dtype=object)
+    round_ = corners(pack, near, shapes, surface, kerbed, shade) if len(near) else {}
+    here = level == 0
+    small = here & (rank == 0)
+    if here.any():
+        filled = [shape for (lvl, *_), list_ in round_.items() if lvl == 0 for shape in list_]
+        pack.main = union(list(shapes[here & (rank > 0)]))
+        pack.carriage = union([*shapes[here], *filled])
+        pack.roadway = union([*shapes[here & ~small], *filled])
+    else:
+        pack.roadway = EMPTY
+    for lvl in (0, 1, -1):
+        base = {0: 7, 1: 20, -1: 40}[lvl]
+        groups = defaultdict(list)
+        for k in np.flatnonzero(level == lvl):
+            groups[surface[k], bool(kerbed[k]), shade[k] if surface[k] in ('asphalt', 'concrete') else 1.0].append(shapes[k])
+        for (at, name, main, tint), list_ in round_.items():
+            if at == lvl:
+                groups[name, main, tint if name in ('asphalt', 'concrete') else 1.0] += list_
+        order = ['dirt', 'grass', 'sand', 'gravel', 'paving', 'setts', 'cobble', 'concrete', 'asphalt']
+        # Major roads lie above minor ones, so that their paint and their kerb stay whole.
+        for (name, main, tint), list_ in groups.items():
+            pack.add(base + 0.1 * order.index(name) + (2 if main else 0) + tint * 0.01, name, union(list_).simplify(0.05), lvl, main or (name == 'cobble' and lvl == 0), tone_of((tint,) * 3, 1, 1) if tint != 1 else 0)
+    walks, verge = streets.pavements(pack, G)
+    # Small roads that lead across the pavement do not interrupt it.
+    pack.pavement = walks
+    pack.add(8, 'pavement', walks, 0)
+    if math.hypot(pack.x + PACK / 2, pack.y + PACK / 2) < 5600:
+        pack.front = walks.buffer(-1.3).buffer(1.3, quad_segs=2).intersection(shapely.Point(0, 0).buffer(4300))
+    bridges(pack, near, shapes, round_)
+    tubes(pack, near)
+    paths(pack)
+
+
+def stretched(line, more):
+    """The line, longer at both ends."""
+    c = shapely.get_coordinates(line)
+    if len(c) < 2:
+        return line
+
+    def out(a, b):
+        d = math.dist(a, b) or 1
+        return (a[0] + (a[0] - b[0]) / d * more, a[1] + (a[1] - b[1]) / d * more)
+    return shapely.LineString([out(c[0], c[1]), *c, out(c[-1], c[-2])])
+
+
+def bridges(pack, near, shapes, round_):
+    """Decks with the outline that was mapped, parapets along their sides, and the ways onto them."""
+    edges = G['edges']
+    level = G['level'][near]
+    here = np.flatnonzero(level == 1)
+    paths_ = [G['paths'][index] for index in pack.near(G['paths_tree']) if G['paths'][index]['level'] == 1]
+    rails_ = [item for name in ('rails', 'trams') for index in pack.near(G[name + '_tree']) for item in [G[name][index]] if item['level'] >= 1]
+    carried = [(edges[near[k]]['axis'], edges[near[k]]['half'], 'road') for k in here] + [(path['line'], path_width(path) / 2, 'path') for path in paths_] + [(rail['line'], 1.7, 'rail') for rail in rails_]
+    if not carried:
+        return
+    tree = STRtree([line for line, _, _ in carried])
+    covered = []
+    openings = [stretched(line, 4).buffer(max(half - 0.25, 0.6), **FLAT) for line, half, _ in carried]
+    for index in pack.near(G['bridges_tree']):
+        outline, tags = G['bridges'][index]
+        outline = outline if outline.is_valid else outline.buffer(0)
+        on = [k for k in tree.query(outline, predicate='intersects') if carried[k][0].intersection(outline).length > min(4, carried[k][0].length * 0.4)]
+        if not on:
+            continue
+        kinds = {carried[k][2] for k in on}
+        surface = 'gravel' if kinds == {'rail'} else 'deck'
+        pack.add(19 if surface == 'deck' else 19.1, surface, outline, 1)
+        covered.append(outline)
+    known = union(covered) if covered else EMPTY
+    lone = []
+    for line, half, kind in carried:
+        if known.is_empty or line.intersection(known).length < 0.6 * line.length:
+            wide = half + (1.4 if kind == 'road' else 0.35 if kind == 'path' else 0.6)
+            lone.append(line.buffer(wide, **FLAT))
+            pack.add(19, 'gravel' if kind == 'rail' else 'deck', lone[-1], 1)
+    whole = union([known, *lone])
+    pack.decks.append(whole)
+    # Pavements beside the roads on it.
+    main = union([shapes[k] for k in here] + [shape for (lvl, *_), list_ in round_.items() if lvl == 1 for shape in list_])
+    if not main.is_empty:
+        beside = union([edges[near[k]]['axis'].buffer(edges[near[k]]['half'] + 5, **FLAT) for k in here if edges[near[k]]['town'] and 2 <= edges[near[k]]['rank'] < 8]).intersection(whole).difference(main)
+        pack.add(19.5, 'pavement', beside, 1)
+    # Paint and asphalt of a street end where its bridge does.
+    pack.ground = [item if item[2] != 1 or item[0] < 20 else (*item[:4], item[4].intersection(whole.buffer(0.3)), item[5]) for item in pack.ground]
+    for k in here:
+        edge = edges[near[k]]
+        for key in (edge['a'], edge['b']):
+            for index, end in G['arms'][key]:
+                other = edges[index]
+                if other['level'] == 0:
+                    line = other['axis'] if end == 0 else shapely.reverse(other['axis'])
+                    pack.ups.append(substring(line, 0, 10).buffer(other['half'] + 0.4, **FLAT))
+    for path in paths_:
+        c = shapely.get_coordinates(path['line'])
+        for a, b in ((c[0], c[1]), (c[-1], c[-2])):
+            d = math.dist(a, b) or 1
+            pack.ups.append(shapely.LineString([a, (a[0] - (b[0] - a[0]) / d * 5, a[1] - (b[1] - a[1]) / d * 5)]).buffer(path_width(path) / 2 + 0.2, **FLAT))
+    sides = whole.buffer(-0.12, join_style='mitre').boundary.difference(union(openings))
+    pack.stroke('parapet', sides, 1)
+
+
+def tubes(pack, near):
+    """Tunnels and the ways into them."""
+    edges = G['edges']
+    here = np.flatnonzero(G['level'][near] == -1)
+    for k in here:
+        edge = edges[near[k]]
+        pack.tubes.append(edge['axis'].buffer(edge['half'] + 0.6, **ROUND))
+        for key in (edge['a'], edge['b']):
+            for index, end in G['arms'][key]:
+                other = edges[index]
+                if other['level'] == 0:
+                    line = other['axis'] if end == 0 else shapely.reverse(other['axis'])
+                    pack.downs.append(substring(line, 0, 10).buffer(other['half'] + 0.3, **FLAT))
+    tube = union(pack.tubes) if pack.tubes else EMPTY
+    if tube.is_empty:
+        return
+    mouths = union(pack.downs) if pack.downs else EMPTY
+    # A tube ends with a straight edge where daylight begins.
+    tube = tube.difference(mouths) if not mouths.is_empty else tube
+    pack.tubes = [tube]
+    pack.stroke('tunnel_wall', tube.boundary.difference(mouths.buffer(0.3)), -1)
+    pack.stroke('portal', tube.boundary.intersection(mouths.buffer(0.3)), 0)
+    pack.add(39, 'concrete', tube, -1)
+
+
+def path_width(path):
+    return path['width'] if path['width'] and 0.6 < path['width'] < 9 else PATHS.get(path['kind'], 1.8) + (1.0 if path['shared'] else 0)
+
+
+def paths(pack):
+    groups = defaultdict(list)
+    pads = []
+    for index in pack.near(G['paths_tree']):
+        path = G['paths'][index]
+        if path['sub'] in ('crosswalk', 'cycle_crossing'):
+            pack.crossings.append(path)
+            if path['level'] == 0:
+                continue
+        name = {'gravel': 'gravel', 'fine_gravel': 'gravel', 'compacted': 'gravel', 'pebblestone': 'gravel', 'dirt': 'dirt', 'ground': 'dirt', 'earth': 'dirt', 'unpaved': 'gravel', 'paving_stones': 'paving', 'sett': 'setts',
+                'cobblestone': 'cobble', 'asphalt': 'asphalt', 'paved': 'asphalt', 'concrete': 'concrete', 'metal': 'concrete', 'wood': 'dirt', 'grass': 'grass'}.get(path['surface'])
+        if path['kind'] == 'steps':
+            name = 'paving'
+        elif path['kind'] == 'platform':
+            pads.append(path['line'].buffer(path_width(path) / 2, **FLAT))
+            continue
+        elif name is None:
+            name = 'asphalt' if path['kind'] == 'cycleway' or path['sub'] == 'sidewalk' else 'gravel' if path['kind'] == 'footway' else 'dirt'
+        if name in ('grass',):
+            continue
+        groups[path['level'], name, path['kind'] == 'cycleway'].append(path['line'].buffer(path_width(path) / 2, **ROUND))
+    order = {'dirt': 0, 'gravel': 1, 'concrete': 2, 'setts': 3, 'cobble': 4, 'paving': 5, 'asphalt': 6}
+    for (lvl, name, cycle), shapes in groups.items():
+        shape = union(shapes).simplify(0.06)
+        if lvl == 0:
+            pack.footways[name, cycle] = shape
+            # On pavements and squares only cycle paths stand out.
+            covered = [] if cycle else [pack.pavement]
+            if name != 'gravel':
+                covered += [part.buffer(0) for zone in ('pedestrian', 'plaza') for part in pack.zones.get(zone, [])]
+            covered = [part for part in covered if not part.is_empty]
+            shape = shape.difference(union(covered)) if covered else shape
+            if cycle:
+                shape = shape.difference(pack.roadway)
+        # Cycle paths on a pavement are drawn above it.
+        pack.add((8.5 if cycle else 6.5 + order[name] * 0.01) if lvl == 0 else 21.5, name, shape, lvl, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else 0)
+    # Cycle tracks that belong to a street and have no line of their own.
+    lanes = []
+    for index in pack.near_edges:
+        edge = G['edges'][index]
+        if edge['level'] != 0 or edge['rank'] < 2:
+            continue
+        for side, (_, _, track) in enumerate(edge['bikes']):
+            if track:
+                at = edge['off'] + (edge['half'] + 0.55 if side else -edge['half'] - 2.15)
+                lanes.append(streets.ribbon(edge['line'], at, at + 1.6, edge['clear'][0], edge['line'].length - edge['clear'][1]))
+    if lanes:
+        pack.add(8.6, 'asphalt', union(lanes).intersection(pack.pavement), 0, tone=tone_of((1.12, 1.12, 1.12), 1))
+    for index in pack.near(G['platforms_tree']):
+        shape, tags = G['platforms'][index]
+        pads.append(shape if shape.is_valid else shape.buffer(0))
+        pack.zones['platform'].append(shape)
+    if pads:
+        pack.add(8.8, 'pavement', union(pads).difference(pack.roadway) if not pack.roadway.is_empty else union(pads), 0, True)
+    for index in pack.near(G['islands_tree']):
+        pack.islands.append(G['islands'][index][0])
+
+
+def lots(pack):
+    """Car parks along their aisles, single spaces, and strips beside the street."""
+    edges = G['edges']
+    near = pack.near_edges
+    pack.strips = [G['strips'][index][0] for index in pack.near(G['strips_tree'])]
+    if pack.strips:
+        shape = union([strip if strip.is_valid else strip.buffer(0) for strip in pack.strips])
+        pack.add(8.7, 'setts', shape.difference(pack.roadway) if not pack.roadway.is_empty else shape)
+    lots_ = [G['lots'][index] for index in pack.near(G['lots_tree'])]
+    houses_ = STRtree(G['houses'][pack.houses]) if len(pack.houses) else None
+    taken = [G['spaces'][index] for index in pack.near(G['spaces_tree'])]
+    if lots_:
+        area = union([lot.buffer(0) for lot in lots_])
+        shapely.prepare(area)
+        lines, places = [], []
+        for index in near:
+            edge = edges[index]
+            if edge['kind'] not in ('parking_aisle', 'service', 'driveway') or edge['level'] != 0 or not area.intersects(edge['line']):
+                continue
+            line, half = edge['line'], max(edge['half'], 2.7)
+            for side in (1, -1):
+                count = int((line.length - 3) // 2.5)
+                for k in range(count):
+                    s = 1.5 + 2.5 * k
+                    p, q = line.interpolate(s), line.interpolate(s + 2.5)
+                    d = math.dist(p.coords[0], q.coords[0])
+                    if d < 2.3:
+                        continue
+                    fx, fy = (q.x - p.x) / d, (q.y - p.y) / d
+                    rx, ry = -fy * side, fx * side
+                    lines.append([(p.x + rx * a + fx * b, p.y + ry * a + fy * b) for a, b in ((half, 0), (half + 5, 0), (half + 5, 2.5), (half, 2.5))])
+                    places.append((p.x + rx * (half + 2.4) + fx * 1.25, p.y + ry * (half + 2.4) + fy * 1.25, math.atan2(ry, rx)))
+        if lines:
+            boxes = shapely.polygons(np.array(lines))
+            inner = shapely.buffer(boxes, -0.35)
+            good = shapely.contains(area, inner)
+            good[STRtree(G['lines'][near]).query(inner, predicate='dwithin', distance=0.9)[0]] = False
+            if houses_ is not None:
+                good[houses_.query(inner, predicate='intersects')[0]] = False
+            if taken:
+                good[STRtree(taken).query(inner, predicate='intersects')[0]] = False
+            order = np.flatnonzero(good)
+            pairs = STRtree(inner[order]).query(inner[order], predicate='intersects') if len(order) else [[], []]
+            for i, j in zip(*pairs):
+                if i > j and good[order[j]]:
+                    good[order[i]] = False
+            for k in np.flatnonzero(good):
+                pack.stroke('bay', shapely.LineString([lines[k][0], lines[k][1]]))
+                pack.stroke('bay', shapely.LineString([lines[k][3], lines[k][2]]))
+                x, y, angle = places[k]
+                if noise(x, y) < 0.55:
+                    pack.cars.append((x, y, angle if noise(y, x) < 0.7 else angle + math.pi))
+    for space in taken:
+        pack.stroke('bay', space.boundary)
+        rect = shapely.get_coordinates(space.minimum_rotated_rectangle)
+        if len(rect) < 5 or not 9 < space.area < 26:
+            continue
+        a, b, c = rect[:3]
+        if math.dist(a, b) < math.dist(b, c):
+            a, b, c = b, c, rect[3]
+        x, y = rect[:4].mean(axis=0)
+        if noise(x, y) < 0.6:
+            pack.cars.append((x, y, math.atan2(b[1] - a[1], b[0] - a[0])))
+
+
+def rails(pack):
+    """Railway on ballast, trams in whatever really lies between their rails: grass, paving or the asphalt of the street."""
+    beds = {0: [], 1: []}
+    for index in pack.near(G['rails_tree']):
+        rail = G['rails'][index]
+        level = min(rail['level'], 1)
+        beds[level].append(rail['line'])
+        pack.stroke('rail_metre' if rail['gauge'] < 1.1 else 'rail', rail['line'], level)
+        if rail['wire'] and rail['service'] not in ('yard', 'spur'):
+            pack.stroke('wire', rail['line'], level)
+    if beds[0]:
+        pack.add(6.3, 'gravel', union([line.buffer(2.0, **ROUND) for line in beds[0]]).buffer(1.2).buffer(-1.2).simplify(0.08))
+    if beds[1]:
+        pack.add(21.2, 'gravel', union([line.buffer(1.8, **FLAT) for line in beds[1]]).buffer(1).buffer(-1), 1)
+    ground_ = defaultdict(list)
+    open_ = pack.roadway.buffer(-0.4) if not pack.roadway.is_empty else EMPTY
+    for index in pack.near(G['trams_tree']):
+        tram = G['trams'][index]
+        level = min(tram['level'], 1)
+        line, metre = tram['line'], tram['gauge'] < 1.1
+        pack.stroke('wire', line, level)
+        if level or pack.look is None:
+            pack.stroke('tram_metre' if metre else 'tram', line, level)
+            continue
+        for free, inside in ((line.difference(open_), False), (line.intersection(open_), True)):
+            for part in shapely.get_parts(free):
+                if part.geom_type != 'LineString' or part.length < 0.1:
+                    continue
+                if inside:
+                    pack.stroke('tram_metre' if metre else 'tram', part, 0)
+                    continue
+                count = max(round(part.length / 12), 1)
+                for k in range(count):
+                    piece = substring(part, k / count, (k + 1) / count, normalized=True)
+                    c = pack.look.at([piece.interpolate(share, normalized=True).coords[0] for share in (0.1, 0.3, 0.5, 0.7, 0.9)])
+                    c = np.median(c, axis=0)
+                    green, light, warm = ground.green_of(c), ground.light_of(c), c[0] - c[2]
+                    name = 'grass' if green > 9 else 'gravel' if warm > 14 and light < 135 or tram['speed'] >= 70 else 'pavement' if light > 128 else 'asphalt'
+                    ground_[name].append(piece.buffer(1.65 if not metre else 1.5, **ROUND))
+                    pack.stroke(('rail' if name == 'gravel' else 'tram') + ('_metre' if metre else ''), piece, 0)
+    for k, (name, shapes) in enumerate(sorted(ground_.items())):
+        shape = union(shapes).buffer(0.9).buffer(-0.9).simplify(0.08)
+        pack.add(8.2 + 0.01 * k, name, shape.difference(pack.roadway) if not pack.roadway.is_empty else shape)
+
+
+def walls(pack):
+    open_ = [pack.carriage.buffer(0.4)] + [shape.buffer(0.2) for shape in pack.footways.values()]
+    gaps = union([shape for shape in open_ if not shape.is_empty])
+    shapely.prepare(gaps)
+    for index in pack.near(G['walls_tree']):
+        line, style = G['walls'][index]
+        pack.stroke(style, line.difference(gaps) if gaps.intersects(line) else line)
+    # Barriers beside motorways, open where slip roads leave.
+    edges = G['edges']
+    chosen = [index for index in pack.near_edges if edges[index]['rank'] >= 8 and edges[index]['level'] == 0]
+    if chosen:
+        whole = union([streets.asphalt(G, index).buffer(0.75, join_style='mitre') for index in chosen])
+        others = union([edges[index]['axis'].buffer(edges[index]['half'] + 0.6, **ROUND) for index in pack.near_edges if edges[index]['level'] == 0 and edges[index]['rank'] < 8])
+        decks = union(pack.decks) if pack.decks else EMPTY
+        for part in polygons(whole):
+            pack.stroke('guard', shapely.simplify(part.boundary.difference(others).difference(pack.rect.buffer(44).boundary.buffer(2)).difference(decks.buffer(-0.5)), 0.05))
 
 
 def tunnels(edges, arms):
@@ -242,7 +847,7 @@ def tunnels(edges, arms):
         outside = [(index, end) for index, end in list_ if edges[index]['level'] >= 0]
         if inside and outside:
             index, end = max(outside, key=lambda arm: edges[arm[0]]['half'])
-            line = edges[index]['line']
+            line = edges[index]['axis']
             away = min(9, line.length * 0.8)
             point = line.interpolate(away if end == 0 else line.length - away)
             mouths[key] = (point.x, point.y)
@@ -270,547 +875,184 @@ def tunnels(edges, arms):
     return links
 
 
-class Pack:
-    """Everything of one pack, before it is cut into tiles."""
-
-    def __init__(self, x, y):
-        self.x, self.y = x, y
-        self.rect = box(x, y, x + PACK, y + PACK)
-        self.region = self.rect.buffer(45, join_style='mitre')
-        self.ground = []  # order, surface, level, kerbed, shape
-        self.strokes = []  # style, level, line
-        self.symbols = []
-        self.cars = []
-        self.stripes = []
-        self.props = []
-        self.zones = defaultdict(list)
-
-    def near(self, tree):
-        return np.sort(tree.query(self.region, predicate='intersects'))
-
-    def add(self, order, surface, shape, level=0, kerbed=False):
-        if not shape.is_empty:
-            self.ground.append((order, SURFACES.index(surface), level, kerbed, shape))
-
-    def stroke(self, style, line, level=0):
-        for part in shapely.get_parts(line):
-            if part.geom_type == 'LineString' and part.length > 0.2:
-                self.strokes.append((STYLES.index(style), level, part))
-
-
-def bake(place):
-    pack = Pack(*place)
-    land(pack)
-    roads(pack)
-    lots(pack)
-    markings(pack)
-    rails(pack)
-    walls(pack)
-    furnish.furnish(pack, G, noise)
-    return place, write(pack)
-
-
-def land(pack):
-    use = [G['use'][index] for index in pack.near(G['use_tree'])]
-    use.sort(key=lambda item: item[2])
-    groups = {}
-    for shape, surface, order, name in use:
-        groups.setdefault((order, surface), []).append(shape)
-        pack.zones[name].append(shape)
-    # Dense blocks have paved yards.
-    houses_ = pack.near(G['house_tree'])
-    dense = [G['blocks'][index] for index in pack.near(G['blocks_tree'])]
-    if dense:
-        pack.add(0.5, 'concrete', unary_union(dense).buffer(6).buffer(-6))
-    for (order, surface), shapes in groups.items():
-        shape = unary_union([part if part.is_valid else part.buffer(0) for part in shapes])
-        if surface == 'water':
-            pack.add(order, 'shallows', shape)
-            pack.add(order + 0.1, 'water', shape.buffer(-1.6, quad_segs=2))
-            pack.water = shape
-        else:
-            pack.add(order, surface, shape)
-    streams = [G['streams'][index] for index in pack.near(G['streams_tree'])]
-    if streams:
-        pack.add(5.9, 'shallows', unary_union([line.buffer(half, quad_segs=2) for line, half in streams]))
-    pack.houses = houses_
-
-
-def fronts(pack, ring, lines, wide):
-    """In the inner city people walk on slabs right up to the houses: whatever narrow strip is left between them and the pavement."""
-    near = [k for k in np.flatnonzero(wide) if math.hypot(*G['middle'][pack.near_edges[k]]) < 4200]
-    houses_ = [G['houses'][index] for index in pack.houses if math.hypot(*shapely.get_coordinates(shapely.centroid(G['houses'][index]))[0]) < 4400]
-    if not near or not houses_:
-        return shapely.Polygon()
-    reach = 7
-    close = unary_union(shapely.buffer(lines[near], 22, quad_segs=2))
-    walls_ = unary_union([shape for shape in houses_ if shape.intersects(close)])
-    front = unary_union([ring, walls_]).buffer(reach, join_style='mitre').buffer(-reach, join_style='mitre').difference(walls_).intersection(close)
-    front = front.buffer(-0.3).buffer(0.35, quad_segs=2)
-    pack.add(6.4, 'pavement', front)
-    return front
-
-
-def roads(pack):
-    edges = G['edges']
-    near = pack.near(G['tree'])
-    pack.near_edges = near
-    lines, half, level, rank = G['lines'][near], G['half'][near], G['level'][near], G['rank'][near]
-    pave = G['pave'][near]
-    kind = np.array([edges[index]['kind'] for index in near])
-    surface = np.array([edges[index]['surface'] for index in near])
-    # Where people have the street to themselves, small roads look like the rest of the square.
-    walk = [shape for name in ('pedestrian', 'plaza') for shape in pack.zones.get(name, [])]
-    if walk and len(near):
-        zone = unary_union([shape.buffer(0) for shape in walk])
-        inside = shapely.length(shapely.intersection(lines, zone)) > shapely.length(lines) * 0.5
-        calm = inside & (rank <= 2) & (level == 0)
-        surface[calm] = 'paving'
-        pave = np.where(calm, 0, pave)
-    buffers = shapely.buffer(lines, half, **ROUND) if len(near) else np.array([])
-    kerbed = pave > 0
-    pack.decks, pack.tubes, pack.ups, pack.downs = [], [], [], []
-    pack.under = []
-    pack.pavement = pack.front = shapely.Polygon()
-
-    # Rounded corners where streets meet: closing gaps narrower than the radius, but only near the junction.
-    position = {index: k for k, index in enumerate(near)}
-    corners = defaultdict(list)
-    seen = set()
-    for index in near:
-        for key in (edges[index]['a'], edges[index]['b']):
-            if key in seen:
+def links(pack, deck):
+    """Ways of the ground below a deck."""
+    found = []
+    if not deck.is_empty:
+        for index in pack.near_edges:
+            edge = G['edges'][index]
+            if edge['level'] != 0 or not edge['axis'].intersects(deck):
                 continue
-            seen.add(key)
-            arms = [index for index, _ in G['arms'][key]]
-            if len(arms) < 3 and not (len(arms) == 2 and abs(edges[arms[0]]['half'] - edges[arms[1]]['half']) > 0.3):
-                continue
-            x, y = G['nodes'][key]
-            if not pack.region.contains(shapely.Point(x, y)):
-                continue
-            best = max(arms, key=lambda index: edges[index]['rank'])
-            top = edges[best]
-            here = top['level']
-            shapes = [buffers[position[index]] for index in arms if index in position and edges[index]['level'] == here]
-            if len(shapes) < 2:
-                continue
-            radius = 6 if top['rank'] >= 4 else 4 if top['rank'] >= 1 else 2
-            disc = shapely.Point(x, y).buffer(top['half'] + radius + 5, quad_segs=4)
-            mixed = unary_union(shapes)
-            local = mixed.intersection(disc)
-            filled = local.buffer(radius, quad_segs=4).buffer(-radius, quad_segs=4).difference(mixed)
-            if not filled.is_empty:
-                k = position.get(best)
-                corners[here, top['surface'] if k is None else surface[k], (edges[best]['pave'] if k is None else pave[k]) > 0].append(filled)
-
-    for lvl in (0, 1, -1):
-        here = level == lvl
-        if not here.any():
-            continue
-        base = {0: 7, 1: 20, -1: 40}[lvl]
-        for k, name in enumerate(('dirt', 'gravel', 'paving', 'setts', 'asphalt')):
-            for main in (False, True):
-                chosen = here & (surface == name) & (kerbed == main)
-                shapes = list(buffers[chosen]) + corners.get((lvl, name, main), [])
-                if shapes:
-                    shape = unary_union(shapes).simplify(0.06)
-                    pack.add(base + 0.1 * k + (2 if main else 0), name, shape, lvl, main or (name == 'setts' and lvl == 0))
-        wide = here & kerbed
-        if wide.any():
-            ring = unary_union(shapely.buffer(lines[wide], half[wide] + pave[wide], **ROUND)).buffer(2, quad_segs=2).buffer(-2, quad_segs=2).simplify(0.08)
-            pack.add(base + 1, 'pavement', ring, lvl)
-            if lvl == 0:
-                pack.front = fronts(pack, ring, lines, wide)
-                pack.pavement = unary_union([ring, pack.front])
-    ground = level == 0
-    pack.carriage = unary_union(list(buffers[ground]) + [shape for (lvl, _, _), list_ in corners.items() if lvl == 0 for shape in list_]) if ground.any() else shapely.Polygon()
-    pack.main = unary_union(list(buffers[ground & (rank > 0)])) if (ground & (rank > 0)).any() else shapely.Polygon()
-
-    # Decks, tubes and the ways onto them.
-    for lvl, areas, entries, extra in ((1, pack.decks, pack.ups, 0.4), (-1, pack.tubes, pack.downs, 0.3)):
-        here = np.flatnonzero(level == lvl)
-        for k in here:
-            areas.append(shapely.buffer(lines[k], half[k] + pave[k] + extra, **FLAT))
-            edge = edges[near[k]]
-            for key in (edge['a'], edge['b']):
-                arms = [(index, end) for index, end in G['arms'][key] if edges[index]['level'] == 0]
-                if not arms and lvl == 1 and len(G['arms'][key]) == 1:
+            line = edge['axis']
+            for part in shapely.get_parts(line.intersection(deck)):
+                if part.geom_type != 'LineString':
                     continue
-                for index, end in arms:
-                    other = edges[index]
-                    line = other['line'] if end == 0 else shapely.reverse(other['line'])
-                    entries.append(substring(line, 0, 10).buffer(other['half'] + (other['pave'] if lvl == 1 else 0) + extra, **FLAT))
-                    # A joint in the middle of the deck would leave a gap at the bend.
-                areas.append(shapely.Point(G['nodes'][key]).buffer(half[k] * 0.98, quad_segs=3)) if not arms else None
-        areas += [shape for (at, _, _), list_ in corners.items() if at == lvl for shape in list_]
-        # The rounded ends of a road up here would lie across the one that leads on.
-        if areas:
-            whole = unary_union(areas)
-            pack.ground = [item if item[2] != lvl else (*item[:4], item[4].intersection(whole)) for item in pack.ground]
-    road_decks = unary_union(pack.decks) if pack.decks else shapely.Polygon()
-    if not road_decks.is_empty:
-        sides = road_decks.boundary.difference(unary_union(pack.ups).buffer(0.3)) if pack.ups else road_decks.boundary
-        pack.stroke('parapet', sides, 1)
-    tube = unary_union(pack.tubes) if pack.tubes else shapely.Polygon()
-    if not tube.is_empty:
-        mouths = unary_union(pack.downs) if pack.downs else shapely.Polygon()
-        pack.stroke('tunnel_wall', tube.boundary.difference(mouths.buffer(0.3)), -1)
-        pack.stroke('portal', tube.boundary.intersection(mouths.buffer(0.3)), 0)
-        pack.add(39, 'concrete', tube, -1)
-
-    paths = [G['paths'][index] for index in pack.near(G['paths_tree'])]
-    pack.crossings = []
-    groups = defaultdict(list)
-    for path in paths:
-        if path['sub'] in ('crosswalk', 'cycle_crossing'):
-            pack.crossings.append(path)
-            continue
-        width = path['width'] if path['width'] and 0.6 < path['width'] < 8 else PATHS[path['kind']]
-        name = {'gravel': 'gravel', 'dirt': 'dirt', 'unpaved': 'gravel', 'paving_stones': 'paving', 'paved': 'pavement', 'metal': 'concrete'}.get(path['surface'])
-        if path['kind'] == 'cycleway':
-            name = 'cycle' if name in (None, 'pavement', 'paving') else name
-        elif path['kind'] == 'steps':
-            name = 'paving'
-        elif name is None:
-            name = 'gravel' if path['kind'] == 'footway' else 'dirt'
-        shape = path['line'].buffer(width / 2, **ROUND)
-        groups[path['level'], name].append(shape)
-        if path['level'] == 1:
-            pack.decks.append(path['line'].buffer(width / 2 + 0.2, **FLAT))
-            for end in (0, 1):
-                ends = shapely.get_coordinates(path['line'])
-                a, b = (ends[0], ends[1]) if end == 0 else (ends[-1], ends[-2])
-                d = math.dist(a, b) or 1
-                out = (a[0] - (b[0] - a[0]) / d * 5, a[1] - (b[1] - a[1]) / d * 5)
-                pack.ups.append(shapely.LineString([a, out]).buffer(width / 2 + 0.2, **FLAT))
-    order = {'dirt': 0, 'gravel': 1, 'pavement': 2, 'paving': 3, 'concrete': 4, 'cycle': 5}
-    pack.footways = {}
-    for (lvl, name), shapes in groups.items():
-        shape = unary_union(shapes).simplify(0.06)
-        whole = shape
-        if lvl == 0:
-            # On pavements and squares only cycle paths stand out.
-            covered = [] if name == 'cycle' else [pack.pavement]
-            if name != 'gravel':
-                covered += [part.buffer(0) for zone in ('pedestrian', 'plaza', 'platform') for part in pack.zones.get(zone, [])]
-            shape = shape.difference(unary_union(covered)) if covered else shape
-        # Cycle paths on a pavement are drawn above it.
-        pack.add((8.5 if name == 'cycle' else 6.5 + order[name] * 0.01) if lvl == 0 else 21.5, name, shape, lvl)
-        if lvl == 0:
-            pack.footways[name] = whole
+                c = shapely.get_coordinates(part)
+                s, t = sorted((line.project(shapely.Point(c[0])), line.project(shapely.Point(c[-1]))))
+                a, b = line.interpolate(max(s - 4, 0)), line.interpolate(min(t + 4, line.length))
+                if t - s > 2:
+                    found.append((a.x, a.y, b.x, b.y, t - s + 8, edge['half']))
+    found += [(ax, ay, bx, by, length, 3) for ax, ay, bx, by, length in G['tunnels'] if pack.rect.contains(shapely.Point(ax, ay))]
+    return found
 
 
-def markings(pack):
+def open_houses(pack):
+    """What nobody can drive through: the walls, open where a street leads through a house. Its roof stays whole."""
+    shapes = G['houses'][pack.houses].copy()
+    if len(shapes) == 0:
+        return shapes
+    tree = STRtree(shapes)
     edges = G['edges']
-    near = pack.near_edges
-    if len(near) == 0:
-        return
-    chosen = [index for index in near if edges[index]['rank'] >= 3 and not (edges[index]['rank'] == 3 and edges[index]['pave'] > 0)]
-    lines = [G['lines'][index] for index in near]
-    tree = STRtree(lines)
-    built = unary_union([shape for name in ('residential', 'commercial', 'industrial', 'retail') for shape in pack.zones.get(name, [])])
-    shapely.prepare(built)
-    crossings = []
-    for index in chosen:
-        edge = edges[index]
-        line, length, level = edge['line'], edge['line'].length, edge['level']
-        rank, half = edge['rank'], edge['half']
-        if edge['control'][0] == 6 or edge['control'][1] == 6:
-            if length < 28:
-                continue
-        real = [len(G['arms'][key]) > 2 for key in (edge['a'], edge['b'])]
-        start = edge['clear'][0] + 0.8 if real[0] and edge['control'][0] != 3 and edge['kind'] != 'motorway' else 0
-        controlled = real[1] and edge['control'][1] in (1, 2, 4)
-        end = length - (edge['stop'][1] if controlled else edge['clear'][1] + 0.8 if real[1] and edge['control'][1] != 3 and edge['kind'] != 'motorway' else 0)
-        back = edge['stop'][0] if real[0] and edge['control'][0] in (1, 2, 4) and not edge['oneway'] else start
-        if end - start < 4:
-            continue
-        # Lines of a road end where another carriageway runs into it.
-        others = [G['lines'][near[k]].buffer(edges[near[k]]['half'] - 0.2, **FLAT) for k in tree.query(line, predicate='dwithin', distance=half + 8)
-                  if near[k] != index and edges[near[k]]['level'] == level and edges[near[k]]['rank'] >= min(rank, 8) - (1 if rank >= 8 else 0)
-                  and not goes_on(edge, edges[near[k]])]
-        hole = unary_union(others) if others else None
-
-        def mark(style, offset, low, high):
-            if high - low < 1:
-                return
-            piece = substring(line, low, high)
-            if offset:
-                piece = shapely.offset_curve(piece, offset, quad_segs=2)
-                if offset < 0 and piece.geom_type == 'LineString' and piece.length > 0:
-                    first = shapely.get_coordinates(piece)[0]
-                    if math.dist(first, line.interpolate(low).coords[0]) > math.dist(first, line.interpolate(high).coords[0]):
-                        piece = shapely.reverse(piece)
-            if hole is not None:
-                piece = piece.difference(hole)
-            pack.stroke(style, piece, level)
-
-        lane, lanes = edge['lane'], edge['lanes']
-        motorway = rank >= 8
-        town = built.intersects(line) or edge['pave'] > 0
-        if edge['oneway']:
-            wide = min(lane, (2 * half - 0.4) / max(lanes, 1))
-            left = -wide * lanes / 2
-            if motorway or not town:
-                mark('motorway_edge' if motorway else 'rural_edge', left, start, end)
-                mark('motorway_edge' if motorway else 'rural_edge', left + wide * lanes, start, end)
-            for k in range(1, lanes):
-                if motorway:
-                    mark('motorway_lane', left + wide * k, start, end)
-                else:
-                    solid = max(end - 18, start) if edge['control'][1] == 1 else end
-                    mark('lane', left + wide * k, start, solid)
-                    mark('lane_solid', left + wide * k, solid, end)
-        elif half >= 2.6:
-            solid = max(end - 18, (start + end) / 2) if edge['control'][1] in (1, 4) else end
-            early = min(back + 18, (start + end) / 2) if edge['control'][0] in (1, 4) else start
-            mark('centre' if town else 'rural_centre', 0, max(early, start), solid)
-            mark('centre_solid', 0, start, early)
-            mark('centre_solid', 0, solid, end)
-            for k in range(1, lanes):
-                mark('lane', lane * k, start, end)
-                mark('lane', -lane * k, start, end)
-            if not town:
-                mark('rural_edge', half - 0.35, start, end)
-                mark('rural_edge', -half + 0.35, start, end)
-
-        for at_end, control in ((True, edge['control'][1]), (False, edge['control'][0])):
-            if not real[at_end] or control not in (1, 2, 4) or motorway or (edge['oneway'] and not at_end) or edge['link'] and control == 2 and length < 15:
-                continue
-            s = length - edge['stop'][1] if at_end else edge['stop'][0]
-            p = line.interpolate(s)
-            q = line.interpolate(s + (0.5 if at_end else -0.5))
-            d = math.dist(p.coords[0], q.coords[0])
-            if d < 0.1:
-                continue
-            fx, fy = (q.x - p.x) / d, (q.y - p.y) / d
-            low, high = (-half + 0.15, half - 0.15) if edge['oneway'] else (0.1, half - (2.1 if edge['parking'] else 0.15))
-
-            def beside(right, forward):
-                return (p.x + fx * forward - fy * right, p.y + fy * forward + fx * right)
-            bar = shapely.LineString([beside(low, 0), beside(high, 0)])
-            if hole is not None and hole.contains(bar.centroid):
-                continue
-            pack.stroke('yield' if control == 2 else 'stop', bar, level)
-            if control != 1:
-                continue
-            crossings.append((shapely.Point(beside(0, 2.6)), shapely.LineString([beside(-half - 0.3, 2.6), beside(half + 0.3, 2.6)]), level))
-            count = lanes if edge['oneway'] else lanes
-            wide = min(lane, (2 * half - 0.4) / count) if edge['oneway'] else lane
-            if count < 2 or end - start < 22:
-                continue
-            for k in range(count):
-                offset = (-wide * count / 2 + wide * (k + 0.5)) if edge['oneway'] else wide * (k + 0.5)
-                name = 'straight_right' if k == count - 1 else 'left' if k == 0 and count > 2 else 'straight_left' if k == 0 else 'straight'
-                for away in (10, 26):
-                    if away + 6 < end - start:
-                        pack.symbols.append((ARROWS.index(name), level, *beside(offset, -away), math.atan2(fy, fx)))
-
-    # Where people cross: mapped crossings, and one in front of every light without any.
-    mapped = [path['line'] for path in pack.crossings]
-    known = STRtree(mapped) if mapped else None
-    lights = STRtree([point for point, _, _ in crossings]) if crossings else None
-    for point, line, level in crossings:
-        if known is None or len(known.query(point, predicate='dwithin', distance=7)) == 0:
-            furt(pack, line, 2.6, level)
-    for path in pack.crossings:
-        for part in shapely.get_parts(path['line'].intersection(pack.main)):
-            if part.geom_type != 'LineString' or part.length < 2.5:
-                continue
-            c = shapely.get_coordinates(part)
-            straight = shapely.LineString([c[0], c[-1]])
-            middle = straight.centroid
-            if lights is not None and len(lights.query(middle, predicate='dwithin', distance=16)):
-                furt(pack, straight, 3.0, path['level'])
-            elif part.length > 4.5 and noise(round(middle.x), round(middle.y)) < 0.45:
-                pack.stroke('zebra', straight, path['level'])
-                # A sign for either direction, on the right in front of it.
-                dx, dy = (c[-1] - c[0]) / math.dist(c[0], c[-1])
-                for side in (1, -1):
-                    fx, fy = side * dy, -side * dx
-                    reach = part.length / 2 + 0.8
-                    pack.stripes.append((middle.x - fy * reach - fx * 2.6, middle.y + fx * reach - fy * 2.6, math.atan2(fy, fx)))
-
-
-def furt(pack, line, wide, level):
-    """Two broken lines with room for people in between."""
-    for side in (1, -1):
-        pack.stroke('furt', shapely.offset_curve(line, side * wide / 2), level)
-
-
-def goes_on(edge, other):
-    """Whether another edge only continues this one."""
-    if other['rank'] < edge['rank'] and edge['rank'] < 8:
-        return True
-    for end, key in enumerate((edge['a'], edge['b'])):
-        for at, name in enumerate((other['a'], other['b'])):
-            if key == name:
-                turn = abs(math.remainder(other['heads'][at] - edge['heads'][end], math.tau))
-                if turn > 2.6:
-                    return edge['rank'] < 8 or other['kind'] == edge['kind']
-    return False
-
-
-def lots(pack):
-    """Car parks along their aisles, single spaces, and cars at the kerb."""
-    edges = G['edges']
-    near = pack.near_edges
-    spots = []
-    lots_ = [G['lots'][index] for index in pack.near(G['lots_tree'])]
-    houses_ = STRtree(G['houses'][pack.houses]) if len(pack.houses) else None
-    if lots_:
-        ground = unary_union([lot.buffer(0) for lot in lots_])
-        shapely.prepare(ground)
-        lines, places = [], []
-        taken = []
-        for index in near:
-            edge = edges[index]
-            if edge['kind'] not in ('parking_aisle', 'service', 'driveway') or edge['level'] != 0 or not ground.intersects(edge['line']):
-                continue
-            line, half = edge['line'], max(edge['half'], 2.5)
-            for side in (1, -1):
-                count = int((line.length - 3) // 2.5)
-                for k in range(count):
-                    s = 1.5 + 2.5 * k
-                    p, q = line.interpolate(s), line.interpolate(s + 2.5)
-                    d = math.dist(p.coords[0], q.coords[0])
-                    if d < 2.3:
-                        continue
-                    fx, fy = (q.x - p.x) / d, (q.y - p.y) / d
-                    rx, ry = -fy * side, fx * side
-                    corners = [(p.x + rx * a + fx * b, p.y + ry * a + fy * b) for a, b in ((half, 0), (half + 5, 0), (half + 5, 2.5), (half, 2.5))]
-                    lines.append(corners)
-                    places.append((p.x + rx * (half + 2.4) + fx * 1.25, p.y + ry * (half + 2.4) + fy * 1.25, math.atan2(ry, rx)))
-        if lines:
-            boxes = shapely.polygons(np.array(lines))
-            inner = shapely.buffer(boxes, -0.35)
-            good = shapely.contains(ground, inner)
-            roads_ = STRtree(G['lines'][near])
-            hits, others = roads_.query(inner, predicate='dwithin', distance=0.9)
-            good[hits] = False
-            if houses_ is not None:
-                hits, _ = houses_.query(inner, predicate='intersects')
-                good[hits] = False
-            order = np.flatnonzero(good)
-            pairs = STRtree(inner[order]).query(inner[order], predicate='intersects') if len(order) else [[], []]
-            for i, j in zip(*pairs):
-                if i > j and good[order[j]]:
-                    good[order[i]] = False
-            for k in np.flatnonzero(good):
-                pack.stroke('bay', shapely.LineString([lines[k][0], lines[k][1]]))
-                pack.stroke('bay', shapely.LineString([lines[k][3], lines[k][2]]))
-                x, y, angle = places[k]
-                if noise(x, y) < 0.55:
-                    pack.cars.append((x, y, angle if noise(y, x) < 0.7 else angle + math.pi))
-    for index in pack.near(G['spaces_tree']):
-        space = G['spaces'][index]
-        pack.stroke('bay', space.boundary)
-        rect = shapely.get_coordinates(space.minimum_rotated_rectangle)
-        if len(rect) < 5 or not 9 < space.area < 26:
-            continue
-        a, b, c = rect[:3]
-        if math.dist(a, b) < math.dist(b, c):
-            a, b, c = b, c, rect[3]
-        x, y = rect[:4].mean(axis=0)
-        if noise(x, y) < 0.6:
-            pack.cars.append((x, y, math.atan2(b[1] - a[1], b[0] - a[0])))
-
-    # At the kerb, on both sides, facing the way they drove.
-    points, angles, owners = [], [], []
-    for index in near:
-        edge = edges[index]
-        if edge['parking'] != 2 or edge['level'] != 0:
-            continue
-        line = edge['line']
-        s = edge['clear'][0] + 6
-        last = line.length - edge['clear'][1] - 6
-        while s < last:
-            p, q = line.interpolate(s - 1), line.interpolate(s + 1)
-            d = math.dist(p.coords[0], q.coords[0])
-            if d > 1.9:
-                fx, fy = (q.x - p.x) / d, (q.y - p.y) / d
-                for side in (1, -1):
-                    if noise(p.x * side, p.y) < 0.6:
-                        points.append(((p.x + q.x) / 2 - fy * side * (edge['half'] - 1.05), (p.y + q.y) / 2 + fx * side * (edge['half'] - 1.05)))
-                        flip = math.pi if side < 0 and not edge['oneway'] else 0
-                        angles.append(math.atan2(fy, fx) + flip)
-                        owners.append(index)
-            s += 6.1
-    if points:
-        places = shapely.points(points)
-        good = np.ones(len(points), dtype=bool)
-        hits, others = STRtree(G['lines'][near]).query(places, predicate='dwithin', distance=5.5)
-        for i, j in zip(hits, others):
-            other = edges[near[j]]
-            if near[j] != owners[i] and good[i] and other['level'] == 0:
-                gap = other['half'] + (1.2 if other['rank'] > 0 else 1.6)
-                if G['lines'][near[j]].distance(places[i]) < gap:
-                    good[i] = False
-        blocked = [path['line'] for path in pack.crossings] + [shapely.Point(p) for name in ('bus_stop', 'traffic_signals') if name in G['points']
-                                                               for p in G['points'][name][pack.near(G['point_trees'][name])]]
-        if blocked:
-            hits, _ = STRtree(blocked).query(places, predicate='dwithin', distance=5)
-            good[hits] = False
-        for k in np.flatnonzero(good):
-            pack.cars.append((*points[k], angles[k]))
-
-
-def rails(pack):
-    lines = {0: [], 1: []}
-    for index in pack.near(G['rails_tree']):
-        rail = G['rails'][index]
-        level = min(rail['level'], 1)
-        lines[level].append(rail['line'])
-        pack.stroke('rail', rail['line'], level)
-    if lines[0]:
-        pack.add(6.3, 'gravel', unary_union([line.buffer(1.75, **ROUND) for line in lines[0]]).buffer(1).buffer(-1).simplify(0.08))
-    if lines[1]:
-        shape = unary_union([line.buffer(2.3, **FLAT) for line in lines[1]]).buffer(1).buffer(-1)
-        pack.add(21.2, 'gravel', shape, 1)
-        pack.decks.append(shape)
-        pack.stroke('parapet', shape.boundary, 1)
-    beds = []
-    for index in pack.near(G['trams_tree']):
-        tram = G['trams'][index]
-        level = min(tram['level'], 1)
-        pack.stroke('tram', tram['line'], level)
-        if level == 0:
-            beds.append(tram['line'].buffer(1.5, **ROUND))
-    if beds:
-        # Beside the street tracks lie in grass or gravel, in the street in the asphalt.
-        pack.add(6.4, 'grass', unary_union(beds).buffer(0.8).buffer(-0.8).simplify(0.08))
-
-
-def walls(pack):
-    open_ = [pack.carriage.buffer(0.4)] + [shape.buffer(0.2) for shape in pack.footways.values()]
-    gaps = unary_union([shape for shape in open_ if not shape.is_empty]) if open_ else shapely.Polygon()
-    shapely.prepare(gaps)
-    for index in pack.near(G['walls_tree']):
-        line, style = G['walls'][index]
-        pack.stroke(style, line.difference(gaps) if gaps.intersects(line) else line)
-    # Barriers beside motorways, open where slip roads leave.
-    edges = G['edges']
-    chosen = [index for index in pack.near_edges if edges[index]['kind'] in ('motorway', 'motorway_link')]
+    chosen = [index for index in pack.near_edges if edges[index]['level'] == 0]
     if chosen:
-        whole = unary_union([edges[index]['line'].buffer(edges[index]['half'] + 0.75, **ROUND) for index in chosen if edges[index]['level'] == 0])
-        others = unary_union([edges[index]['line'].buffer(edges[index]['half'] + 0.5, **ROUND) for index in pack.near_edges if edges[index]['level'] == 0 and index not in chosen] or [shapely.Polygon()])
-        for part in polygons(whole):
-            pack.stroke('guard', part.boundary.difference(others))
+        found, hits = tree.query([edges[index]['axis'] for index in chosen], predicate='intersects')
+        cuts = defaultdict(list)
+        for f, h in zip(found, hits):
+            edge = edges[chosen[f]]
+            c = shapely.get_coordinates(edge['axis'])
+            ends = [len(G['arms'][key]) < 2 and shapely.contains_xy(shapes[h], *c[at]) for key, at in ((edge['a'], 0), (edge['b'], -1))]
+            # A drive that ends in a garage does not open it.
+            if any(ends) and not edge['passage']:
+                continue
+            cuts[h].append(edge['axis'].buffer(max(min(edge['half'], 7), 1.7) + 0.2, **FLAT))
+        for h, list_ in cuts.items():
+            shapes[h] = shapes[h].difference(union(list_))
+    return shapes
+
+
+def palette():
+    """255 colours that all roofs of the city get along with."""
+    from PIL import Image
+    data = G['house_data']
+    weight = np.maximum(data['area'], 1)
+    random = np.random.default_rng(3)
+    chosen = random.choice(len(weight), 512 * 512, p=weight / weight.sum())
+    colours = vivid(data['colour'])
+    picture = Image.fromarray(colours[chosen].reshape(512, 512, 3).astype(np.uint8)).quantize(255, kmeans=4)
+    found = np.array(picture.getpalette()[:255 * 3]).reshape(-1, 3)
+    from scipy.spatial import cKDTree
+    G['tint'] = cKDTree(found).query(colours, workers=4)[1].astype(np.int16)
+    G['palette'] = [int(r) << 16 | int(g) << 8 | int(b) for r, g, b in found]
+
+
+def vivid(colours):
+    """Photos from an aeroplane are pale; the game is drawn in clear colours."""
+    light = ground.light_of(colours)[:, None]
+    # Tiles gain most, grey roofs stay grey.
+    amount = np.clip((colours[:, :1] - colours[:, 2:]) / 60, 0, 1)
+    return np.clip((light + (colours - light) * (1.1 + 0.45 * amount)) * (0.95 - 0.06 * amount), 18, 238)
+
+
+def write_house(out, k, solid, origin, own):
+    """Corners once, then every face of the roof as a list of them."""
+    data = G['house_data']
+    kind, height, storeys, _ = data['house'][k]
+    first, faces, rings, points = data['first'], data['faces'], data['rings'], data['points']
+    f0, f1 = first[k], first[k + 1]
+    r0, r1 = faces[f0], faces[f1]
+    p0, p1 = rings[r0], rings[r1]
+    corners_ = np.column_stack((np.rint((points[p0:p1, :2] - origin) * PIXELS), np.rint(points[p0:p1, 2] * 10))).astype(np.int64)
+    pool, member = np.unique(corners_, axis=0, return_inverse=True)
+    # In the order in which they are used, so that neighbours have neighbouring numbers.
+    member = member.ravel()
+    order = np.full(len(pool), -1)
+    used = []
+    for index in member:
+        if order[index] < 0:
+            order[index] = len(used)
+            used.append(index)
+    pool, member = pool[used], order[member]
+    out.put(int(kind), round(float(height) * 10), int(storeys), int(own), len(pool))
+    out.raw(np.diff(pool, axis=0, prepend=np.zeros((1, 3), dtype=np.int64)).ravel())
+    places = {}
+    for index, (x, y, _) in enumerate(pool):
+        places.setdefault((x, y), index)
+    parts_ = [ring for part in polygons(solid) if part.area > 0.3 for ring in (part.exterior, *part.interiors)]
+    out.put(len(parts_))
+    for ring in parts_:
+        c = np.rint((shapely.get_coordinates(ring)[:-1] - origin) * PIXELS).astype(np.int64)
+        numbers = []
+        for x, y in c:
+            index = places.get((x, y))
+            if index is None:
+                index = next((places[x + dx, y + dy] for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (x + dx, y + dy) in places), None)
+            if index is None:
+                numbers += [-1, x - pool[0][0], y - pool[0][1]] if len(pool) else [-1, x, y]
+            else:
+                numbers.append(index)
+        out.put(len(c))
+        out.raw(np.array(numbers, dtype=np.int64))
+    out.put(f1 - f0)
+    stuff, tint = data['stuff'], G['tint']
+    for f in range(f0, f1):
+        a, b = faces[f], faces[f + 1]
+        out.put(int(stuff[f]) + 8 * (b - a > 1), int(tint[f]) - 96)
+        if b - a > 1:
+            out.put(b - a)
+        for r in range(a, b):
+            mine = member[rings[r] - p0:rings[r + 1] - p0]
+            out.put(len(mine))
+            out.raw(np.diff(mine, prepend=0))
+
+
+def plant(pack):
+    """Trees that stand alone, in rows or in small groups. Forests are planted by the game."""
+    woods = [shape for name in ('wood', 'forest') for shape in pack.zones.get(name, [])] + pack.register['forest']
+    pack.woods = union([shapely.intersection(shape.buffer(0), pack.region) for shape in woods]) if woods else EMPTY
+    chosen = trees_in(pack.x, pack.y, pack.x + PACK, pack.y + PACK)
+    if len(chosen) == 0:
+        return []
+    trees = G['trees'][chosen].copy()
+    points = shapely.points(trees[:, :2])
+    good = np.ones(len(trees), dtype=bool)
+    if not pack.woods.is_empty:
+        good[STRtree(polygons(pack.woods)).query(points, predicate='within')[0]] = False
+    if len(pack.houses):
+        good[STRtree(G['houses'][pack.houses]).query(points, predicate='within')[0]] = False
+    trees, points = trees[good], points[good]
+    # The top of a crown may be above the street, its trunk stands beside it.
+    streets_ = pack.roadway
+    if len(trees) and not streets_.is_empty:
+        shapely.prepare(streets_)
+        inside = np.flatnonzero(shapely.contains(streets_, points))
+        border = streets_.boundary
+        keep = np.ones(len(trees), dtype=bool)
+        for k in inside:
+            near = shapely.shortest_line(points[k], border)
+            (ax, ay), (bx, by) = shapely.get_coordinates(near)
+            d = math.dist((ax, ay), (bx, by))
+            if d > 3.5:
+                keep[k] = False
+            elif d > 0.01:
+                trees[k, 0], trees[k, 1] = bx + (bx - ax) / d * 0.7, by + (by - ay) / d * 0.7
+        trees, points = trees[keep], points[keep]
+    if len(trees) == 0:
+        return []
+    kinds = np.zeros(len(trees), dtype=int)
+    if pack.look is not None:
+        c = pack.look.at(trees[:, :2])
+        light, green = ground.light_of(c), ground.green_of(c)
+        # Needles are darker than leaves and rather blue than yellow.
+        kinds[(light < 62) & (c[:, 2] > c[:, 0] - 6) & (trees[:, 2] > 7)] = 1
+        kinds[(c[:, 0] > c[:, 1] + 5) & (light < 120)] = 3
+        kinds[(green > 26) & (light > 96)] = 2
+    if len(G['conifers'].geometries):
+        kinds[G['conifers'].query(shapely.points(trees[:, :2]), predicate='dwithin', distance=2.5)[0]] = 1
+    return [(float(x), float(y), float(h), float(d), int(kind)) for (x, y, h, d), kind in zip(trees, kinds)]
 
 
 def write(pack):
-    counts = 0
     tiles = []
     shapes = np.array([item[4] for item in pack.ground], dtype=object)
     lines = np.array([item[2] for item in pack.strokes], dtype=object)
     shape_tree, line_tree = STRtree(shapes), STRtree(lines)
-    deck = unary_union(pack.decks) if pack.decks else shapely.Polygon()
-    tube = unary_union(pack.tubes) if pack.tubes else shapely.Polygon()
-    ups = unary_union(pack.ups).difference(deck) if pack.ups else shapely.Polygon()
-    downs = unary_union(pack.downs).difference(tube) if pack.downs else shapely.Polygon()
+    deck = union(pack.decks) if pack.decks else EMPTY
+    tube = union(pack.tubes) if pack.tubes else EMPTY
+    ups = union(pack.ups).difference(deck) if pack.ups else EMPTY
+    downs = union(pack.downs).difference(tube) if pack.downs else EMPTY
     under = links(pack, deck)
     roof_tree = STRtree(G['houses'][pack.houses])
-    house_shapes = open_houses(pack)
+    solids = open_houses(pack)
     reaches = [0 if not (spec.get('fixed') or spec.get('flat')) else math.hypot(spec['length'], spec['width']) / 2 / PIXELS + (6 if spec.get('canopy') else 0) for spec in furnish.PROPS.values()]
     for row in range(PACK // TILE):
         for column in range(PACK // TILE):
@@ -820,17 +1062,17 @@ def write(pack):
             out = Stream()
 
             def rings(shape):
-                parts = [ring for part in polygons(shape) if part.area > 0.04 for ring in (part.exterior, *part.interiors)]
-                out.put(len(parts))
-                for ring in parts:
+                parts_ = [ring for part in polygons(shape) if part.area > 0.04 for ring in (part.exterior, *part.interiors)]
+                out.put(len(parts_))
+                for ring in parts_:
                     out.line((shapely.get_coordinates(ring)[:-1] - origin) * PIXELS)
 
             found = sorted(shape_tree.query(rect, predicate='intersects'), key=lambda k: (pack.ground[k][0], k))
             pieces = [(pack.ground[k], shapely.intersection(shapes[k], rect)) for k in found]
             pieces = [(item, piece) for item, piece in pieces if piece.area > 0.05]
             out.put(len(pieces))
-            for (_, surface, level, kerbed, _), piece in pieces:
-                out.put(surface, level, int(kerbed))
+            for (_, surface, level, kerbed, _, tone), piece in pieces:
+                out.put(surface, level, int(kerbed), tone)
                 rings(piece)
 
             wide = box(x - 6, y - 6, x + TILE + 6, y + TILE + 6)
@@ -845,27 +1087,27 @@ def write(pack):
                 out.line((shapely.get_coordinates(line) - origin) * PIXELS)
 
             inside = lambda px, py: x <= px < x + TILE and y <= py < y + TILE
-            symbols = [item for item in pack.symbols if x - 6 <= item[2] < x + TILE + 6 and y - 6 <= item[3] < y + TILE + 6]
+            symbols = [item for item in pack.symbols if x - 9 <= item[2] < x + TILE + 9 and y - 9 <= item[3] < y + TILE + 9]
             out.put(len(symbols))
             for kind, level, px, py, angle in symbols:
                 out.put(kind, level, round((px - x) * PIXELS), round((py - y) * PIXELS), round(angle / math.tau * 256) % 256)
 
-            roofs = [k for k in roof_tree.query(box(x - 40, y - 40, x + TILE + 2, y + TILE + 2), predicate='intersects')]
+            # Shadows fall to the south-east, so houses from the other side belong to a tile as well.
+            roofs = np.sort(roof_tree.query(box(x - 9, y - 12, x + TILE + 1, y + TILE + 1), predicate='intersects'))
             out.put(len(roofs))
-            for k in np.sort(roofs):
-                kind, height, tone, name, roll = G['house'][pack.houses[k]]
-                shape = house_shapes[k]
-                centre = shape.centroid
-                if shape.is_empty:
-                    out.put(0, 0, 0, 0, 0, 0, 0)
-                    continue
-                own = shape.intersects(box(x, y, x + TILE, y + TILE))
-                out.put(kind, round(height * 10), tone, int(roll * 65536), int(own))
-                rings(shape)
-                mask = pack.gables.get(k)
-                out.put(len(mask) if mask is not None else 0)
-                if mask is not None:
-                    out.put(*mask)
+            square = box(x, y, x + TILE, y + TILE)
+            for k in roofs:
+                index = pack.houses[k]
+                write_house(out, index, EMPTY if G['house'][index][0] == CANOPY else solids[k], origin, G['houses'][index].intersects(square))
+
+            own = [tree for tree in pack.trees if inside(tree[0], tree[1])]
+            own.sort(key=lambda tree: (tree[1] // 25, tree[0]))
+            out.put(len(own))
+            last = (0, 0)
+            for px, py, height, crown, kind in own:
+                at = (round((px - x) * 10), round((py - y) * 10))
+                out.put(at[0] - last[0], at[1] - last[1], min(max(round((crown - 2) * 2), 0), 31) + 32 * min(max(round(height / 1.5), 1), 31) + 1024 * kind)
+                last = at
 
             # What reaches over the edge of a tile is drawn in both of them; only its own one makes it solid.
             own = [item for item in pack.props if inside(item[1], item[2]) or x - (r := reaches[item[0] >> 1]) < item[1] < x + TILE + r and y - r < item[2] < y + TILE + r]
@@ -879,25 +1121,25 @@ def write(pack):
                 out.put(round((px - x) * PIXELS), round((py - y) * PIXELS), round(angle / math.tau * 256) % 256)
 
             for shape in (deck, ups, tube, downs):
-                rings(shapely.intersection(shape, rect) if shape.intersects(rect) else shapely.Polygon())
-            woods = [shape for name in ('wood', 'forest') for shape in pack.zones.get(name, []) if shape.intersects(rect)]
-            clear = pack.clearing
-            woods = unary_union([shape.buffer(0) for shape in woods]).intersection(rect).difference(clear) if woods else shapely.Polygon()
+                rings(shapely.intersection(shape, rect) if shape.intersects(rect) else EMPTY)
+            woods = pack.woods.intersection(rect).difference(pack.clearing) if pack.woods.intersects(rect) else EMPTY
             rings(woods.simplify(0.5))
 
             lanes = [index for index in pack.near_edges if G['rank'][index] >= 1 and inside(*G['middle'][index])]
             out.put(len(lanes))
             for index in lanes:
                 edge = G['edges'][index]
-                out.put(int(index), int(edge['a']), int(edge['b']), NAMES.index(edge['kind']), int(edge['oneway']), edge['level'], edge['lanes'], round(edge['lane'] * 20),
-                        round(edge['half'] * 20), int(edge['parking'] > 0), int(edge['speed']), *edge['control'], *(round(v * 20) for v in edge['stop']),
-                        *(round(v * 20) for v in edge['clear']), *(v + 1 for v in edge['group']), *edge['phase'])
+                flags = int(edge['oneway']) + 2 * int(edge['link']) + 4 * int(edge['round']) + 8 * int(any(deep > 0.9 for deep in edge['bays'])) + 16 * int(edge['town'])
+                out.put(int(index), int(edge['a']), int(edge['b']), NAMES.index(edge['kind']), flags, edge['level'], edge['fore'], edge['back'], *(round(edge[name] * PIXELS) for name in ('lane', 'half', 'off', 'mid')),
+                        int(edge['speed']), *edge['control'], *(round(v * PIXELS) for v in edge['stop']), *(round(v * PIXELS) for v in edge['clear']), *(v + 1 for v in edge['group']), *edge['phase'])
+                for turns in edge['turns']:
+                    out.put(len(turns), *turns)
                 out.line((shapely.get_coordinates(edge['line']) - origin) * PIXELS)
             tracks = [index for index in pack.near(G['tracks_tree']) if inside(*G['tracks'][index]['middle'])] if G['tracks'] else []
             out.put(len(tracks))
             for index in tracks:
                 track = G['tracks'][index]
-                out.put(int(index), track['a'], track['b'], track['heading'], track['level'], len(track['stops']), *(round(s * 20) for s in track['stops']))
+                out.put(int(index), track['a'], track['b'], track['heading'], track['level'])
                 out.line((shapely.get_coordinates(track['line']) - origin) * PIXELS)
             own = [link for link in under if inside(link[0], link[1])]
             out.put(len(own))
@@ -912,101 +1154,22 @@ def write(pack):
     return len(data)
 
 
-def links(pack, deck):
-    """Ways of the ground below a deck."""
-    found = []
-    if not deck.is_empty:
-        for index in pack.near_edges:
-            edge = G['edges'][index]
-            if edge['level'] != 0 or not edge['line'].intersects(deck):
-                continue
-            line = edge['line']
-            for part in shapely.get_parts(line.intersection(deck)):
-                if part.geom_type != 'LineString':
-                    continue
-                c = shapely.get_coordinates(part)
-                s, t = sorted((line.project(shapely.Point(c[0])), line.project(shapely.Point(c[-1]))))
-                if s < 4 or t > line.length - 4:
-                    # The way goes on in the next edge; its middle decides.
-                    pass
-                a, b = line.interpolate(max(s - 4, 0)), line.interpolate(min(t + 4, line.length))
-                if t - s > 2:
-                    found.append((a.x, a.y, b.x, b.y, t - s + 8, edge['half']))
-    found += [(ax, ay, bx, by, length, 3) for ax, ay, bx, by, length in G['tunnels'] if pack.rect.contains(shapely.Point(ax, ay))]
-    return found
-
-
-def open_houses(pack):
-    """Houses, with a way through where a road passes. Also finds the edges where a roof does not slope: party walls and gables."""
-    shapes = G['houses'][pack.houses].copy()
-    pack.gables = {}
-    if len(shapes) == 0:
-        return shapes
-    tree = STRtree(shapes)
-    edges = G['edges']
-    chosen = [index for index in pack.near_edges if edges[index]['level'] == 0]
-    if chosen:
-        found, hits = tree.query([edges[index]['line'] for index in chosen], predicate='intersects')
-        cuts = defaultdict(list)
-        for f, h in zip(found, hits):
-            edge = edges[chosen[f]]
-            cuts[h].append(edge['line'].buffer(max(min(edge['half'], 6), 1.7) + 0.2, **FLAT))
-        for h, list_ in cuts.items():
-            shapes[h] = shapes[h].difference(unary_union(list_))
-    touching = defaultdict(list)
-    for i, j in zip(*tree.query(shapes, predicate='dwithin', distance=0.35)):
-        if i != j:
-            touching[i].append(j)
-    for k, shape in enumerate(shapes):
-        kind = G['house'][pack.houses[k]][0]
-        if kind not in (PITCHED, CHURCH, SHED) or shape.is_empty or shape.geom_type != 'Polygon' or len(shape.interiors) > 3:
-            continue
-        ring = shapely.get_coordinates(shape.exterior)
-        count = len(ring) - 1
-        if count > 60:
-            continue
-        lengths = np.hypot(*np.diff(ring, axis=0).T)
-        mask = np.zeros(count, dtype=int)
-        others = touching.get(k, ())
-        for i in range(count):
-            if others and lengths[i] > 0.5:
-                middle = shapely.Point((ring[i] + ring[i + 1]) / 2)
-                if any(shapes[j].distance(middle) < 0.45 for j in others):
-                    mask[i] = 1
-        # A house of its own has a gable at both short ends, or a hipped roof.
-        if count <= 6 and G['house'][pack.houses[k]][4] > 0.3:
-            order = np.argsort(-lengths)
-            long_ = ring[order[0] + 1] - ring[order[0]]
-            direction = math.atan2(long_[1], long_[0])
-            for i in range(count):
-                step = ring[i + 1] - ring[i]
-                if abs(math.sin(math.atan2(step[1], step[0]) - direction)) > 0.8:
-                    mask[i] = 1
-        if mask.all():
-            mask[np.argmax(lengths)] = 0
-        if mask.any():
-            pack.gables[k] = [int(v) for v in mask]
-    return shapes
-
-
 def FOREST(furnish):
     """Kinds that stand close together in forests, conifers beside conifers."""
     wanted = 'spruce pine_medium pine_large fir_ larch douglas birch beech hornbeam oak_a oak_b maple ash_ rowan linden elm'.split(' ')
     return [kind for word in wanted for kind in furnish.CONIFERS + furnish.BROAD if word in kind]
 
 
-def index_file(sizes):
-    import furnish
+def index_file():
     with open(os.path.join(OUT, 'index.json'), 'w') as file:
         json.dump(dict(about='Made by tools/munich. See README.md.', tile=TILE, pack=PACK, left=LEFT, top=TOP, right=RIGHT, bottom=BOTTOM, surfaces=SURFACES, styles=STYLES, arrows=ARROWS,
-                       roads=NAMES, props=furnish.KINDS,
-                       trees=[furnish.KINDS.index(kind) for kind in FOREST(furnish)]), file)
+                       roads=NAMES, props=furnish.KINDS, trees=[furnish.KINDS.index(kind) for kind in FOREST(furnish)], palette=G['palette']), file)
 
 
 def dense_blocks():
     """What lies between streets, wherever houses take up a good part of it."""
-    streets = G['lines'][(G['rank'] >= 1) & (G['level'] == 0)]
-    faces = shapely.get_parts(shapely.polygonize([streets]))
+    streets_ = G['lines'][(G['rank'] >= 1) & (G['level'] == 0)]
+    faces = shapely.get_parts(shapely.polygonize([streets_]))
     faces = faces[shapely.area(faces) < 90000]
     tree = STRtree(faces)
     built = np.zeros(len(faces))
@@ -1021,21 +1184,22 @@ def main():
     G['middle'] = shapely.get_coordinates(shapely.line_interpolate_point(G['lines'], 0.5, normalized=True))
     import tracks
     G['tracks'] = tracks.build(G)
+    G['tracks_tree'] = STRtree([track['line'] for track in G['tracks']])
     G['blocks'] = dense_blocks()
     G['blocks_tree'] = STRtree(G['blocks'])
-    G['tracks_tree'] = STRtree([track['line'] for track in G['tracks']])
+    palette()
     print('loaded', round(time.time() - started), flush=True)
     places = [(x, y) for y in range(TOP, BOTTOM, PACK) for x in range(LEFT, RIGHT, PACK)]
     if len(sys.argv) > 1:
         # `rest` bakes only what is missing.
         wanted = [tuple(int(v) * PACK for v in word.split(',')) for word in sys.argv[1:] if word != 'rest']
         places = [place for place in places if place in wanted or 'rest' in sys.argv and not os.path.exists(os.path.join(OUT, f'{place[0] // PACK}_{place[1] // PACK}.bin'))]
+    index_file()
     sizes = {}
     with Pool(4) as pool:
         for place, size in pool.imap_unordered(bake, places):
             sizes[place] = size
             print(len(sizes), place, size, round(time.time() - started), flush=True)
-    index_file(sizes)
     print('total', sum(sizes.values()) / 1e6, 'MB')
 
 
