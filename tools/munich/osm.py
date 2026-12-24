@@ -1,12 +1,10 @@
 """Reads an extract of OpenStreetMap with all tags and sorts it into lines, areas, points and relations. Writes <cache>/osm.pickle.
 
 The extract is <cache>/city.osm.pbf, see planet.py. Names stay out: whatever carries one loses it here, except numbers of lines and roads."""
-import math
 import os
 import pickle
-import sys
 import time
-from collections import Counter, defaultdict
+from collections import Counter
 
 import numpy as np
 import osmium
@@ -77,7 +75,7 @@ def main():
             if thing.from_way() and tags.get('area') != 'yes':
                 # Closed lines that are no areas: roundabouts, fences, race tracks.
                 keys = [key for key in AREAS if key in tags]
-                if all(key in ('highway', 'barrier', 'railway', 'waterway', 'sport', 'attraction') for key in keys) and not (tags.get('railway') == 'platform' or tags.get('waterway') in ('riverbank', 'dock', 'weir') and False):
+                if all(key in ('highway', 'barrier', 'railway', 'waterway', 'sport', 'attraction') for key in keys) and not (tags.get('railway') == 'platform'):
                     continue
             try:
                 shape = shapely.from_wkb(bytes.fromhex(wkb.create_multipolygon(thing)))

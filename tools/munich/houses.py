@@ -15,6 +15,7 @@ import shapely
 from PIL import Image, ImageDraw
 from shapely import STRtree
 
+import measured
 import photo
 from area import BOTTOM, CACHE, LEFT, PACK, RIGHT, TOP
 from network import number
@@ -162,6 +163,49 @@ def mapped_houses(store):
             store.add(part, kind, high, int(levels), simple_roof(part, form, high - rise, high), 1)
             added += 1
     print('only on the map', added, flush=True)
+
+
+def look_again(part):
+    """Roofs of some houses as measured from the air, where that differs from the model."""
+    store = H['store']
+    random = np.random.default_rng(int(part[0]))
+    found = []
+    for k in part:
+        faces = [store.points[r:s] for r, s in ((store.faces[f], store.faces[f + 1]) for f in range(store.first[k], store.first[k + 1]))]
+        try:
+            new = measured.better(store.walls[k], faces, random)
+        except (shapely.errors.GEOSException, np.linalg.LinAlgError):
+            new = None
+        if new:
+            found.append((k, new))
+    return found
+
+
+def remeasured(store):
+    """All houses again, with a better roof for those whose model does not fit the measured heights."""
+    started = time.time()
+    if not measured.together():
+        return store
+    H['store'] = store
+    large = np.flatnonzero(shapely.area(np.array(store.walls, dtype=object)) >= 40)
+    parts = [large[k:k + 400] for k in range(0, len(large), 400)]
+    new = {}
+    with Pool(4) as pool:
+        for k, found in enumerate(pool.imap_unordered(look_again, parts), 1):
+            new.update(found)
+            if k % 60 == 0:
+                print(k, 'of', len(parts), 'parts,', len(new), 'new roofs', round(time.time() - started), 's', flush=True)
+    result = Store()
+    for k, (walls, (kind, height, storeys, source)) in enumerate(zip(store.walls, store.house)):
+        faces = new.get(k)
+        if faces is None:
+            faces = [store.points[store.faces[f]:store.faces[f + 1]] for f in range(store.first[k], store.first[k + 1])]
+        else:
+            height = float(max(ring[:, 2].max() for face in faces for ring in face))
+        result.add(walls, kind, height, storeys, faces, source)
+    print('measured again', len(new), 'of', len(large), 'larger houses', round(time.time() - started), 's', flush=True)
+    H.clear()
+    return result
 
 
 def normals(points, rings, faces):
@@ -348,7 +392,7 @@ def main():
         survey_houses(store)
         print('from the survey', len(store.walls), round(time.time() - started), 's', flush=True)
         mapped_houses(store)
-        houses = paint(store)
+        houses = paint(remeasured(store))
         houses['name'] = names(houses['walls'])
     cover(houses)
     with open(file, 'wb') as stream:

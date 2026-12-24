@@ -1,14 +1,12 @@
 """Single trees with their height, one by one as they stand. Writes <cache>/trees.npy: x, y, height in metres, and the width of the crown where it was measured.
 
     python3 trees.py                    # Munich: the tree survey of Bavaria, six regions, 2.7 GB
-    CITY=heidelberg python3 trees.py    # the height model of Baden-Württemberg, 1.7 GB: every top that is not a house, with the ground that its crown covers
+    CITY=heidelberg python3 trees.py    # the height model that measured.py fetched: every top that is not a house, with the ground that its crown covers
 """
 import glob
 import os
 import pickle
-import re
 import sqlite3
-import zipfile
 from multiprocessing import Pool
 
 import numpy as np
@@ -17,6 +15,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 
 import ground
+import measured
 from area import BOTTOM, CACHE, CITY, LEFT, PACK, RIGHT, TOP
 from survey import from_grid, get, squares, to_grid
 
@@ -42,29 +41,14 @@ def read(file):
     return np.concatenate(found)
 
 
-HEIGHTS = 'https://opengeodata.lgl-bw.de/data/ndom1/ndom1_32_%d_%d_2_bw.zip'
 # Metres around a sheet of 2 km that are looked at as well, so that no crown is cut.
 AROUND = 16
 
 
 def sheet(place):
-    """Heights above the ground of 2 x 2 km, one number per metre, from north to south."""
-    file = os.path.join(CACHE, 'heights', 'ndom1_32_%d_%d_2_bw.zip' % place)
-    found = np.zeros((2000, 2000), dtype=np.float32)
-    if not os.path.exists(file):
-        return found
-    with zipfile.ZipFile(file) as pack:
-        for name in pack.namelist():
-            if name.endswith('.tif'):
-                e, n = (int(v) for v in re.search(r'_32_(\d+)_(\d+)_1_', name).groups())
-                with pack.open(name) as stream:
-                    picture = Image.open(stream)
-                    # Sheets at the border of the country are smaller, so their own corner counts.
-                    x, y = picture.tag_v2[33922][3:5] if 33922 in picture.tag_v2 else (e * 1000, (n + 1) * 1000)
-                    part = np.asarray(picture, dtype=np.float32)
-                left, top = round(x) - place[0] * 1000, (place[1] + 2) * 1000 - round(y)
-                found[top:top + part.shape[0], left:left + part.shape[1]] = np.where((part > 0) & (part < 70), part, 0)
-    return found
+    """Heights above the ground of 2 x 2 km, one number per metre, from north to south. Nothing that grows is higher than 70 m."""
+    found = measured.heights(place)
+    return np.where(found < 70, found, 0)
 
 
 def tops(place):
@@ -137,13 +121,6 @@ KNOWN = {}
 
 if __name__ == '__main__':
     if CITY == 'heidelberg':
-        folder = os.path.join(CACHE, 'heights')
-        os.makedirs(folder, exist_ok=True)
-        for place in squares(2, 1, 0):
-            file = os.path.join(folder, 'ndom1_32_%d_%d_2_bw.zip' % place)
-            if not os.path.exists(file) and (data := get(HEIGHTS % place)):
-                with open(file, 'wb') as out:
-                    out.write(data)
         trees = from_heights()
     else:
         folder = os.path.join(CACHE, 'trees')

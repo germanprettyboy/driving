@@ -167,21 +167,42 @@ def ribbon(line, low, high, start=0.0, stop=None):
 
 
 def asphalt(G, index):
-    """What a street covers, with round ends where it meets others."""
+    """What a street covers, with straight ends, and a disc for each end that rounds it off, or None where it goes on without one."""
     edge = G['edges'][index]
+    c = shapely.get_coordinates(edge['axis'])
+    caps = [shapely.Point(at).buffer(edge['half'], quad_segs=4) for at in (c[0], c[-1])]
     low, high = borders(G, index)
-    if not low.cuts and not high.cuts:
-        return edge['axis'].buffer(edge['half'], **ROUND)
-    shape = ribbon(edge['line'], low, high)
-    caps = []
-    for end in (0, 1):
-        if (index, end) in G['next'] and len(G['arms'][(edge['a'], edge['b'])[end]]) == 2:
-            continue
-        c = shapely.get_coordinates(edge['axis'])
-        caps.append(shapely.Point(c[0] if end == 0 else c[-1]).buffer(edge['half'], quad_segs=4))
-    if shape.is_empty or shape.area < 0.5 * edge['line'].length * edge['half']:
-        return edge['axis'].buffer(edge['half'], **ROUND)
-    return union([shape, *caps]) if caps else shape
+    if low.cuts or high.cuts:
+        shape = ribbon(edge['line'], low, high)
+        if not shape.is_empty and shape.area >= 0.5 * edge['line'].length * edge['half']:
+            for end in (0, 1):
+                if (index, end) in G['next'] and len(G['arms'][(edge['a'], edge['b'])[end]]) == 2:
+                    caps[end] = None
+            return shape, caps
+    return edge['axis'].buffer(edge['half'], **FLAT), caps
+
+
+def covered(G, near):
+    """The asphalt of streets. Where they meet, each is rounded off only as far as the others reach, so that a wide one does not bulge out behind a narrow one."""
+    made = {}
+
+    def of(index):
+        if index not in made:
+            body, caps = asphalt(G, index)
+            made[index] = body, caps, union([body, *(cap for cap in caps if cap is not None)])
+        return made[index]
+    result = np.empty(len(near), dtype=object)
+    for k, index in enumerate(near):
+        body, caps, _ = of(index)
+        parts = [body]
+        edge = G['edges'][index]
+        for end, cap in enumerate(caps):
+            if cap is None:
+                continue
+            others = [of(other)[2] for other, at in G['arms'][(edge['a'], edge['b'])[end]] if (other, at) != (index, end)]
+            parts.append(cap.intersection(union(others) if len(others) > 1 else others[0]) if others else cap)
+        result[k] = union(parts)
+    return result
 
 
 def paint_lines(edge):

@@ -112,15 +112,19 @@ def panels(face, rest, mapped, put):
     return taken
 
 
-def machines(face, solar, put, roll):
-    """One thing of the right size for everything that stands out from a flat roof."""
+def machines(face, solar, put, plant, roll):
+    """One thing of the right size for everything that stands out from a flat roof, and a whole `plant` where much of it does."""
     limit = max(18, 0.13 * face.usual)
     away = face.light - face.usual
     busy = face.inside & ~solar & (np.abs(away) > limit) & (face.plant < 12)
     busy = ndimage.binary_opening(ndimage.binary_closing(busy), np.ones((2, 2)))
     found = 0
     for u, v, w, h, fill, (rows, columns, cells) in blobs(busy, 0.6):
-        if fill < 0.35 or max(w, h) > 16 or w * h > 110 or found > face.shape.area / 14:
+        if fill < 0.35:
+            continue
+        if w * h > 60 and min(w, h) > 5 and (w * h > 110 or roll.random() < 0.4) and plant(u, v, w, h):
+            continue
+        if max(w, h) > 16 or w * h > 110 or found > face.shape.area / 14:
             continue
         # Part of a patch is the shadow of the thing.
         bright = away[rows, columns][cells].mean() > 0
@@ -157,7 +161,7 @@ def windows(face, solar, put, dormer, roll):
             found += 1
 
 
-def survey(pack, G, room, roll):
+def survey(pack, G, room, scenery, roll):
     """Puts everything onto the roofs of a pack and returns the dormers, which are small roofs themselves: (height, its corners as triangles and quads, stuff, colour)."""
     pixels, left, top = photo.of_pack(pack.x // PACK, pack.y // PACK)
     grey = np.median(G['street_colours'], axis=0)
@@ -191,10 +195,18 @@ def survey(pack, G, room, roll):
             # A roof has one colour, so a side that is much bluer than another one is covered with something.
             rest = max([face.usual_warm] + [other.usual_warm for g, other in found if other.flat == face.flat and data['stuff'][g] == data['stuff'][f] and not face.flat])
             solar = panels(face, rest, [shape for shape in solar_here if shape.intersects(face.shape)], put)
+
+            def plant(u, v, w, h):
+                corners = [face.at(u + a * w / 2, v + b * h / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                return scenery.on_roof('roof_home' if kind == HOME else 'roof', shapely.Polygon(corners).intersection(face.shape.buffer(-0.6)), face.angle, 0, min(1 + int(w * h / 260), 4))
             if face.flat:
-                machines(face, solar, put, roll)
+                machines(face, solar, put, plant, roll)
             elif kind != HALL:
                 windows(face, solar, put, dormer, roll)
+    for k in pack.near(G['tall_tree']):
+        x, y, words = G['tall'][k]
+        if pack.x <= x < pack.x + PACK and pack.y <= y < pack.y + PACK:
+            room.put(roll.choice(kinds(words)), x, y, 0, 0, 0, True, 0, 0)
     return dormers
 
 

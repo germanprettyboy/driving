@@ -84,6 +84,12 @@ def polygons(shape):
     return [part for part in shapely.get_parts(shape) if part.geom_type == 'Polygon'] if shape.geom_type != 'Polygon' else [shape]
 
 
+def neutral():
+    """What the photo makes of a grey as bright as white is long: streets are grey, and photos lean towards a colour."""
+    grey = np.median(G['street_colours'], axis=0)
+    return grey / ground.light_of(grey)
+
+
 def tone_of(colour, usual, strength=0.85):
     """How a measured colour differs from the usual one of its kind, in 15 bits: 32 steps from half to one and a half times. 0 where nothing was measured."""
     if colour is None or not np.isfinite(colour).all():
@@ -231,6 +237,13 @@ def load():
         elif kind in REGISTER:
             use.append((shape, *REGISTER[kind]))
     G['use'] = toned(use)
+    # The usual colour of tracks of earth, wherever nothing grows on them.
+    ways = [edge['axis'].buffer(min(edge['half'], 1.2) * 0.7, cap_style='flat') for edge in G['edges'] if edge['surface'] == 'dirt' and edge['level'] == 0 and edge['line'].length > 30][::3]
+    colours = ground.measure(ways, 'ways', 40)
+    seen = colours / neutral()
+    bare = np.isfinite(seen).all(axis=1) & (ground.green_of(seen) < 0.06 * ground.light_of(seen)) & (ground.light_of(seen) > 84) & (ground.light_of(seen) < 150)
+    G['usual']['dirt'] = np.median(colours[bare], axis=0) if bare.sum() > 20 else np.array((150, 132, 104))
+    print('tracks of earth', int(bare.sum()), 'of', len(ways), 'bare,', G['usual']['dirt'].round(), flush=True)
     G['use_tree'] = STRtree([item[0] for item in use])
     G['zones_tree'] = STRtree([item[0] for item in G['zones']])
     G['streams'] = streams
@@ -332,14 +345,13 @@ def toned(use):
 
 def grounds():
     """Colours of the kinds of ground for the game: as the photo shows them, but with the grey of its streets made neutral and a little clearer."""
-    grey = np.median(G['street_colours'], axis=0)
-    neutral = grey / ground.light_of(grey)
+    grey = neutral()
     # How bright and how colourful each of them is drawn, and how much of its usual green a lawn keeps after a dry summer.
     looks = dict(water=(0.84, 1.45), paving=(0.92, 1.1), gravel=(0.9, 1.1), sand=(0.98, 1.3), track=(0.92, 1.15), court=(0.9, 1.05), field=(0.9, 1.2), wheat=(0.98, 1.25))
     fresh = dict(grass=(92, 108, 66), meadow=(99, 118, 68), pitch=(96, 124, 66), greens=(101, 112, 66))
     result = {}
     for name, colour in G['usual'].items():
-        colour = colour / neutral
+        colour = colour / grey
         light = ground.light_of(colour)
         bright, clear = looks.get(name, (0.96, 1.35))
         colour = (light + (colour - light) * clear) * bright
@@ -583,6 +595,36 @@ def corners(pack, near, shapes, surface, kerbed, shade):
     return found
 
 
+def bare(pack, line, name, sides=(0.0,)):
+    """How a way without asphalt looks on the photo: what it is made of and its tone, 'ruts' where grass grows on it. Under trees nobody sees it, so what the map says counts there."""
+    if pack.look is None or name not in ('dirt', 'gravel', 'sand') or line.length < 5:
+        return name, 0
+    s = np.linspace(1, line.length - 1, min(max(int(line.length / 4), 4), 40))
+    middle, right = kerb.frame(line, s)
+    if len(pack.canopy.query(shapely.points(middle), predicate='within')[0]) > 0.5 * len(middle):
+        return name, 0
+    best = None
+    for side in sides:
+        points = middle + right * side
+        points = points[shapely.contains_xy(pack.region, points)]
+        if len(points) < 3:
+            continue
+        c = pack.look.at(points) / neutral()
+        light = ground.light_of(c)
+        c = np.median(c[light >= np.percentile(light, 35)], axis=0)
+        # The line of the map may lie a step beside the way.
+        green = ground.green_of(c) / max(ground.light_of(c), 1)
+        if best is None or green < best[0]:
+            best = green, c
+    if best is None:
+        return name, 0
+    green, c = best
+    if green > 0.12:
+        return ('ruts', 0) if len(sides) > 1 else (name, 0)
+    name = 'gravel' if ground.light_of(c) > 126 else 'dirt'
+    return name, tone_of(c * neutral(), G['usual'][name])
+
+
 def roads(pack):
     edges = G['edges']
     near = pack.near(G['tree'])
@@ -590,7 +632,7 @@ def roads(pack):
     pack.decks, pack.tubes, pack.ups, pack.downs = [], [], [], []
     pack.pavement = pack.front = pack.carriage = pack.main = EMPTY
     pack.footways, pack.crossings = {}, []
-    pack.bare = EMPTY
+    pack.bare = pack.deck_walks = EMPTY
     lines, level, rank = G['lines'][near], G['level'][near], G['rank'][near]
     surface = np.array([edges[index]['surface'] for index in near], dtype=object)
     shade = G['shade'][near] if len(near) else np.zeros(0)
@@ -603,7 +645,13 @@ def roads(pack):
         calm = inside & (rank <= 2) & (level == 0)
         surface[calm] = 'paving'
         kerbed &= ~calm
-    shapes = np.array([streets.asphalt(G, index) for index in near], dtype=object)
+    pack.canopy = STRtree(pack.register['forest'] + pack.register['grove'])
+    bare_tone = {}
+    for k in np.flatnonzero((level == 0) & np.isin(surface, ('dirt', 'gravel', 'sand'))):
+        surface[k], bare_tone[k] = bare(pack, lines[k], surface[k], (0.0, -1.6, 1.6) if edges[near[k]]['kind'] == 'track' else (0.0,))
+        if surface[k] == 'ruts':
+            pack.furrows += [edges[near[k]]['axis'].offset_curve(side) for side in (-0.75, 0.75)]
+    shapes = streets.covered(G, near)
     round_ = corners(pack, near, shapes, surface, kerbed, shade) if len(near) else {}
     here = level == 0
     small = here & (rank == 0)
@@ -618,14 +666,15 @@ def roads(pack):
         base = {0: 7, 1: 20, -1: 40}[lvl]
         groups = defaultdict(list)
         for k in np.flatnonzero(level == lvl):
-            groups[surface[k], bool(kerbed[k]), shade[k] if surface[k] in ('asphalt', 'concrete') else 1.0].append(shapes[k])
+            groups[surface[k], bool(kerbed[k]), shade[k] if surface[k] in ('asphalt', 'concrete') else 1.0, bare_tone.get(k, 0)].append(shapes[k])
         for (at, name, main, tint), list_ in round_.items():
             if at == lvl:
-                groups[name, main, tint if name in ('asphalt', 'concrete') else 1.0] += list_
+                groups[name, main, tint if name in ('asphalt', 'concrete') else 1.0, 0] += list_
         order = ['dirt', 'grass', 'sand', 'gravel', 'paving', 'setts', 'cobble', 'concrete', 'asphalt']
         # Major roads lie above minor ones, so that their paint and their kerb stay whole.
-        for (name, main, tint), list_ in groups.items():
-            pack.add(base + 0.1 * order.index(name) + (2 if main else 0) + tint * 0.01, name, union(list_).simplify(0.05), lvl, main or (name == 'cobble' and lvl == 0), tone_of((tint,) * 3, 1, 1) if tint != 1 else 0)
+        for (name, main, tint, tone), list_ in groups.items():
+            if name != 'ruts':
+                pack.add(base + 0.1 * order.index(name) + (2 if main else 0) + tint * 0.01, name, union(list_).simplify(0.05), lvl, main or (name == 'cobble' and lvl == 0), tone or (tone_of((tint,) * 3, 1, 1) if tint != 1 else 0))
     medians(pack, shapes, rank, here)
     walks, verge = streets.pavements(pack, G)
     # Small roads that lead across the pavement do not interrupt it.
@@ -644,6 +693,7 @@ def medians(pack, shapes, rank, here):
     pack.median = EMPTY
     if pack.fast.is_empty or pack.look is None:
         return
+    grey = neutral()
     between = pack.fast.buffer(3.4, join_style='mitre').buffer(-3.4, join_style='mitre').difference(pack.fast)
     found = []
     for part in polygons(between):
@@ -654,6 +704,8 @@ def medians(pack, shapes, rank, here):
         pieces = [part] if max(x1 - x0, y1 - y0) < 90 else [piece for i in range(math.ceil((x1 - x0) / 80)) for k in range(math.ceil((y1 - y0) / 80))
                                                             for piece in polygons(part.intersection(box(x0 + 80 * i, y0 + 80 * k, x0 + 80 * i + 80, y0 + 80 * k + 80)))]
         for piece in pieces:
+            if piece.area < 1:
+                continue
             inner = piece.buffer(-0.5)
             if inner.is_empty:
                 inner = piece
@@ -662,9 +714,9 @@ def medians(pack, shapes, rank, here):
             points = points[shapely.contains_xy(inner, points)][:160]
             if len(points) < 5:
                 continue
-            c = pack.look.at(points)
+            c = pack.look.at(points) / grey
             green, light = np.median(ground.green_of(c)), np.median(ground.light_of(c))
-            found.append((piece, 'grass' if green > 14 else 'concrete' if light > 148 else 'gravel' if light > 112 else 'asphalt'))
+            found.append((piece, 'grass' if green > 0.1 * light else 'concrete' if light > 160 else 'gravel' if light > 112 else 'asphalt'))
     for name in ('grass', 'concrete', 'gravel', 'asphalt'):
         mine = [piece for piece, surface in found if surface == name]
         if mine:
@@ -767,6 +819,7 @@ def bridges(pack, near, shapes, round_):
     if not main.is_empty:
         beside = union([edges[near[k]]['axis'].buffer(edges[near[k]]['half'] + 5, **FLAT) for k in here if edges[near[k]]['town'] and 2 <= edges[near[k]]['rank'] < 8]).intersection(whole).difference(main)
         pack.add(19.5, 'pavement', beside, 1)
+        pack.deck_walks = beside
     # Paint and asphalt of a street end where its bridge does.
     allowed = whole.buffer(0.3).difference(pack.bare)
     pack.ground = [item if item[2] != 1 or item[0] < 20 else (*item[:4], item[4].intersection(allowed), item[5]) for item in pack.ground]
@@ -853,14 +906,17 @@ def paths(pack):
             name = 'asphalt' if path['kind'] == 'cycleway' or path['sub'] == 'sidewalk' else 'gravel' if path['kind'] == 'footway' else 'dirt'
         if name in ('grass',):
             continue
+        tone = 0
         if path['kind'] == 'cycleway' and name in ('asphalt', 'paving') and is_red(pack, path['line']):
             name = 'cycle'
-        groups[path['level'], name, path['kind'] == 'cycleway'].append(path['line'].buffer(path_width(path) / 2, **ROUND))
+        elif path['level'] == 0:
+            name, tone = bare(pack, path['line'], name)
+        groups[path['level'], name, path['kind'] == 'cycleway', tone].append(path['line'].buffer(path_width(path) / 2, **ROUND))
     order = {'dirt': 0, 'gravel': 1, 'concrete': 2, 'setts': 3, 'cobble': 4, 'paving': 5, 'asphalt': 6, 'cycle': 7}
-    for (lvl, name, cycle), shapes in groups.items():
+    for (lvl, name, cycle, tone), shapes in groups.items():
         shape = union(shapes).simplify(0.06)
         if lvl == 0:
-            pack.footways[name, cycle] = shape
+            pack.footways[name, cycle, tone] = shape
             # On pavements and squares only cycle paths stand out.
             covered = [] if cycle else [pack.pavement]
             if name != 'gravel':
@@ -872,20 +928,21 @@ def paths(pack):
         elif lvl > 0 and not pack.bare.is_empty:
             shape = shape.difference(pack.bare)
         # Cycle paths on a pavement are drawn above it.
-        pack.add((8.5 if cycle else 6.5 + order[name] * 0.01) if lvl == 0 else 21.5, name, shape, lvl, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else 0)
+        pack.add((8.5 if cycle else 6.5 + order[name] * 0.01) if lvl == 0 else 21.5, name, shape, lvl, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else tone)
     # Cycle tracks that belong to a street and have no line of their own.
-    lanes = {'asphalt': [], 'cycle': []}
+    lanes = defaultdict(list)
     for index in pack.near_edges:
         edge = G['edges'][index]
-        if edge['level'] != 0 or edge['rank'] < 2:
+        if edge['level'] < 0 or edge['rank'] < 2:
             continue
         for side, (_, _, track) in enumerate(edge['bikes']):
             if track:
                 at = edge['off'] + (edge['half'] + 0.55 if side else -edge['half'] - 2.15)
-                lanes['cycle' if is_red(pack, edge['line'], at + 0.8) else 'asphalt'].append(streets.ribbon(edge['line'], at, at + 1.6, edge['clear'][0], edge['line'].length - edge['clear'][1]))
-    for name, list_ in lanes.items():
-        if list_:
-            pack.add(8.6, name, union(list_).intersection(pack.pavement), 0, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else 0)
+                lanes[edge['level'], 'cycle' if is_red(pack, edge['line'], at + 0.8) else 'asphalt'].append(streets.ribbon(edge['line'], at, at + 1.6, edge['clear'][0], edge['line'].length - edge['clear'][1]))
+    for (lvl, name), list_ in lanes.items():
+        where = union(list_).intersection(pack.deck_walks if lvl else pack.pavement)
+        if not where.is_empty:
+            pack.add(19.6 if lvl else 8.6, name, where, lvl, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else 0)
     for index in pack.near(G['platforms_tree']):
         shape, tags = G['platforms'][index]
         pads.append(shape if shape.is_valid else shape.buffer(0))
@@ -1011,7 +1068,7 @@ def walls(pack):
     edges = G['edges']
     chosen = [index for index in pack.near_edges if edges[index]['rank'] >= 8 and edges[index]['level'] == 0]
     if chosen:
-        whole = union([streets.asphalt(G, index).buffer(0.75, join_style='mitre') for index in chosen])
+        whole = union([shape.buffer(0.75, join_style='mitre') for shape in streets.covered(G, chosen)])
         others = union([edges[index]['axis'].buffer(edges[index]['half'] + 0.6, **ROUND) for index in pack.near_edges if edges[index]['level'] == 0 and edges[index]['rank'] < 8])
         decks = union(pack.decks) if pack.decks else EMPTY
         for part in polygons(whole):
@@ -1224,6 +1281,10 @@ def plant(pack):
     good = np.ones(len(trees), dtype=bool)
     if len(pack.houses):
         good[STRtree(G['houses'][pack.houses]).query(points, predicate='within')[0]] = False
+    # What stands out on a bridge or in a river is a lamp, a wire or a boat.
+    for shape in (pack.water.buffer(-1.5) if pack.water is not None else EMPTY, union(pack.decks) if pack.decks else EMPTY):
+        if not shape.is_empty:
+            good[STRtree(polygons(shape)).query(points, predicate='within')[0]] = False
     trees, points = trees[good], points[good]
     # The top of a crown may be above the street, its trunk stands beside it.
     streets_ = pack.roadway
@@ -1479,8 +1540,8 @@ def dense_blocks():
     return faces[built > shapely.area(faces) * 0.34]
 
 
-def main():
-    started = time.time()
+def prepare():
+    """Everything that all packs share."""
     load()
     G['middle'] = shapely.get_coordinates(shapely.line_interpolate_point(G['lines'], 0.5, normalized=True))
     G['tracks'] = tracks.build(G)
@@ -1488,6 +1549,11 @@ def main():
     G['blocks'] = dense_blocks()
     G['blocks_tree'] = STRtree(G['blocks'])
     palette()
+
+
+def main():
+    started = time.time()
+    prepare()
     print('loaded', round(time.time() - started), flush=True)
     places = [(x, y) for y in range(TOP, BOTTOM, PACK) for x in range(LEFT, RIGHT, PACK)]
     if len(sys.argv) > 1:

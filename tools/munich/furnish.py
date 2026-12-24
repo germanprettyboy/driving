@@ -314,7 +314,7 @@ def furnish(pack, G, noise):
         if name in ('storage_tank', 'silo'):
             strew('tank_steel tank_white silo', shape, 1)
     gardens(pack, G, room, scenery, grid, roll)
-    pack.dormers = rooftops.survey(pack, G, room, roll) if pack.look else []
+    pack.dormers = rooftops.survey(pack, G, room, scenery, roll) if pack.look else []
     trains(pack, G, room, noise, roll)
     seldom(pack, zones, strew, roll)
     strew(DIRTY, pack.main, pack.main.area / 900, bad=0, gap=0, mark=0)

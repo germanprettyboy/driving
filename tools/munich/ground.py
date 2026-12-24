@@ -185,6 +185,39 @@ def yards(look, where, hidden):
 TRACKS, WHEELS = 18, 1.9
 
 
+def joined(marks, smooth, inside, least=330, step=16):
+    """Neighbouring patches as one where no edge runs between them, and crumbs as a part of what lies beside them."""
+    # How much the colour changes from one side of an edge to the other, whatever it does far away from there.
+    edge = np.sqrt(sum(gy ** 2 + gx ** 2 for gy, gx in (np.gradient(smooth[..., k]) for k in range(3)))) * 2.2 * 2.5
+    pairs, height = [], []
+    for a, b, h in ((marks[:, :-1], marks[:, 1:], np.maximum(edge[:, :-1], edge[:, 1:])), (marks[:-1], marks[1:], np.maximum(edge[:-1], edge[1:]))):
+        found = (a != b) & (a > 0) & (b > 0)
+        pairs.append(np.column_stack((np.minimum(a, b)[found], np.maximum(a, b)[found])))
+        height.append(h[found])
+    pairs, height = np.concatenate(pairs), np.concatenate(height)
+    root = np.arange(marks.max() + 1)
+
+    def top(k):
+        while root[k] != k:
+            root[k] = root[root[k]]
+            k = root[k]
+        return k
+    if len(pairs):
+        names, owner = np.unique(pairs, axis=0, return_inverse=True)
+        mean = np.bincount(owner.ravel(), height) / np.bincount(owner.ravel())
+        for (a, b), high in zip(names, mean):
+            if high < step:
+                root[top(a)] = top(b)
+    marks = np.array([top(k) for k in range(len(root))])[marks]
+    size = np.bincount(marks.ravel())
+    small = (size < least)[marks]
+    if (inside & ~small).any():
+        rows, columns = ndimage.distance_transform_edt(small | ~inside, return_distances=False, return_indices=True)
+        marks = np.where(inside, marks[rows, columns], 0)
+        return marks
+    return np.where(small | ~inside, 0, marks)
+
+
 def crops(look, where, grey):
     """Fields within `where` as they were on the day of the photo: (surface, shape, colour) and the tracks of the tractors in them. `grey` is the grey of the streets."""
     known = look.mask([where])
@@ -198,38 +231,42 @@ def crops(look, where, grey):
     weight = np.maximum(ndimage.gaussian_filter(inside.astype(np.float32), 2.2), 0.02)
     smooth = np.stack([ndimage.gaussian_filter(np.where(inside, colour[..., k], 0), 2.2) / weight for k in range(3)], axis=-1)
     light = light_of(smooth)
-    # What grows is greener than red, stubble and ripe corn are yellow and bright, soil is brown.
-    kind = np.where(smooth[..., 1] - smooth[..., 0] > 5, 0, np.where((smooth[..., 0] - smooth[..., 2] > 32) & (light > 118), 1, 2))
-    # Neighbours with the same crop are told apart by how bright they are.
-    label = kind * 4 + np.clip((light - 70) / 27, 0, 3).astype(int)
+
+    def crop_of(colour):
+        # What grows is greener than red, stubble and ripe corn are yellow and bright, soil is brown.
+        return np.where(colour[..., 1] - colour[..., 0] > 5, 0, np.where((colour[..., 0] - colour[..., 2] > 32) & (light_of(colour) > 118), 1, 2))
+    label = crop_of(smooth) * 4 + np.clip((light - 70) / 27, 0, 3).astype(int)
     votes = np.stack([np.where(inside, ndimage.gaussian_filter((label == k).astype(np.float32) * inside, 3.4), 0) for k in range(12)], axis=-1)
     label = np.where(inside, votes.argmax(axis=-1), -1)
+    marks = np.zeros(label.shape, dtype=np.int32)
+    for k in np.unique(label[label >= 0]):
+        part, count = ndimage.label(label == k)
+        marks = np.where(part > 0, part + marks.max(), marks)
+    marks = joined(marks, smooth, inside)
     names = ('meadow', 'wheat', 'field')
     fields, tracks = [], []
-    for k in np.unique(label[label >= 0]):
-        marks, count = ndimage.label(label == k)
-        cells = np.bincount(marks.ravel(), minlength=count + 1)
-        boxes = ndimage.find_objects(marks)
-        for mark in np.flatnonzero(cells[1:] >= 330) + 1:
-            box_ = boxes[mark - 1]
-            part = np.pad(marks[box_] == mark, 2)
-            share = ndimage.gaussian_filter(part.astype(np.float32), 0.8)
-            left, top = look.x + (box_[1].start - 2 + 0.5) * CELL * step, look.y + (box_[0].start - 2 + 0.5) * CELL * step
-            shape = _polygons(share, 0.45, left, top, CELL * step, 90)
-            if shape.is_empty:
-                continue
-            shape = shape.simplify(1.3).buffer(0.9, join_style='mitre').intersection(where)
-            mine = colour[box_][marks[box_] == mark]
-            fields.append((names[k // 4], shape, np.median(mine, axis=0) * grey / light_of(grey)))
-            if k // 4 == 0 or shape.area < 2500:
-                continue
-            angle = look.direction(shape.buffer(-4))
-            if angle is None:
-                c = shapely.get_coordinates(shapely.minimum_rotated_rectangle(shape))
-                sides = np.diff(c[:3], axis=0)
-                dx, dy = sides[np.hypot(*sides.T).argmax()]
-                angle = np.arctan2(dy, dx)
-            tracks += [line for side in (-WHEELS / 2, WHEELS / 2) for line in rows(shape.buffer(-3), angle, TRACKS, side)]
+    boxes = ndimage.find_objects(marks)
+    for mark in np.unique(marks[marks > 0]):
+        box_ = boxes[mark - 1]
+        part = np.pad(marks[box_] == mark, 2)
+        share = ndimage.gaussian_filter(part.astype(np.float32), 0.8)
+        left, top = look.x + (box_[1].start - 2 + 0.5) * CELL * step, look.y + (box_[0].start - 2 + 0.5) * CELL * step
+        shape = _polygons(share, 0.45, left, top, CELL * step, 90)
+        if shape.is_empty:
+            continue
+        shape = shape.simplify(1.3).buffer(0.9, join_style='mitre').intersection(where)
+        mine = np.median(colour[box_][marks[box_] == mark], axis=0)
+        k = int(crop_of(mine))
+        fields.append((names[k], shape, mine * grey / light_of(grey)))
+        if k == 0 or shape.area < 2500:
+            continue
+        angle = look.direction(shape.buffer(-4))
+        if angle is None:
+            c = shapely.get_coordinates(shapely.minimum_rotated_rectangle(shape))
+            sides = np.diff(c[:3], axis=0)
+            dx, dy = sides[np.hypot(*sides.T).argmax()]
+            angle = np.arctan2(dy, dx)
+        tracks += [line for side in (-WHEELS / 2, WHEELS / 2) for line in rows(shape.buffer(-3), angle, TRACKS, side)]
     return fields, tracks
 
 

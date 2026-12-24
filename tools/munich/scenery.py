@@ -2,7 +2,6 @@
 import math
 
 import shapely
-from shapely import STRtree
 
 from area import PACK
 from arrangements import SCENES
@@ -203,9 +202,11 @@ class Scenery:
     def on_roof(self, use, shape, angle, per, most):
         """Machines and terraces in line with the walls below."""
         taken = []
+        if shape.is_empty:
+            return taken
         x0, y0, x1, y1 = shape.bounds
         shapely.prepare(shape)
-        for _ in range(most * 3):
+        for _ in range(most * 5):
             if len(taken) >= most:
                 break
             x, y = self.roll.uniform(x0, x1), self.roll.uniform(y0, y1)

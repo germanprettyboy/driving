@@ -3,7 +3,6 @@
 Bavaria: Bayerische Vermessungsverwaltung, www.geodaten.bayern.de, CC BY 4.0.
 Baden-Württemberg: LGL, www.lgl-bw.de, Datenlizenz Deutschland - Namensnennung - Version 2.0."""
 import math
-import os
 import time
 import urllib.request
 

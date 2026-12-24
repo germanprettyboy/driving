@@ -6,7 +6,6 @@ import io
 import os
 import pickle
 import re
-import sys
 import time
 import zipfile
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor

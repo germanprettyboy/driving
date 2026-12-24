@@ -1,12 +1,10 @@
 """What the land register says about every piece of ground: where streets end and gardens begin, exact to a few centimetres. Writes <cache>/land.pickle.
 
 Bavaria: actual use per district, <cache>/register/tn_<district>/Nutzung.shp. Baden-Württemberg: land use, <cache>/register/ln_bw_shp.zip. Needs pyogrio."""
-import glob
 import os
 import pickle
 from collections import Counter
 
-import numpy as np
 import pyogrio
 import shapely
 

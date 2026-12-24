@@ -15,7 +15,6 @@ from multiprocessing import Pool
 
 import numpy as np
 import shapely
-from shapely import STRtree
 from shapely.geometry import box
 
 import bake
