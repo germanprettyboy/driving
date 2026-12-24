@@ -11,6 +11,7 @@ import { TuningPanel } from './debug/tuning-panel.ts';
 import { Input } from './input/input.ts';
 import type { GameMap } from './map/types.ts';
 import { GameRenderer } from './render/game-renderer.ts';
+import { LOOKS, LOOK_NAMES, type Look } from './render/looks.ts';
 import { Notes } from './render/notes.ts';
 import { DamagePanel } from './render/damage-panel.ts';
 import { Hud } from './render/hud.ts';
@@ -19,6 +20,7 @@ import type { SpriteLibrary } from './render/sprites.ts';
 import { Sound } from './audio/sound.ts';
 import type { Point } from './physics/polygon.ts';
 import { loadSettings, saveSettings } from './settings.ts';
+import { Day, TIMES, WEATHERS, type TimeChoice } from './sim/daylight.ts';
 import { World } from './sim/world.ts';
 import { isFullScreen, toggleFullScreen } from './ui/full-screen.ts';
 import { GarageScreen } from './ui/garage-screen.ts';
@@ -57,6 +59,7 @@ export class Game {
   /** Brings the city, if the map is one. */
   private readonly link: CityLink | null;
   readonly settings = loadSettings();
+  readonly day = new Day(this.settings.time, this.settings.weather);
   readonly chart: Chart;
   private readonly notes: Notes;
   /** Where the player wants to go. */
@@ -100,6 +103,9 @@ export class Game {
       { label: () => 'choose a car', run: () => this.openGarage() },
       { label: () => `god mode: ${this.settings.god ? 'on' : 'off'}`, run: () => this.toggleGod() },
       { label: () => `random start: ${this.settings.random ? 'on' : 'off'}`, run: () => this.setRandom(!this.settings.random) },
+      { label: () => `time: ${this.settings.time}`, run: () => this.nextTime() },
+      { label: () => `weather: ${this.settings.weather}`, run: () => this.nextWeather() },
+      { label: () => `look: ${LOOK_NAMES[this.settings.look]}`, run: () => this.nextLook() },
       {
         label: () => `police: ${this.world.police?.enabled ? 'on' : 'off'}`,
         run: () => {
@@ -136,6 +142,7 @@ export class Game {
       },
     ]);
     renderer.camera.lively = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    renderer.look = this.settings.look;
     this.notes = new Notes(sprites);
     this.chart = new Chart({
       world: this.world,
@@ -225,7 +232,10 @@ export class Game {
     if (this.mode === 'map') {
       const { steer, throttle, brake } = this.input.drive();
       this.chart.update(Math.min(dt, 0.1), steer, throttle - brake, seconds);
-    } else this.renderer.draw(this.world, this.clock.blend, driving ? Math.min(dt, 0.1) : 0);
+    } else {
+      if (driving) this.day.update(Math.min(dt, 0.1));
+      this.renderer.draw(this.world, this.clock.blend, driving ? Math.min(dt, 0.1) : 0, this.day);
+    }
     this.world.events.length = 0;
     // The void takes real seconds, even on a computer that draws slowly.
     this.mourn(Math.min(dt, this.mode === 'dead' ? 1 : 0.1));
@@ -298,6 +308,9 @@ export class Game {
       return;
     }
     if (this.mode === 'driving') {
+      if (actions.has('time')) this.nextTime();
+      if (actions.has('weather')) this.nextWeather();
+      if (actions.has('look')) this.nextLook();
       if (actions.has('reset')) this.reset();
       if (actions.has('more')) this.world.police?.adjust(1);
       if (actions.has('less')) this.world.police?.adjust(-1);
@@ -434,6 +447,24 @@ export class Game {
     this.remember();
   }
 
+  private nextTime(): void {
+    this.settings.time = this.day.time = after(Object.keys(TIMES) as TimeChoice[], this.settings.time);
+    this.notes.say(this.settings.time === 'passing' ? 'time passes' : this.settings.time);
+    this.remember();
+  }
+
+  private nextWeather(): void {
+    this.settings.weather = this.day.weather = after(WEATHERS, this.settings.weather);
+    this.notes.say(`${this.settings.weather} weather`.replace('rain weather', 'rain'));
+    this.remember();
+  }
+
+  private nextLook(): void {
+    this.settings.look = this.renderer.look = after(Object.keys(LOOKS) as Look[], this.settings.look);
+    this.notes.say(`look: ${LOOK_NAMES[this.settings.look]}`);
+    this.remember();
+  }
+
   private setRandom(on: boolean): void {
     this.settings.random = on;
     this.remember();
@@ -454,6 +485,11 @@ export class Game {
   private toggleSound(): void {
     this.sound.muted = !this.sound.muted;
   }
+}
+
+/** The next one in a list, and the first one after the last. */
+function after<T>(list: readonly T[], one: T): T {
+  return list[(list.indexOf(one) + 1) % list.length];
 }
 
 /** The nearest place on a road of a small map, on the right-hand side. */

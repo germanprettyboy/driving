@@ -24,6 +24,19 @@ const FLAME_SECONDS = 0.035;
 const BEACON_RATE = 1.9;
 const BEACON_SIDE = 7;
 
+/** Which blue light of a car shines at the moment: -1 left, 1 right, 0 none. Every car has its own rhythm. */
+export function beaconSide({ alarm, body }: Vehicle, time: number): -1 | 0 | 1 {
+  if (!alarm) return 0;
+  const round = (time * BEACON_RATE + body.id * 0.37) % 1;
+  const half = (round * 2) % 1;
+  return half < 0.26 || (half > 0.4 && half < 0.66) ? (round < 0.5 ? -1 : 1) : 0;
+}
+
+/** Whether indicators are lit at the moment. */
+export function blinks({ body }: Vehicle, time: number): boolean {
+  return (time * 1.45 + body.id * 0.37) % 1 < 0.5;
+}
+
 interface Actor {
   body: Body;
   shadow: Sprite;
@@ -184,18 +197,16 @@ export class Actors {
     });
   }
 
-  private flash({ left, right, shine }: NonNullable<Actor['beacon']>, { alarm, body }: Vehicle, time: number): void {
-    // Every car has its own rhythm.
-    const round = (time * BEACON_RATE + body.id * 0.37) % 1;
-    const half = (round * 2) % 1;
-    const lit = alarm && (half < 0.26 || (half > 0.4 && half < 0.66));
-    left.visible = lit && round < 0.5;
-    right.visible = lit && round >= 0.5;
-    shine.visible = lit;
-    shine.y = round < 0.5 ? -BEACON_SIDE : BEACON_SIDE;
+  private flash({ left, right, shine }: NonNullable<Actor['beacon']>, vehicle: Vehicle, time: number): void {
+    const side = beaconSide(vehicle, time);
+    left.visible = side < 0;
+    right.visible = side > 0;
+    shine.visible = side !== 0;
+    shine.y = side * BEACON_SIDE;
   }
 
-  private blink(actor: Actor, { signal, body }: Vehicle, time: number): void {
+  private blink(actor: Actor, vehicle: Vehicle, time: number): void {
+    const { signal, body } = vehicle;
     if (!actor.blinkers) {
       const side = (across: number): Container => {
         const lamps = [0.86, -0.92].map((along) => {
@@ -209,7 +220,7 @@ export class Actors {
       };
       actor.blinkers = [side(-1), side(1)];
     }
-    const lit = (time * 1.45 + body.id * 0.37) % 1 < 0.5;
+    const lit = blinks(vehicle, time);
     actor.blinkers[0].visible = lit && (signal === -1 || signal === 2);
     actor.blinkers[1].visible = lit && signal > 0;
   }

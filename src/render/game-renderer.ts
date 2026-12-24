@@ -2,6 +2,7 @@ import { Container, WebGLRenderer } from 'pixi.js';
 import { lerp } from '../core/math.ts';
 import { PIXELS_PER_METRE } from '../core/units.ts';
 import type { Catalog } from '../map/types.ts';
+import type { Day, Sky } from '../sim/daylight.ts';
 import type { World } from '../sim/world.ts';
 import { Actors } from './actors.ts';
 import type { CityLink } from '../city/link.ts';
@@ -10,11 +11,16 @@ import { CityScenery } from './city-scenery.ts';
 import { LightsLayer } from './lights-layer.ts';
 import { Effects } from './effects.ts';
 import { HurtLayer } from './hurt-layer.ts';
+import type { Look } from './looks.ts';
+import { NightLights } from './night.ts';
 import { PixelStage } from './pixel-stage.ts';
 import { PoliceGear } from './police-gear.ts';
 import { Scenery } from './scenery.ts';
 import type { SpriteLibrary } from './sprites.ts';
 import { fitUi, fitView, touchPad, type View } from './view.ts';
+
+/** Below the city it is neither day nor night. */
+const TUNNEL: Sky = { ground: [0.42, 0.39, 0.36], roofs: [0.42, 0.39, 0.36], shade: 0, dark: 0.7, mist: 0, sun: 0, rain: 0, wet: 0 };
 
 /** Puts the world on screen. Reads the simulation, never changes it. */
 export class GameRenderer {
@@ -42,6 +48,10 @@ export class GameRenderer {
   private actors: Actors | null = null;
   private effects: Effects | null = null;
   private gear: PoliceGear | null = null;
+  private night: NightLights | null = null;
+  look: Look = 'natural';
+  /** Seconds for what moves by itself: clouds, leaves, waves, rain. */
+  private time = 0;
   private windowWidth = 0;
   private windowHeight = 0;
   private pixelRatio = 0;
@@ -73,11 +83,12 @@ export class GameRenderer {
     if (link) this.lights = new LightsLayer(this.stage.actors.world, link.city.ways);
     // After the actors, so that smoke and sparks cover the cars.
     this.effects = new Effects(this.stage.ground.world, this.stage.actors.world, sprites);
+    this.night = new NightLights(this.stage.light.world, world, catalog);
     this.camera.jumpTo(this.focusOn(world, 1));
   }
 
   /** `dt` is 0 while paused, which freezes camera and effects. */
-  draw(world: World, blend: number, dt: number): void {
+  draw(world: World, blend: number, dt: number, day: Day): void {
     // Moving the window to another screen changes the ratio without any event.
     if (window.devicePixelRatio !== this.pixelRatio) this.fit();
     if (this.blank) {
@@ -112,7 +123,11 @@ export class GameRenderer {
     this.actors?.update(world, blend, dt, ...area);
     this.lights?.update(this.city?.inside === true, ...area);
     this.gear?.update(world, blend);
-    this.stage.draw(this.renderer, camera, view, focus.x, focus.y);
+    if (camera.lively) this.time = (this.time + dt) % 36000;
+    const inside = this.city?.inside === true;
+    const sky = inside ? TUNNEL : day.sky;
+    this.night?.update(world, sky, day.hour, inside, this.lights, blend, dt, ...area);
+    this.stage.draw(this.renderer, camera, view, focus.x, focus.y, { sky, look: this.look, time: this.time });
 
     const { scale } = view;
     this.overlay.scale.set(this.ui.scale);

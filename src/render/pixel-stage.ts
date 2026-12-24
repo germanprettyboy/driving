@@ -1,72 +1,26 @@
 import { Container, Mesh, MeshGeometry, RenderTexture, Shader, type Renderer } from 'pixi.js';
+import type { Sky } from '../sim/daylight.ts';
 import { MAX_ZOOM, type Camera } from './camera.ts';
+import { LOOKS, type Look } from './looks.ts';
+import { noiseTexture } from './noise-art.ts';
+import { FRAGMENT, VERTEX } from './stage-shader.ts';
 import type { View } from './view.ts';
 
-const VERTEX = `
-  in vec2 aPosition;
-  in vec2 aUV;
-  out vec2 vShare;
-  uniform vec4 uRect;
-  void main() {
-    gl_Position = vec4(uRect.xy + aPosition * uRect.zw, 0.0, 1.0);
-    vShare = aUV;
-  }
-`;
+/** How the world looks at the moment. */
+export interface Mood {
+  sky: Sky;
+  look: Look;
+  /** Seconds for everything that moves by itself. */
+  time: number;
+}
 
-// Enlarges the low-resolution pictures. Every art pixel stays a hard square; only where its edge
-// falls inside a screen pixel (while zooming) that one screen pixel is mixed. At whole-number
-// scale this is exactly nearest-neighbour.
-const FRAGMENT = `
-  in vec2 vShare;
-  out vec4 finalColor;
-  uniform sampler2D uGround;
-  uniform sampler2D uActors;
-  uniform sampler2D uShade;
-  uniform sampler2D uRoofs;
-  uniform sampler2D uSky;
-  uniform vec4 uStill;
-  uniform vec4 uMoving;
-  uniform vec2 uTextureSize;
-  uniform float uSharpness;
-  uniform float uShadeStrength;
-  uniform vec2 uBlur;
-  const int LOOKS = 8;
 
-  vec2 crisp(vec4 region, vec2 shift) {
-    vec2 texel = region.xy + vShare * region.zw + shift;
-    vec2 seam = floor(texel + 0.5);
-    return (seam + clamp((texel - seam) * uSharpness, -0.5, 0.5)) / uTextureSize;
-  }
-
-  void main() {
-    // At speed everything fixed smears along the way. Whole steps keep even the smear on the pixel grid.
-    vec3 colour = vec3(0.0);
-    vec4 roofs = vec4(0.0);
-    float shade = 0.0;
-    int looks = uBlur == vec2(0.0) ? 1 : LOOKS;
-    for (int i = 0; i < LOOKS; i++) {
-      if (i >= looks) break;
-      vec2 still = crisp(uStill, looks == 1 ? vec2(0.0) : floor(uBlur * (float(i) / float(LOOKS - 1) - 0.5) + 0.5));
-      colour += texture(uGround, still).rgb;
-      roofs += texture(uRoofs, still);
-      shade += texture(uShade, still).a;
-    }
-    float part = 1.0 / float(looks);
-    colour *= part;
-    roofs *= part;
-    vec4 actors = texture(uActors, crisp(uMoving, vec2(0.0)));
-    colour = actors.rgb + colour * (1.0 - actors.a);
-    colour *= 1.0 - shade * part * uShadeStrength;
-    colour = roofs.rgb + colour * (1.0 - roofs.a);
-    vec4 sky = texture(uSky, crisp(uMoving, vec2(0.0)));
-    colour = sky.rgb + colour * (1.0 - sky.a);
-    finalColor = vec4(colour, 1.0);
-  }
-`;
-
-const SHADE_STRENGTH = 0.34;
 /** Spare art pixels around the visible part, for scrolling by fractions. */
 const MARGIN = 2;
+/** Light is soft, so its picture needs only one pixel for so many art pixels along each side. */
+const LIGHT_GRAIN = 4;
+/** Patterns repeat after so many px. Positions count from there, because numbers in shaders are short. */
+const REPEATS = 65536;
 
 class Layer {
   /** World coordinates go in here. */
@@ -74,7 +28,9 @@ class Layer {
   private readonly root = new Container();
   texture: RenderTexture;
 
-  constructor() {
+  /** `grain` is the number of art pixels per pixel of the texture. */
+  constructor(grain = 1) {
+    this.world.scale.set(1 / grain);
     this.root.addChild(this.world);
     this.texture = RenderTexture.create({ width: 8, height: 8 });
   }
@@ -87,7 +43,7 @@ class Layer {
   }
 
   draw(renderer: Renderer, originX: number, originY: number): void {
-    this.world.position.set(-originX, -originY);
+    this.world.position.set(-originX * this.world.scale.x, -originY * this.world.scale.y);
     renderer.render({ container: this.root, target: this.texture, clear: true, clearColor: [0, 0, 0, 0] });
   }
 }
@@ -106,9 +62,14 @@ export class PixelStage {
   readonly roofs = new Layer();
   /** What flies above the roofs. */
   readonly sky = new Layer();
+  /** Light of lamps, added up. */
+  readonly light = new Layer(LIGHT_GRAIN);
   private skyIsClear = false;
   readonly picture: Mesh<MeshGeometry, Shader>;
   private readonly shader: Shader;
+  private readonly noise = noiseTexture();
+  private lightWidth = 0;
+  private lightHeight = 0;
   private width = 0;
   private height = 0;
 
@@ -127,13 +88,27 @@ export class PixelStage {
         uShade: this.shade.texture.source,
         uRoofs: this.roofs.texture.source,
         uSky: this.sky.texture.source,
+        uLight: this.light.texture.source,
+        uNoise: this.noise.source,
         settings: {
           uRect: { ...vec4, value: new Float32Array(4) },
           uStill: { ...vec4, value: new Float32Array(4) },
           uMoving: { ...vec4, value: new Float32Array(4) },
           uTextureSize: { value: new Float32Array(2), type: 'vec2<f32>' },
           uSharpness: { value: 1, type: 'f32' },
-          uShadeStrength: { value: SHADE_STRENGTH, type: 'f32' },
+          uShadeStrength: { value: 0, type: 'f32' },
+          uLightPlace: { ...vec4, value: new Float32Array(4) },
+          uOrigin: { value: new Float32Array(2), type: 'vec2<f32>' },
+          uGroundTone: { value: new Float32Array(3), type: 'vec3<f32>' },
+          uRoofTone: { value: new Float32Array(3), type: 'vec3<f32>' },
+          uTime: { value: 0, type: 'f32' },
+          uDark: { value: 0, type: 'f32' },
+          uMist: { value: 0, type: 'f32' },
+          uSun: { value: 0, type: 'f32' },
+          uRain: { value: 0, type: 'f32' },
+          uWet: { value: 0, type: 'f32' },
+          uAlive: { value: 0, type: 'f32' },
+          uLook: { value: 0, type: 'i32' },
           uBlur: { value: new Float32Array(2), type: 'vec2<f32>' },
         },
       },
@@ -147,12 +122,16 @@ export class PixelStage {
     const layers = [this.ground, this.actors, this.shade, this.roofs, this.sky];
     this.skyIsClear = false;
     const outdated = layers.map((layer) => layer.resize(this.width, this.height));
+    this.lightWidth = Math.ceil(this.width / LIGHT_GRAIN) + 1;
+    this.lightHeight = Math.ceil(this.height / LIGHT_GRAIN) + 1;
+    outdated.push(this.light.resize(this.lightWidth, this.lightHeight));
     const { resources } = this.shader;
     resources.uGround = this.ground.texture.source;
     resources.uActors = this.actors.texture.source;
     resources.uShade = this.shade.texture.source;
     resources.uRoofs = this.roofs.texture.source;
     resources.uSky = this.sky.texture.source;
+    resources.uLight = this.light.texture.source;
     for (const texture of outdated) texture.destroy(true);
     const { uniforms } = resources.settings;
     uniforms.uTextureSize = new Float32Array([this.width, this.height]);
@@ -165,7 +144,7 @@ export class PixelStage {
     ]);
   }
 
-  draw(renderer: Renderer, camera: Camera, view: View, anchorX: number, anchorY: number): void {
+  draw(renderer: Renderer, camera: Camera, view: View, anchorX: number, anchorY: number, { sky, look, time }: Mood): void {
     const { zoom } = camera;
     const spanX = view.width * zoom;
     const spanY = view.height * zoom;
@@ -186,6 +165,9 @@ export class PixelStage {
     const empty = this.sky.world.children.length === 0;
     if (!empty || !this.skyIsClear) this.sky.draw(renderer, originX + (anchorX - Math.floor(anchorX)), originY + (anchorY - Math.floor(anchorY)));
     this.skyIsClear = empty;
+    // On a grid of its own that lies still in the world, so that pools of light do not swim.
+    const [lightX, lightY] = [Math.floor(originX / LIGHT_GRAIN) * LIGHT_GRAIN, Math.floor(originY / LIGHT_GRAIN) * LIGHT_GRAIN];
+    this.light.draw(renderer, lightX, lightY);
 
     const { uniforms } = this.shader.resources.settings;
     uniforms.uStill = new Float32Array([left - originX, top - originY, spanX, spanY]);
@@ -194,5 +176,14 @@ export class PixelStage {
     // Less than a pixel would only cost time.
     const blurred = Math.hypot(camera.blurX, camera.blurY) >= 1;
     uniforms.uBlur = new Float32Array(blurred ? [camera.blurX, camera.blurY] : [0, 0]);
+    const wrap = (value: number): number => ((value % REPEATS) + REPEATS) % REPEATS;
+    uniforms.uOrigin = new Float32Array([wrap(originX), wrap(originY)]);
+    uniforms.uLightPlace = new Float32Array([originX - lightX, originY - lightY, 1 / LIGHT_GRAIN / this.lightWidth, 1 / LIGHT_GRAIN / this.lightHeight]);
+    uniforms.uGroundTone = Float32Array.from(sky.ground);
+    uniforms.uRoofTone = Float32Array.from(sky.roofs);
+    const alive = look === 'plain' ? 0 : 1;
+    Object.assign(uniforms, {
+      uShadeStrength: sky.shade, uTime: time, uDark: sky.dark, uMist: sky.mist * alive, uSun: sky.sun, uRain: sky.rain, uWet: sky.wet * alive, uAlive: alive, uLook: LOOKS[look],
+    });
   }
 }

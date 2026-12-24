@@ -4,6 +4,7 @@ import { distanceToSegment } from '../map/shape.ts';
 import type { Catalog, PropSpec } from '../map/types.ts';
 import { boxPoints, type Point } from '../physics/polygon.ts';
 import { noise } from './canvas.ts';
+import { lightsOfTile, type TileLights } from './lights.ts';
 import { convexPieces, fillCells } from './shapes.ts';
 import { ROOF, type CityIndex, type LaneEdge, type Rings, type Tile, type Track, type Underpass } from './tile.ts';
 
@@ -33,7 +34,7 @@ const TREES = 118;
 /** From the middle of the rails to the middle of a parked car: half a tram, half a car and a hand's breadth. */
 const BESIDE_RAILS = 2.45 * M;
 
-export interface BuiltTile {
+export interface BuiltTile extends TileLights {
   column: number;
   row: number;
   /** Number in `CityIndex.surfaces` and `FLAG`s for each square metre. `tops` is what lies on bridges, null where there are none. */
@@ -242,7 +243,7 @@ export function buildTile(tile: Tile, index: CityIndex, { surfaces: specs, props
     corners, ends, levels: Int8Array.from(shapes, ({ level }) => level),
     loose: Float32Array.from(loose.flat()), cars: Float32Array.from(parked.flat()),
     shapeStarts: starts(shapes.map(({ chunk }) => chunk)), looseStarts: starts(loose.map(([, x, y]) => chunkAt(x, y))), carStarts: starts(parked.map(([x, y]) => chunkAt(x, y))),
-    edges: tile.edges, tracks: tile.tracks, underpasses: tile.underpasses,
+    edges: tile.edges, tracks: tile.tracks, underpasses: tile.underpasses, ...lightsOfTile(tile, index, props, size),
   };
 }
 

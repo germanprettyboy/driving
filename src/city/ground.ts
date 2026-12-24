@@ -26,6 +26,10 @@ export class CityGround implements Levels {
     this.tiles.set(CityGround.key(tile.column, tile.row), tile);
   }
 
+  find(column: number, row: number): BuiltTile | undefined {
+    return this.tiles.get(CityGround.key(column, row));
+  }
+
   remove(tile: BuiltTile): void {
     this.tiles.delete(CityGround.key(tile.column, tile.row));
     this.last = undefined;

@@ -1,4 +1,6 @@
 import type { Spawn } from './map/types.ts';
+import { LOOKS, type Look } from './render/looks.ts';
+import { TIMES, WEATHERS, type TimeChoice, type Weather } from './sim/daylight.ts';
 
 /** What the player has chosen and finds again next time. */
 export interface Settings {
@@ -10,19 +12,25 @@ export interface Settings {
   city: string | null;
   /** A start picked on the map, for the map with this name. */
   start: { map: string; place: Omit<Spawn, 'vehicle'> } | null;
+  time: TimeChoice;
+  weather: Weather;
+  look: Look;
 }
 
 const KEY = 'driving-settings';
 
 /** Browsers may refuse to remember anything, then every visit begins afresh. */
 export function loadSettings(): Settings {
-  const settings: Settings = { god: false, random: false, city: null, start: null };
+  const settings: Settings = { god: false, random: false, city: null, start: null, time: 'passing', weather: 'changing', look: 'natural' };
   try {
-    const { god, random, city, start } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    const { god, random, city, start, time, weather, look } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     settings.god = god === true;
     settings.random = random === true;
     if (typeof city === 'string') settings.city = city;
     if (typeof start?.map === 'string' && [start.place?.x, start.place?.y, start.place?.angle].every(Number.isFinite)) settings.start = start;
+    if (time && Object.hasOwn(TIMES, time)) settings.time = time;
+    if (weather && WEATHERS.includes(weather)) settings.weather = weather;
+    if (look && Object.hasOwn(LOOKS, look)) settings.look = look;
   } catch {
     // As if nothing had been remembered.
   }

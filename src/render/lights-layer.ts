@@ -70,6 +70,16 @@ export class LightsLayer {
     }
   }
 
+  /** Tells where which light shines, for its glow at night. */
+  eachLit(visit: (x: number, y: number, light: Light) => void): void {
+    if (!this.root.visible) return;
+    for (const { view, state } of this.lamps.values()) {
+      if (!view.visible) continue;
+      const along = LAMPS[state === 'red' ? 0 : state === 'green' ? 2 : 1][1] - HEIGHT / 2;
+      visit(view.x - Math.sin(view.rotation) * along, view.y + Math.cos(view.rotation) * along, state);
+    }
+  }
+
   private collect(minX: number, minY: number, maxX: number, maxY: number): void {
     const old = this.lamps;
     this.lamps = new Map();

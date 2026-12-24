@@ -16,6 +16,18 @@ const DECK = 80;
 /** The largest picture reaches further: a block needs everything whose middle is this close. */
 export const REACH = 330;
 
+/**
+ * How much a pixel covers tells the shader what it is, see `render/stage-shader.ts`. Nothing shines through by that, because
+ * colours are not multiplied with it and nothing lies below. Crowns let a hint of the ground through that nobody sees.
+ */
+const WATER = 224;
+const HARD = 240;
+const LEAVES = 250;
+const MATERIALS: Readonly<Record<string, number>> = {
+  water: WATER, shallows: WATER, asphalt: HARD, setts: HARD, cobble: HARD, paving: HARD, concrete: HARD, pavement: HARD, cycle: HARD,
+};
+const made = (value: number, material: number): number => ((value & 0xffffff) | (material << 24)) >>> 0;
+
 const WHITE = colour(0xe8e8e0);
 const KERB = 5;
 const GUTTER = 5;
@@ -168,6 +180,8 @@ export class CityDrawer {
       };
       if (kerbed && level === 0) edges(KERB, 'kerb', 0);
       canvas.texture(rings, this.texture(surface), this.x, this.y, label);
+      const material = MATERIALS[surface];
+      if (material) canvas.fill(rings, (at, from, to) => { for (const end = at + to - from; at < end; at++) pixels[at] = made(pixels[at], material); });
       if (kerbed && surface === 'asphalt') edges(GUTTER, 'gutter', label);
       if (surface === 'asphalt') this.wearOff(canvas, rings);
       if (surface === 'water' || surface === 'pavement' || surface === 'asphalt') return;
@@ -320,7 +334,7 @@ export class CityDrawer {
       const art = this.art.props.get(kind);
       if (!art || (!raised && !art.crown) || !canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, REACH)) continue;
       if (raised) canvas.stamp(art.base, x, y, angle);
-      else if (art.crown) canvas.stamp(art.crown, x, y, 0);
+      else if (art.crown) canvas.stamp(art.crown, x, y, 0, (value) => made(value, LEAVES));
       drawn = true;
     }
     return drawn ? canvas.pixels : null;

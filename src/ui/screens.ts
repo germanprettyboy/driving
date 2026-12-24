@@ -14,6 +14,8 @@ const HELP: readonly [string, string][] = [
   ['G / X', 'god mode / random start'],
   ['L', 'another city'],
   ['+ / -', 'wanted level'],
+  ['H / J', 'time of day / weather'],
+  ['B / V', 'look of the picture / small map'],
   ['N', 'sound on / off'],
   ['T', 'debug and tuning'],
   ['Esc / P', 'menu'],
@@ -73,7 +75,7 @@ export class TitleScreen extends Sheet {
     this.choices.position.set(middle, Math.round(view.height * 0.35) + 22);
     this.credit.position.set(middle, view.height - 12 - insetsOf(view).bottom);
     this.help.forEach(([keys, meaning], i) => {
-      const y = Math.round(view.height * 0.48) + i * 12;
+      const y = Math.round(view.height * 0.47) + i * 11;
       keys.position.set(middle - 8, y);
       meaning.position.set(middle + 8, y);
     });
