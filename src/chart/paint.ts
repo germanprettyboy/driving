@@ -1,5 +1,5 @@
 import { noise } from '../city/canvas.ts';
-import { HOUSE, type CityIndex, type House, type Rings, type Tile } from '../city/tile.ts';
+import { HOUSE, type CityIndex, type GroundPatch, type House, type Rings, type Tile } from '../city/tile.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import { RoadPath } from '../map/road-path.ts';
 import type { GameMap } from '../map/types.ts';
@@ -262,18 +262,28 @@ export function paintNear(pen: Pen, tile: Tile, index: CityIndex, trees: readonl
     }
   };
   const level = (deck: 0 | 1): void => {
-    for (const { surface, kerbed, rings, level: own } of tile.ground) {
+    const outline = (rings: Rings): void => {
+      shape(rings);
+      pen.strokeStyle = deck === 1 ? '#a89a86' : '#cfc1a8';
+      pen.lineWidth = deck === 1 ? 1.2 * M : 0.8 * M;
+      pen.stroke();
+    };
+    // Outlines come before the streets, so that none runs across them where the next one begins.
+    const isLined = ({ level: own, street, kerbed }: GroundPatch): boolean => own === deck && street && (kerbed || deck === 1);
+    let begun = false;
+    for (const patch of tile.ground) {
+      const { surface, kerbed, street, rings, level: own } = patch;
       if (own !== deck) continue;
+      if (isLined(patch) && !begun) {
+        for (const one of tile.ground) if (isLined(one)) outline(one.rings);
+        begun = true;
+      } else if (kerbed && !street) outline(rings);
       shape(rings);
       pen.fillStyle = GROUND[surface] ?? PLAIN;
       pen.fill('evenodd');
       if (surface === 'water') {
         pen.strokeStyle = WATER.edge;
         pen.lineWidth = 0.9 * M;
-        pen.stroke();
-      } else if (kerbed || (surface === 'asphalt' && deck === 1)) {
-        pen.strokeStyle = deck === 1 ? '#a89a86' : '#cfc1a8';
-        pen.lineWidth = deck === 1 ? 0.9 * M : 0.5 * M;
         pen.stroke();
       }
     }

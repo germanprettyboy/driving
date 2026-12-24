@@ -29,6 +29,8 @@ export interface GroundPatch {
   level: -1 | 0 | 1;
   /** Has a kerb and a gutter along its edge. */
   kerbed: boolean;
+  /** Belongs to a street. Where two of them meet, neither has a kerb. */
+  street: boolean;
   /** How its measured colour differs from the usual one of its surface, see `toneOf`, and which way its rows run, see `wayOf`; 0 where nobody measured. */
   tone: number;
   rings: Rings;
@@ -282,12 +284,11 @@ export function wayOf(tone: number): number {
 function readTile(bytes: Uint8Array, index: CityIndex, column: number, row: number, size: number): Tile {
   const from = new Reader(bytes);
   const [left, top] = [column * size, row * size];
-  const flag = (): boolean => from.number() === 1;
   const pair = (): [number, number] => [from.number(), from.number()];
   const ground = from.list((): GroundPatch => {
-    const [surface, level, kerbed, tone] = [index.surfaces[from.number()], from.number() as 0, flag(), from.number()];
+    const [surface, level, edge, tone] = [index.surfaces[from.number()], from.number() as 0, from.number(), from.number()];
     const rings = from.rings();
-    return { surface, level, kerbed, tone, rings, bounds: boundsOfRings(rings) };
+    return { surface, level, kerbed: (edge & 1) > 0, street: (edge & 2) > 0, tone, rings, bounds: boundsOfRings(rings) };
   });
   const strokes = from.list((): Stroke => {
     const [style, level, points] = [index.styles[from.number()], from.number() as 0, from.line()];

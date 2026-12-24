@@ -46,6 +46,8 @@ ARROWS += [name + '_long' for name in ARROWS]
 # Signs on gantries, one for each lane below.
 ARROWS += ['over_ahead', 'over_exit', 'over_both', 'over_light', 'over_ahead_yellow', 'over_exit_yellow', 'over_both_yellow']
 MARGIN = 2
+# Ground is written with a number: 1 if it has a kerb, and this more if it is a street, which has no kerb towards other streets.
+STREET = 2
 G = {}
 
 # How land use is drawn, and in which order. Built-up areas are not here: their yards are measured on the photo, see `yards`.
@@ -181,6 +183,7 @@ def load():
         arms[edge['b']].append((index, 1))
     G['arms'] = arms
     G['next'] = streets.neighbours(edges, arms)
+    G['divided'] = streets.divided(edges, network['forks'])
     G['tunnels'] = tunnels(edges, arms)
     G['shade'] = street_tones(edges)
     for name in ('rails', 'trams', 'paths'):
@@ -668,7 +671,7 @@ def yards(pack):
 
 
 def corners(pack, near, shapes, surface, kerbed, shade):
-    """Rounded corners where streets meet: closing gaps narrower than the radius, but only near the junction."""
+    """Rounded corners where streets meet: closing gaps narrower than the radius, but only near the junction. They belong to the side street that they widen."""
     edges = G['edges']
     position = {index: k for k, index in enumerate(near)}
     found = defaultdict(list)
@@ -695,10 +698,13 @@ def corners(pack, near, shapes, surface, kerbed, shade):
             disc = shapely.Point(x, y).buffer(top['half'] + abs(top['off']) + radius + 5, quad_segs=4)
             mixed = union(mine)
             filled = mixed.intersection(disc).buffer(radius, quad_segs=4).buffer(-radius, quad_segs=4).difference(mixed)
-            if not filled.is_empty:
-                k = position.get(best)
-                if k is not None:
-                    found[here, surface[k], bool(kerbed[k]), shade[k]].append(filled)
+            sides = [position[index] for index, end in G['arms'][key] if index in position and edges[index]['level'] == here]
+            order = sorted(sides, key=lambda k: max(streets.rank_at(G, near[k], end) for end in (0, 1) if (edges[near[k]]['a'], edges[near[k]]['b'])[end] == key))
+            for part in polygons(filled):
+                # Of the two streets that a corner lies between, the one that ends here widens.
+                touched = [k for k in order if shapes[k].distance(part) < 0.05 and edges[near[k]]['rank'] > 0] or [k for k in order if edges[near[k]]['rank'] > 0] or order
+                k = touched[0]
+                found[here, surface[k], bool(kerbed[k]), shade[k]].append(part)
     return found
 
 
@@ -763,7 +769,7 @@ def roads(pack):
         surface[k], bare_tone[k] = bare(pack, lines[k], surface[k], (0.0, -1.6, 1.6) if edges[near[k]]['kind'] == 'track' else (0.0,))
         if surface[k] == 'ruts':
             pack.furrows += [edges[near[k]]['axis'].offset_curve(side) for side in (-0.75, 0.75)]
-    shapes = streets.covered(G, near)
+    shapes = streets.covered(G, near, [(surface[k], bool(kerbed[k]), shade[k]) for k in range(len(near))])
     round_ = corners(pack, near, shapes, surface, kerbed, shade) if len(near) else {}
     here = level == 0
     small = here & (rank == 0)
@@ -786,7 +792,7 @@ def roads(pack):
         # Major roads lie above minor ones, so that their paint and their kerb stay whole.
         for (name, main, tint, tone), list_ in groups.items():
             if name not in ('ruts', 'none'):
-                pack.add(base + 0.1 * order.index(name) + (2 if main else 0) + tint * 0.01, name, union(list_).simplify(0.05), lvl, main or (name == 'cobble' and lvl == 0), tone or (tone_of((tint,) * 3, 1, 1) if tint != 1 else 0))
+                pack.add(base + 0.1 * order.index(name) + (2 if main else 0) + tint * 0.01, name, union(list_).simplify(0.05), lvl, STREET + (main or (name == 'cobble' and lvl == 0)), tone or (tone_of((tint,) * 3, 1, 1) if tint != 1 else 0))
     medians(pack, shapes, rank, here)
     walks, verge = streets.pavements(pack, G)
     # Small roads that lead across the pavement do not interrupt it.

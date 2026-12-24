@@ -128,9 +128,25 @@ def reach_of(edge):
     """Half the way on which a street changes its width."""
     if edge['rank'] == 9:
         return 45
+    if edge['kerbed'] and edge['town']:
+        # A kerb does not take long to make room for parked cars or a bus.
+        return 5 if edge['rank'] >= 4 else 2.5
     if edge['speed'] >= 70:
         return 25
     return 12 if edge['rank'] >= 4 else 5
+
+
+def divided(edges, forks):
+    """Where streets divide into two carriageways, from the outside: (street, end) -> for its left and its right border the street whose border goes on there, that border as a side (-1
+    left, 1 right), and whether that one counts to the other direction."""
+    result = {}
+    for (index, end), ((leaving, _), (arriving, _)) in forks.items():
+        # Traffic keeps to the right, so the outer border of each carriageway is its right one.
+        ahead, behind = (leaving, arriving) if end == 1 else (arriving, leaving)
+        result[index, end] = ((behind, 1, True), (ahead, 1, False))
+        result[leaving, 0] = (None, (index, 1, False) if end == 1 else (index, -1, True))
+        result[arriving, 1] = (None, (index, -1, True) if end == 1 else (index, 1, False))
+    return result
 
 
 def borders(G, index):
@@ -140,6 +156,14 @@ def borders(G, index):
     ends = [[None, None], [None, None]]
     length = edge['line'].length
     for end in (0, 1):
+        for k, other in enumerate(G['divided'].get((index, end), ())):
+            if other:
+                arm = G['edges'][other[0]]
+                value = (arm['off'] + other[1] * arm['half']) * (-1 if other[2] else 1)
+                if abs(value - (low, high)[k]) > 0.08:
+                    ends[k][end] = (value, min(max(reach_of(edge), 8), length * 0.48, arm['line'].length * 0.48))
+        if (index, end) in G['divided']:
+            continue
         found = G['next'].get((index, end))
         if not found:
             continue
@@ -167,42 +191,70 @@ def ribbon(line, low, high, start=0.0, stop=None):
 
 
 def asphalt(G, index):
-    """What a street covers, with straight ends, and a disc for each end that rounds it off, or None where it goes on without one."""
+    """What a street covers, with straight ends, a disc for each end that rounds it off, and the last cross section at both ends."""
     edge = G['edges'][index]
+    line = edge['line']
     c = shapely.get_coordinates(edge['axis'])
     caps = [shapely.Point(at).buffer(edge['half'], quad_segs=4) for at in (c[0], c[-1])]
     low, high = borders(G, index)
+    s = np.array((0.0, line.length))
+    points, right, _ = frame(line, s)
+    ends = [np.array((points[k] + right[k] * low(s)[k], points[k] + right[k] * high(s)[k])) for k in (0, 1)]
     if low.cuts or high.cuts:
-        shape = ribbon(edge['line'], low, high)
-        if not shape.is_empty and shape.area >= 0.5 * edge['line'].length * edge['half']:
-            for end in (0, 1):
-                if (index, end) in G['next'] and len(G['arms'][(edge['a'], edge['b'])[end]]) == 2:
-                    caps[end] = None
-            return shape, caps
-    return edge['axis'].buffer(edge['half'], **FLAT), caps
+        shape = ribbon(line, low, high)
+        if not shape.is_empty and shape.area >= 0.5 * line.length * edge['half']:
+            return shape, caps, ends
+    return edge['axis'].buffer(edge['half'], **FLAT), caps, ends
 
 
-def covered(G, near):
-    """The asphalt of streets. Where they meet, each is rounded off only as far as the others reach, so that a wide one does not bulge out behind a narrow one."""
+def covered(G, near, looks=None):
+    """The asphalt of streets. Where one goes on as another one both end at a straight joint, others are rounded off only as far as the rest reaches, so that a wide one does not bulge out
+    behind a narrow one. `looks` tells the asphalts apart: a side street ends where another asphalt goes on."""
     made = {}
 
     def of(index):
         if index not in made:
-            body, caps = asphalt(G, index)
-            made[index] = body, caps, union([body, *(cap for cap in caps if cap is not None)])
+            body, caps, ends = asphalt(G, index)
+            made[index] = body, caps, ends, union([body, *caps])
         return made[index]
+    edges = G['edges']
+    look = {} if looks is None else dict(zip(near, looks))
     result = np.empty(len(near), dtype=object)
     for k, index in enumerate(near):
-        body, caps, _ = of(index)
-        parts = [body]
-        edge = G['edges'][index]
+        body, caps, ends, _ = of(index)
+        edge = edges[index]
+        parts, cuts = [body], []
         for end, cap in enumerate(caps):
-            if cap is None:
-                continue
-            others = [of(other)[2] for other, at in G['arms'][(edge['a'], edge['b'])[end]] if (other, at) != (index, end)]
-            parts.append(cap.intersection(union(others) if len(others) > 1 else others[0]) if others else cap)
-        result[k] = union(parts)
+            arms = G['arms'][(edge['a'], edge['b'])[end]]
+            others = [(other, at) for other, at in arms if (other, at) != (index, end)]
+            on = G['next'].get((index, end))
+            mine = rank_at(G, index, end)
+            if on or (index, end) in G['divided']:
+                # The wedge that a bend leaves open belongs to one of the two.
+                if on and index < on[0]:
+                    at = next(at for other, at in others if other == on[0] and G['next'].get((other, at), (None,))[0] == index)
+                    parts.append(shapely.MultiPoint(np.concatenate((ends[end], of(on[0])[2][at]))).convex_hull)
+            elif others:
+                rest = [of(other)[3] for other, _ in others]
+                parts.append(cap.intersection(union(rest) if len(rest) > 1 else rest[0]))
+            else:
+                parts.append(cap)
+            if looks is not None:
+                cuts += [of(other)[0] for other, at in others if other in look and look[other] != look[index] and (on is None or other != on[0]) and rank_at(G, other, at) > mine
+                         and edges[other]['level'] == edge['level']]
+        shape = union(parts)
+        if cuts:
+            rest = shape.difference(union(cuts).buffer(-0.1, join_style='mitre'))
+            shape = shape if rest.is_empty else rest
+        result[k] = shape
     return result
+
+
+def rank_at(G, index, end):
+    """Whose asphalt goes on through a junction: that of the street that carries on, of the more important one, of the wider one."""
+    on = G['next'].get((index, end))
+    both = (index, on[0]) if on else (index,)
+    return on is not None or (index, end) in G['divided'], max(G['edges'][k]['rank'] for k in both), max(G['edges'][k]['half'] for k in both), -min(both)
 
 
 def paint_lines(edge):
@@ -242,6 +294,21 @@ def matched(G, index, name, what, offset):
     length = edge['line'].length
     ends = [None, None]
     for end in (0, 1):
+        split = G['divided'].get((index, end))
+        if split and what in ('left', 'right'):
+            other = split[what == 'right']
+            if other:
+                arm = G['edges'][other[0]]
+                sign = -1 if other[2] else 1
+                options = [at * sign for _, kind, at in paint_lines(arm) if kind == ('right' if other[1] > 0 else 'left')]
+                if options:
+                    ends[end] = (options[0], min(max(reach_of(edge), 8), length * 0.48, arm['line'].length * 0.48))
+            elif edge['oneway']:
+                # The line in the middle divides into the two that lie between the carriageways.
+                street, _, turned = split[1]
+                middle = G['edges'][street]['mid'] * (-1 if turned else 1) + 0.12
+                ends[end] = (2 * middle - offset, min(18, length * 0.48))
+            continue
         found = G['next'].get((index, end))
         if not found:
             continue
@@ -486,7 +553,8 @@ def parked(pack, G, noise):
                 continue
             sign = 1 if side else -1
             step = {'parallel': 5.9, 'diagonal': 3.3, 'perpendicular': 2.55}[way]
-            offset = edge['off'] + sign * edge['half'] - sign * (deep / 2 if way != 'parallel' else 1.0 if place != 'half_on_kerb' else 0.35)
+            # Where there is little room, they stand on the pavement with two wheels.
+            offset = edge['off'] + sign * edge['half'] - sign * (deep / 2 if way != 'parallel' else 0.35 if place == 'half_on_kerb' else min(max(deep - 1.0, 0.2), 1.0))
             s, last = edge['clear'][0] + 5.5, length - edge['clear'][1] - 5.5
             while s < last:
                 if noise(s + index % 977, side + edge['half']) < edge['fill']:

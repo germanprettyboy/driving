@@ -151,7 +151,7 @@ export function settleTile(tile: Tile, index: CityIndex, props: Catalog['props']
 function keepStreetsClear(tile: Tile, index: CityIndex, props: Catalog['props'], size: number): void {
   const across = size / M;
   const street = new Uint8Array(across * across);
-  for (const { surface, level, kerbed, rings } of tile.ground) if (level === 0 && kerbed && surface === 'asphalt') fillCells(rings, M, across, (from, to) => street.fill(1, from, to));
+  for (const { level, kerbed, street: isStreet, rings } of tile.ground) if (level === 0 && kerbed && isStreet) fillCells(rings, M, across, (from, to) => street.fill(1, from, to));
   const isStreet = (x: number, y: number): boolean => x < 0 || y < 0 || x >= size || y >= size || street[Math.floor(y / M) * across + Math.floor(x / M)] === 1;
   tile.props = tile.props.filter(({ kind, raised, x, y }) => {
     if (raised || props[index.props[kind]].flat || !isStreet(x, y)) return true;

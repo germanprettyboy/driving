@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { besideBlock, BLOCK, CityDrawer } from '../src/city/draw.ts';
 import type { Texture } from '../src/city/canvas.ts';
-import type { Tile, TileProp } from '../src/city/tile.ts';
+import type { GroundPatch, Tile, TileProp } from '../src/city/tile.ts';
 
 const SIZE = 10_000;
 const plain = (width: number, value: number): Texture => ({ width, height: width, pixels: new Uint32Array(width * width).fill(value) });
@@ -29,4 +29,40 @@ it('carries a crown and its shadow on into the next tile', () => {
   expect(row.findLastIndex((pixel) => pixel !== 0)).toBeLessThanOrEqual(41);
   expect(both.shade(0, 0)).not.toBeNull();
   expect(right.withThings(left, 4000, 0)).toBe(right);
+});
+
+describe('kerbs', () => {
+  const [KERB, GUTTER] = [0xaaaaaa, 0x606060];
+  const stones = { ground: new Map([['grass', plain(4, 0xff00ff00)], ['asphalt', plain(4, 0xff808080)], ['kerb', plain(4, 0xff000000 + KERB)], ['gutter', plain(4, 0xff000000 + GUTTER)]]), props: new Map() };
+  const patch = (left: number, top: number, right: number, bottom: number, more: Partial<GroundPatch> = {}): GroundPatch =>
+    ({ surface: 'asphalt', level: 0, kerbed: true, street: true, tone: 0, rings: [Int32Array.of(left, top, right, top, right, bottom, left, bottom)], bounds: { minX: left, minY: top, maxX: right, maxY: bottom }, ...more });
+  const drawn = (ground: GroundPatch[], left = 0): ((x: number, y: number) => number) => {
+    const picture = new CityDrawer({ ...tile(0, []), ground }, SIZE, stones as never).ground(left, 0);
+    return (x, y) => picture[y * BLOCK + x - left] & 0xffffff;
+  };
+  const isStone = (value: number): boolean => value === KERB || value === GUTTER;
+
+  it('run along streets, not across them where the next one begins', () => {
+    // Two asphalts that meet at x = 500, which is where two pictures meet as well.
+    const streets = [patch(100, 200, 502, 320), patch(498, 200, 900, 320, { tone: 1 })];
+    for (const ground of [streets, streets.toReversed()]) {
+      for (const [left, from, to] of [[0, 480, 500], [500, 500, 520]]) {
+        const at = drawn(ground, left);
+        for (let x = from; x < to; x++) {
+          expect(at(x, 197)).toBe(KERB);
+          expect(at(x, 203)).toBe(GUTTER);
+          for (let y = 210; y < 310; y += 5) expect(isStone(at(x, y)), `${x} ${y}`).toBe(false);
+        }
+      }
+      // Where the last one ends, it has both.
+      const at = drawn(ground);
+      expect([at(97, 250), at(103, 250)]).toEqual([KERB, GUTTER]);
+    }
+  });
+
+  it('go around an island in the street', () => {
+    const at = drawn([patch(100, 200, 400, 320), patch(200, 240, 300, 280, { street: false })]);
+    expect(at(250, 237)).toBe(KERB);
+    expect(isStone(at(250, 225))).toBe(false);
+  });
 });

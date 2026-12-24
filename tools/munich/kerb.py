@@ -16,6 +16,8 @@ ACROSS = (-0.8, -0.4, 0.0, 0.4, 0.8)
 # From this value on a slot is taken, and a kerb with that many taken slots is one where people park. network.py prints how both separate streets that people described.
 TAKEN = 0.105
 BUSY = 0.35
+# Cars along the kerb end before this distance from it, cars across it do not.
+DEEP = 3.4
 
 
 def frame(line, s):
@@ -66,7 +68,8 @@ def look(job):
 
 
 def measure(edges, chosen):
-    """For the chosen streets and both of their sides: the share of slots that are taken, not a number where trees hide too much. Looks just inside of the asphalt and just beside it."""
+    """For the chosen streets and both of their sides: the share of slots that are taken, not a number where trees hide too much. Looks just inside of the asphalt and just beside it, and
+    then so deep in the street that only cars that stand across it reach there."""
     jobs = {}
     for number in chosen:
         edge = edges[number]
@@ -74,7 +77,7 @@ def measure(edges, chosen):
         c = line.interpolate(0.5, normalized=True)
         off, half = edge['off'], edge['half']
         margin = min(6, line.length * 0.2)
-        jobs.setdefault((math.floor(c.x / PACK), math.floor(c.y / PACK)), []).append((number, line, (off - half + 1.0, off - half - 1.1, off + half - 1.0, off + half + 1.1), margin, line.length - margin))
+        jobs.setdefault((math.floor(c.x / PACK), math.floor(c.y / PACK)), []).append((number, line, (off - half + 1.0, off - half - 1.1, off + half - 1.0, off + half + 1.1, off - half + DEEP, off + half - DEEP), margin, line.length - margin))
     result = {}
     with Pool(4) as pool:
         for found in pool.imap_unordered(look, sorted(jobs.items()), chunksize=2):
@@ -83,5 +86,5 @@ def measure(edges, chosen):
                 for values, seen in sides:
                     good = seen > 0.6
                     shares.append((float((values[good] > TAKEN).mean()) if good.sum() >= max(2, 0.3 * len(good)) else math.nan, float(np.median(values[good])) if good.any() else math.nan))
-                result[number] = shares
+                result[number] = shares[:4], shares[4:]
     return result

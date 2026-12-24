@@ -15,8 +15,10 @@ from shapely import STRtree
 from shapely.ops import substring
 
 import curves
+import gutter
 import kerb
 import paint
+import verge
 from area import BOTTOM, CACHE, CITY, LEFT, RIGHT, TOP
 
 # Rank decides who has right of way. Lane width in metres in town and in the country, usual speeds there.
@@ -298,11 +300,11 @@ def main():
     print(len(edges), 'edges', len(places), 'nodes', round(sum(edge['line'].length for edge in edges) / 1000), 'km;', len(rails), 'rails', len(trams), 'trams', len(paths), 'paths')
     for edge in edges:
         edge['level'] = max(min(edge['level'], 1), -1)
-    fit(edges, places)
-    rules(edges, places, marks)
+    edges = fit(edges, places)
+    split = rules(edges, places, marks)
     lean(edges)
     with open(os.path.join(CACHE, 'network.pickle'), 'wb') as file:
-        pickle.dump(dict(edges=edges, nodes=np.array(places), rails=rails, trams=trams, paths=paths), file)
+        pickle.dump(dict(edges=edges, nodes=np.array(places), forks=split, rails=rails, trams=trams, paths=paths), file)
     report(edges)
 
 
@@ -380,7 +382,7 @@ _land = {}
 
 def street_space(area):
     """Everything around a place that the land register calls a street, a way or a square, in one piece. `area` is a box."""
-    if not _land:
+    if 'tree' not in _land:
         with open(os.path.join(CACHE, 'land.pickle'), 'rb') as source:
             shapes = np.array([shape for kind, word, shape in pickle.load(source) if kind in ('street', 'zone', 'square')], dtype=object)
         _land['shapes'] = shapely.make_valid(shapes)
@@ -394,98 +396,154 @@ def street_space(area):
     return [part for part in shapely.get_parts(whole) if part.geom_type == 'Polygon' and part.area > 3]
 
 
-def measure(job):
-    """How far some rays get before they leave the street space, not a number for those that begin outside of it."""
-    (x, y), rays = job
-    away = np.full(len(rays), np.nan)
-    space = street_space(shapely.box(x - REACH - 4, y - REACH - 4, x + CELL + REACH + 4, y + CELL + REACH + 4))
-    if not space:
-        return away
-    starts = shapely.points(rays[:, 0])
-    away[STRtree(space).query(starts, predicate='within')[0]] = REACH
-    coords = [shapely.get_coordinates(ring) for part in space for ring in (part.exterior, *part.interiors)]
+def nearest(away, rays, starts, shapes):
+    """Shortens every ray to where it first meets the outline of one of the shapes."""
+    coords = [shapely.get_coordinates(ring) for part in shapes for ring in (part.exterior, *part.interiors)]
     walls = shapely.linestrings(np.concatenate([np.stack((c[:-1], c[1:]), axis=1) for c in coords]))
     lines = shapely.linestrings(rays)
     found, hits = STRtree(walls).query(lines, predicate='intersects')
-    known = ~np.isnan(away[found])
+    known = np.isfinite(away[found])
     found, hits = found[known], hits[known]
-    distance = shapely.distance(shapely.intersection(lines[found], walls[hits]), starts[found])
-    np.minimum.at(away, found, distance)
-    return away
+    np.minimum.at(away, found, shapely.distance(shapely.intersection(lines[found], walls[hits]), starts[found]))
 
 
-def room(lines):
-    """Distance from every line to both borders of the street space, and how much of the line lies inside it. Not a number where unknown."""
-    rays, owners, sides = [], [], []
-    for index, line in enumerate(lines):
+def measure(job):
+    """How far some rays get before they leave the street space, and before they meet a house; not a number for those that begin outside of it or inside of a house."""
+    (x, y), rays = job
+    border, gap = np.full(len(rays), np.nan), np.full(len(rays), float(REACH))
+    area = shapely.box(x - REACH - 4, y - REACH - 4, x + CELL + REACH + 4, y + CELL + REACH + 4)
+    starts = shapely.points(rays[:, 0])
+    space = street_space(area)
+    if space:
+        border[STRtree(space).query(starts, predicate='within')[0]] = REACH
+        nearest(border, rays, starts, space)
+    houses = shapely.get_parts(_land['houses'][_land['house_tree'].query(area)])
+    houses = houses[shapely.get_type_id(houses) == shapely.GeometryType.POLYGON]
+    if len(houses):
+        gap[STRtree(houses).query(starts, predicate='within')[0]] = np.nan
+        nearest(gap, rays, starts, houses)
+    return border, gap
+
+
+def room(edges, houses):
+    """Every few metres along each street: the place, and the distance from there to the left and right border of the street space and to the next house on both sides."""
+    rays, owners, places = [], [], []
+    for index, edge in enumerate(edges):
+        line = edge['line']
         length = line.length
-        count = min(max(int(length / 9), 1), 14)
+        count = max(int(length / 6), 1) if edge['rank'] and edge['town'] else min(max(int(length / 9), 1), 14)
         margin = min(7, length * 0.25)
-        for k in range(count):
-            s = margin + (length - 2 * margin) * (k + 0.5) / count
-            p, q = line.interpolate(max(s - 0.5, 0)), line.interpolate(min(s + 0.5, length))
-            d = math.dist((p.x, p.y), (q.x, q.y))
-            if d < 0.3:
-                continue
-            x, y, nx, ny = (p.x + q.x) / 2, (p.y + q.y) / 2, -(q.y - p.y) / d, (q.x - p.x) / d
-            for side in (-1, 1):
-                rays.append(((x, y), (x + nx * side * REACH, y + ny * side * REACH)))
-                owners.append(index)
-                sides.append(side)
-    rays, owners, sides = np.array(rays), np.array(owners), np.array(sides)
+        s = margin + (length - 2 * margin) * (np.arange(count) + 0.5) / count
+        points, right = kerb.frame(line, s)
+        good = np.hypot(*right.T) > 0.5
+        points, right = points[good], right[good]
+        rays.append(np.stack((np.repeat(points, 2, axis=0), (points[:, None] + right[:, None] * np.array((-REACH, REACH))[None, :, None]).reshape(-1, 2)), axis=1))
+        owners.append(np.full(len(points), index))
+        places.append(s[good])
+    rays, owners, places = np.concatenate(rays), np.concatenate(owners), np.concatenate(places)
     cells = np.floor(rays[:, 0] / CELL).astype(int)
     names, member = np.unique(cells, axis=0, return_inverse=True)
     order = np.argsort(member.ravel(), kind='stable')
     borders = np.searchsorted(member.ravel()[order], np.arange(len(names) + 1))
     groups = [order[low:high] for low, high in zip(borders, borders[1:])]
-    away = np.full(len(rays), np.nan)
     street_space(shapely.box(0, 0, 1, 1))
+    _land.update(houses=houses, house_tree=STRtree(houses))
+    found = np.full((len(rays), 2), np.nan)
     with Pool(4) as pool:
-        for mine, values in zip(groups, pool.imap(measure, [(tuple(name * CELL), rays[mine]) for name, mine in zip(names, groups)])):
-            away[mine] = values
-    result = np.full((len(lines), 2), np.nan)
-    share = np.zeros(len(lines))
-    borders = np.searchsorted(owners, np.arange(len(lines) + 1))
-    for index, (low, high) in enumerate(zip(borders, borders[1:])):
-        if low == high:
-            continue
-        good = ~np.isnan(away[low:high])
-        share[index] = good.mean()
-        for column, side in enumerate((-1, 1)):
-            values = away[low:high][good & (sides[low:high] == side)]
-            if len(values):
-                result[index, column] = np.median(values)
-    return result, share
+        for mine, (border, gap) in zip(groups, pool.imap(measure, [(tuple(name * CELL), rays[mine]) for name, mine in zip(names, groups)])):
+            found[mine, 0], found[mine, 1] = border, gap
+    found = found.reshape(-1, 2, 2)
+    ends = np.searchsorted(owners, np.arange(len(edges) + 1))
+    return [(places[low:high], found[low:high, :, 0], found[low:high, :, 1]) for low, high in zip(ends, ends[1:])]
+
+
+def cut(edges, places, stations, kerbs):
+    """Cuts every street where its kerbs jump. Each piece knows its kerbs, the borders of the street space and the next houses."""
+    result = []
+    degree = defaultdict(int)
+    for edge in edges:
+        degree[edge['a']] += 1
+        degree[edge['b']] += 1
+    for index, edge in enumerate(edges):
+        s, borders, gaps = stations[index]
+        seen, found = kerbs.get(index, (np.zeros(0), np.zeros((0, 2))))
+        line, length = edge['line'], edge['line'].length
+        at = [0.0, length]
+        if len(seen) >= 2 * gutter.SHORTEST:
+            # Signs and lights belong to the junction ahead of them, arrows need room in front of it.
+            margin = [0.0, 0.0]
+            for end, key in ((0, edge['a']), (1, edge['b'])):
+                if degree[key] > 2:
+                    margin[end] = 30 if edge['fore'] + edge['back'] >= 3 or any(edge['turns']) else 12
+                    margin[end] = max([margin[end], *(away + 3 for away, _ in ((mark if end == 0 else length - mark, ref) for mark, ref in edge['marks']) if away < 70)])
+            first, last = np.searchsorted(seen, margin[0]), np.searchsorted(seen, length - margin[1])
+            if last > first:
+                at = [0.0, *((seen[k - 1] + seen[k]) / 2 for k in gutter.breaks(found, first, last)), length]
+        nodes = [edge['a'], *range(len(places), len(places) + len(at) - 2), edge['b']]
+        for low, high, a, b in zip(at, at[1:], nodes, nodes[1:]):
+            piece = edge if len(at) == 2 else dict(edge)
+            if len(at) > 2:
+                piece.update(line=substring(line, low, high), a=a, b=b, marks=[(mark - low, ref) for mark, ref in edge['marks'] if low <= mark < high or mark >= high == length])
+                if high < length:
+                    places.append(piece['line'].coords[-1])
+            here, there = (s >= low) & (s <= high), (seen >= low) & (seen <= high)
+            here = here if here.any() else np.abs(s - (low + high) / 2) <= np.abs(s - (low + high) / 2).min(initial=math.inf)
+            piece['space'] = typical(borders[here], 0.6)
+            piece['kerbs'] = typical(found[there], 0.35)
+            # Along how many metres somebody looked for them.
+            piece['seen'] = float(np.ptp(seen[there])) + gutter.BLOCK if there.any() else 0.0
+            if 'asphalt' in piece:
+                piece['kerbs'], piece['seen'] = piece['asphalt'], high - low
+            # One house that juts out does not make a street narrow, unless its lanes would lead into it.
+            near = np.sort(np.where(np.isfinite(gaps[here]), gaps[here], REACH), axis=0)
+            piece['gaps'] = tuple(near[min(len(near) // 5, 2)]) if len(near) else (REACH, REACH)
+            piece['tight'] = tuple(near[0]) if len(near) else (REACH, REACH)
+            result.append(piece)
+    return result
+
+
+def typical(values, least):
+    """The median of both columns, not a number where fewer than a share of `least` is known."""
+    if len(values) == 0:
+        return math.nan, math.nan
+    good = np.isfinite(values)
+    return tuple(float(np.median(values[good[:, side], side])) if good[:, side].mean() >= least else math.nan for side in (0, 1))
 
 
 def fit(edges, places):
-    """Gives every street its true width: what the photo shows, what the map says, or what the register leaves room for. The line moves to the middle of the asphalt."""
+    """Gives every street its true width: what the photo and the terrain show, what the map says, or what the register leaves room for. The line moves to the middle of the asphalt. Returns
+    the streets, cut where their width changes."""
     paint.measure(edges, places, shift_of)
+    verge.follow(edges, places, [k for k, edge in enumerate(edges) if (1 <= edge['rank'] <= 7 and not edge['town'] or edge['rank'] == 8 and edge.get('read'))
+                                 and edge['level'] == 0 and not edge['tunnel'] and not edge['round'] and edge['line'].length > 25], shift_of)
     with open(os.path.join(CACHE, 'houses.pickle'), 'rb') as file:
         found = pickle.load(file)
     # Under a roof without walls one can drive.
     houses = found['walls'][found['house'][:, 0] != 6]
+    stations = room(edges, houses)
+    streets = {k: stations[k][:2] for k, edge in enumerate(edges) if edge['level'] == 0 and 1 <= edge['rank'] <= 7 and edge['town'] and not edge['round'] and not edge['tunnel'] and not edge['passage']}
+    kerbs = gutter.measure(edges, streets, shift_of)
+    print('kerbs looked for on', len(streets), 'streets, found on', len(kerbs), 'and in', verge.within(kerbs, verge.measure(edges, list(kerbs), shift_of)), 'places behind a verge', flush=True)
+    before = len(edges)
+    edges = cut(edges, places, stations, kerbs)
+    print(len(edges) - before, 'cuts where the width changes')
+    borrow(edges)
     lines = np.array([edge['line'] for edge in edges], dtype=object)
-    tree = STRtree(houses)
-    (index, _), distance = tree.query_nearest(lines, max_distance=16, return_distance=True, all_matches=False)
-    free = np.full(len(edges), 16.0)
-    free[index] = distance
-    borders, share = room(lines)
     # Neighbours whose windows look onto the street want to park there.
     middle = shapely.line_interpolate_point(lines, 0.5, normalized=True)
     crowd = np.zeros(len(edges))
-    found, hits = tree.query(middle, predicate='dwithin', distance=45)
-    np.add.at(crowd, found, np.minimum(shapely.area(houses)[hits], 900))
-    rooms = [(borders[k] if share[k] > 0.6 else (np.nan, np.nan), float(free[k]), float(crowd[k]) / 6360) for k in range(len(edges))]
+    index, hits = STRtree(houses).query(middle, predicate='dwithin', distance=45)
+    np.add.at(crowd, index, np.minimum(shapely.area(houses)[hits], 900))
+    crowd /= 6360
     # Half of the streets say nothing about parking. There the photo shows whether cars stand at the kerb, once it is known where that is.
     drafts = {}
     for k, edge in enumerate(edges):
         if edge['level'] == 0 and 1 <= edge['rank'] <= 6 and edge['town'] and not edge['link'] and not edge['round'] and edge['line'].length > 15:
             drafts[k] = dict(edge)
-            carriageway(drafts[k], *rooms[k])
+            carriageway(drafts[k], float(crowd[k]))
     seen = kerb.measure(drafts, list(drafts))
     told = {word: [] for word in ('lane', 'no')}
-    for k, sides in seen.items():
+    for k, (sides, deep) in seen.items():
         edge = edges[k]
         parks = list(edge['parks'])
         for side in (0, 1):
@@ -496,7 +554,9 @@ def fit(edges, places):
             if place is None:
                 taken = max((value for value, _ in (inside, outside) if value == value), default=math.nan)
                 if taken == taken:
-                    parks[side] = ('lane' if taken > kerb.BUSY else 'no', parks[side][1])
+                    # Cars that reach farther into the street than others stand across it.
+                    across = deep[side][0] > kerb.BUSY and inside[0] > kerb.BUSY and 2 * drafts[k]['half'] > (9.6 if edge['oneway'] else 11)
+                    parks[side] = ('lane' if taken > kerb.BUSY else 'no', 'perpendicular' if across else parks[side][1])
         edge['parks'] = parks
         good = [value for value, _ in sides if value == value]
         if good:
@@ -505,20 +565,162 @@ def fit(edges, places):
         values = np.array(values)
         print('parking', word, len(values), 'light changes', np.nanpercentile(np.nanmax(values[:, :2], axis=1), [10, 25, 50, 75, 90]).round(3), 'taken', np.nanpercentile(np.nanmax(values[:, 2:], axis=1), [10, 25, 50, 75, 90]).round(2))
     for k, edge in enumerate(edges):
-        carriageway(edge, *rooms[k])
+        carriageway(edge, float(crowd[k]))
+        for name in ('space', 'kerbs', 'seen', 'gaps', 'tight'):
+            del edge[name]
+    return edges
 
 
-def carriageway(edge, border, free, crowd):
-    kind, rank, town = edge['kind'], edge['rank'], edge['town']
+def borrow(edges):
+    """Short pieces between two junctions, where hardly anybody could look for kerbs, are as wide as the street before and behind them."""
+    arms = defaultdict(list)
+    for index, edge in enumerate(edges):
+        if edge['level'] == 0 and 1 <= edge['rank'] <= 7 and edge['town'] and not edge['round']:
+            arms[edge['a']].append((index, 0, heading(edge['line'], True)))
+            arms[edge['b']].append((index, 1, heading(edge['line'], False)))
+    lent = {}
+    for index in {name for list_ in arms.values() for name, *_ in list_}:
+        edge = edges[index]
+        own, sure = edge['kerbs'], edge['seen'] >= SURE
+        if edge['line'].length > 45 or sure and not any(math.isnan(value) for value in own):
+            continue
+        found = []
+        for end, key in ((0, edge['a']), (1, edge['b'])):
+            mine = heading(edge['line'], end == 0)
+            for other, at, way in arms[key]:
+                arm = edges[other]
+                if other == index or arm['seen'] < SURE or arm['kind'] != edge['kind'] or arm['oneway'] != edge['oneway'] or arm['fore'] + arm['back'] != edge['fore'] + edge['back'] \
+                        or abs(math.remainder(way - mine, math.tau)) < 2.6:
+                    continue
+                low, high = arm['kerbs']
+                found.append((low, high) if at != end else (-high, -low))
+        if found:
+            theirs = typical(np.array(found), 0.4)
+            # What was seen on a few metres counts if the neighbours do not contradict.
+            lent[index] = tuple(b if math.isnan(a) or not sure and abs(a - b) > 1.5 else a for a, b in zip(own, theirs))
+    for index, kerbs in lent.items():
+        edges[index]['kerbs'] = kerbs
+
+
+# From so many metres on nobody doubts the kerbs that were seen.
+SURE = 14
+# Where cars stand on the street itself.
+AT_KERB = ('lane', 'street_side', 'half_on_kerb', 'shoulder')
+
+
+def carriageway(edge, crowd):
+    """Shares the asphalt out: lanes, room for bicycles, parked cars."""
+    rank, town = edge['rank'], edge['town']
     count = edge['fore'] + edge['back']
-    left, right = (float(value) for value in border)
+    left, right = edge['space']
     known = left == left and right == right
     space = left + right if known else math.nan
-    parks, bikes, walks = edge['parks'], edge['bikes'], edge['walks']
+    parks, bikes, walks = list(edge['parks']), edge['bikes'], list(edge['walks'])
     calm = rank in (1, 2, 3, 4) and town and not edge['link'] and not edge['round']
     edge['fill'] = min(max(edge['taken'], 0.3) if 'taken' in edge else 0.25 + crowd * 1.6, 0.92)
-    if calm and walks == [None, None] and known and space > 7.5:
-        walks = ['yes', 'yes'] if rank > 1 else walks
+    shift = shift_of(edge) + edge.get('nudge', 0)
+    wide = [bike[0] for bike in bikes]
+    # How far the asphalt reaches from the line to either side: to the kerb, or as far as the register leaves room for it.
+    reach = [-edge['kerbs'][0], edge['kerbs'][1]]
+    measured = [value == value for value in reach]
+    for side, limit_ in enumerate((left, right)):
+        if measured[side] and limit_ == limit_ and walks[side] is None and town and rank < 8:
+            walks[side] = 'yes' if limit_ - reach[side] > 0.9 else 'no'
+    if calm and rank > 1 and walks == [None, None] and known and space > 7.5:
+        walks = ['yes', 'yes']
+    if sum(measured) == 1:
+        # The street ends at a pavement or at a fence there, but it is no wider than such streets are.
+        side = measured.index(False)
+        usual = count * (3.25 if rank >= 4 else 2.8) + (0.8 if count == 1 else 0) + sum(wide)
+        usual += sum(PARKED[way] if place in AT_KERB else 1.0 if place is None and calm else 0 for place, way in parks)
+        reach[side] = usual - reach[1 - side]
+        limit_ = (left, right)[side]
+        if known:
+            # Where nobody knows better, both pavements are alike.
+            pave = min(max(space * 0.19, 1.5), 3.2) if walks[side] in ('yes', 'separate') else min(max((left, right)[1 - side] - reach[1 - side], 0.4), 2.5) if walks[side] is None else 0.4
+            reach[side] = min(reach[side], limit_ - pave)
+        reach[side] = max(reach[side], count * 2.05 - reach[1 - side], 1.2)
+    if any(measured):
+        # Houses are right where somebody measured both.
+        reach = [min(value, max(gap - 0.2, 1.2)) for value, gap in zip(reach, edge['gaps'])]
+    # Lanes that nobody could drive on mean that this was no kerb, and so does a street with room for lanes that nobody knows of.
+    if any(measured) and (2.3 * count if rank >= 4 else 2.0 * count if count > 2 else 2.6) + sum(wide) <= sum(reach) <= 4.5 * count + 11:
+        half, middle, bays, side = shared(edge, reach, shift, parks, wide)
+    else:
+        half, middle, bays, side = guessed(edge, (left, right) if known else None, shift, parks, walks, wide, crowd, calm)
+        measured = [False, False]
+    line = shapely.simplify(edge['line'], 0.08)
+    edge['line'] = line
+    # The mapped line runs on from street to street. The middle of the asphalt lies `off` to the right of it, the line between the directions `mid`.
+    edge['off'] = middle
+    edge['half'] = half
+    edge['mid'] = middle - half + side[0] + bays[0] + edge['back'] * edge['lane']
+    edge['axis'] = beside(line, middle)
+    edge['bays'] = bays
+    edge['strip'] = [max(side[k] - wide[k] - (edge['shoulder'] if k else 0), 0) for k in (0, 1)]
+    edge['bikes'] = [(min(wide_, side[k]), strict, track) for k, (wide_, strict, track) in enumerate(bikes)]
+    edge['parks'] = [(place or 'no', way) for place, way in parks]
+    edge['walks'] = [walk or ('yes' if town and rank >= 2 and rank < 8 else 'no') for walk in walks]
+    edge['width'] = 2 * half
+    edge['kerbed'] = sum(measured)
+    free = min(edge['gaps'])
+    edge['room'] = free
+    # How far the street space reaches to either side of the mapped line, None where the register knows no street.
+    edge['border'] = (left, right) if known else None
+    # How wide a pavement is where nobody knows better.
+    pave = 0.0
+    if 'yes' in edge['walks'] or 'separate' in edge['walks'] and town:
+        pave = min(max(free - abs(middle) - half, 0), 2.4 if rank <= 2 else 3.0)
+    edge['pave'] = pave if 1 <= rank < 8 else 0.0
+
+
+def shared(edge, reach, shift, parks, wide):
+    """What lies where between two kerbs. Returns half the width, the middle, the width of the parked cars at both sides and what else lies beside the lanes."""
+    count, rank = edge['fore'] + edge['back'], edge['rank']
+    want = [PARKED[way] * (0.5 if place == 'half_on_kerb' else 1) if place in AT_KERB and not edge['link'] else 0.0 for place, way in parks]
+    if edge.get('read'):
+        # The lanes are where their paint is, everything else beside them.
+        outer = [count * edge['lane'] / 2 - shift, count * edge['lane'] / 2 + shift]
+        reach = [max(value, lanes + 0.1) for value, lanes in zip(reach, outer)]
+        rest = [value - lanes - bike for value, lanes, bike in zip(reach, outer, wide)]
+        bays = [squeezed([place, 0.0], spare)[0] for place, spare in zip(want, rest)]
+        side = [value - lanes - bay for value, lanes, bay in zip(reach, outer, bays)]
+    else:
+        whole = sum(reach) - sum(wide)
+        # In back streets two cars just fit past each other.
+        bays = squeezed(want, whole - (2.7 * count if edge['oneway'] else 2.05 * count if rank <= 3 else 2.5 * count))
+        lanes = whole - sum(bays)
+        # Lanes do not get wider for ever, the rest is room beside them.
+        spare = max(lanes - count * (3.6 if count > 1 else 4.5), 0)
+        edge['lane'] = (lanes - spare) / count
+        side = [bike + spare / 2 for bike in wide]
+    for k, (place, way) in enumerate(parks):
+        if bays[k] < want[k] and way != 'parallel':
+            parks[k] = place, 'parallel'
+    return sum(reach) / 2, (reach[1] - reach[0]) / 2, bays, side
+
+
+def squeezed(bays, spare):
+    """The room that parked cars get if there is only so much: what they need, or less and they stand on the pavement with two wheels, or none on one side, or none at all."""
+    larger = bays[0] > bays[1]
+    for kept in (bays, [bays[0] if larger else 0.0, 0.0 if larger else bays[1]]):
+        count = sum(bay > 0 for bay in kept)
+        flat = [min(bay, 2.0) for bay in kept]
+        if sum(kept) <= spare:
+            return list(kept)
+        if sum(flat) <= spare:
+            return flat
+        if spare >= 1.2 * count:
+            return [min(bay, spare / count) for bay in kept]
+    return [0.0, 0.0]
+
+
+def guessed(edge, border, shift, parks, walks, wide, crowd, calm):
+    """The same where nobody found a kerb: from what the map says, from the street space, and from the rules for new roads."""
+    kind, rank = edge['kind'], edge['rank']
+    count = edge['fore'] + edge['back']
+    known = border is not None
+    space = sum(border) if known else math.nan
     kept = [1.8 if walk == 'yes' else 0.3 for walk in walks]
     if edge.get('read'):
         pass
@@ -530,11 +732,11 @@ def carriageway(edge, border, free, crowd):
         if parks == [(None, 'parallel'), (None, 'parallel')] and crowd > 0.1:
             spare = width - (3.3 if edge['oneway'] else 4.6 if crowd < 0.3 else 3.6)
             if spare > 3.9:
-                parks = [('lane', 'parallel'), ('lane', 'parallel')]
+                parks[:] = [('lane', 'parallel'), ('lane', 'parallel')]
             elif spare > 1.9:
-                parks = [('no', 'parallel'), ('lane', 'parallel')]
+                parks[:] = [('no', 'parallel'), ('lane', 'parallel')]
         depth = [PARKED[way] if place in ('lane', 'street_side') else 0 for place, way in parks]
-        lanes = min(max(width - sum(depth) - sum(bike[0] for bike in bikes), 2.8 * (1 if edge['oneway'] else 1.2)), 3.2 * count + 0.6)
+        lanes = min(max(width - sum(depth) - sum(wide), 2.8 * (1 if edge['oneway'] else 1.2)), 3.2 * count + 0.6)
         edge['lane'] = lanes / count
     elif edge['width'] and rank < 9:
         depth = [PARKED[way] if place == 'lane' else 0 for place, way in parks]
@@ -542,7 +744,7 @@ def carriageway(edge, border, free, crowd):
         if kind in ('service', 'driveway', 'parking_aisle', 'track', 'pedestrian'):
             edge['lane'] = min(max(width, 1.8), 14) / count
         else:
-            lanes = width - sum(bike[0] for bike in bikes) - sum(edge['strip']) - edge['shoulder']
+            lanes = width - sum(wide) - sum(edge['strip']) - edge['shoulder']
             if (lanes - sum(depth)) / count > 2.2:
                 lanes -= sum(depth)
             if 1.5 < lanes / count < 5:
@@ -551,52 +753,32 @@ def carriageway(edge, border, free, crowd):
         edge['lane'] = edge['width'] / count
     elif kind in ('service', 'driveway', 'pedestrian') and edge['oneway']:
         edge['lane'] = {'service': 3.3, 'driveway': 3.0, 'pedestrian': 5.0}[kind]
-    # At junctions of two lanes a street does not end up wider than the space between the houses.
-    side = [edge['strip'][0] + bikes[0][0], edge['strip'][1] + bikes[1][0] + edge['shoulder']]
+    side = [edge['strip'][0] + wide[0], edge['strip'][1] + wide[1] + edge['shoulder']]
     bays = [0.0, 0.0]
     for k, (place, way) in enumerate(parks):
-        if place in ('lane', 'street_side', 'half_on_kerb', 'shoulder') and not edge['link'] and rank < 8:
+        if place in AT_KERB and not edge['link'] and rank < 8:
             bays[k] = PARKED[way] * (0.5 if place == 'half_on_kerb' else 1)
-    shift = shift_of(edge) + edge.get('nudge', 0)
     width = count * edge['lane']
     if edge['level'] == 0 and rank < 9:
         if known:
-            for k, limit_ in enumerate((left + shift, right - shift)):
+            for k, limit_ in enumerate((border[0] + shift, border[1] - shift)):
                 # What the register calls a street ends at the fence; a pavement needs its room as well.
                 over = width / 2 + side[k] + bays[k] + kept[k] - limit_
                 if over > 0 and rank <= 7:
-                    cut = min(over, bays[k] if calm and parks[k][0] != 'street_side' and bays[k] < 2.1 else 0)
-                    bays[k] -= cut if bays[k] - cut < 0.5 else 0
-        tight = max(free - 0.4, 1.3)
-        most = max(width / 2 + side[k] + bays[k] for k in (0, 1))
-        if most > tight:
+                    cut_ = min(over, bays[k] if calm and parks[k][0] != 'street_side' and bays[k] < 2.1 else 0)
+                    bays[k] -= cut_ if bays[k] - cut_ < 0.5 else 0
+        # Between houses a street makes way for the nearer one before it becomes narrow.
+        gaps = [max(gap - 0.4, 0.6) for gap in edge['tight' if rank else 'gaps']]
+        if width + sum(side) + sum(bays) > sum(gaps):
             bays = [0.0, 0.0]
-            scale = min(tight / (width / 2 + max(side)), 1)
+            scale = min(max(sum(gaps), 2.6) / (width + sum(side)), 1)
             edge['lane'] *= scale
             side = [value * scale for value in side]
             width *= scale
+        low, high = shift - width / 2 - side[0] - bays[0], shift + width / 2 + side[1] + bays[1]
+        shift += max(-gaps[0] - low, 0) if low < -gaps[0] else min(gaps[1] - high, 0)
     half = (width + sum(side) + sum(bays)) / 2
-    middle = shift + (side[1] + bays[1] - side[0] - bays[0]) / 2
-    line = shapely.simplify(edge['line'], 0.08)
-    edge['line'] = line
-    # The mapped line runs on from street to street. The middle of the asphalt lies `off` to the right of it, the line between the directions `mid`.
-    edge['off'] = middle
-    edge['half'] = half
-    edge['mid'] = middle - half + side[0] + bays[0] + edge['back'] * edge['lane']
-    edge['axis'] = beside(line, middle)
-    edge['bays'] = bays
-    edge['bikes'] = [(min(wide, side[k]), strict, track) for k, (wide, strict, track) in enumerate(bikes)]
-    edge['parks'] = [(place or 'no', way) for place, way in parks]
-    edge['walks'] = [walk or ('yes' if town and rank >= 2 and rank < 8 else 'no') for walk in walks]
-    edge['width'] = 2 * half
-    edge['room'] = free
-    # How far the street space reaches to either side of the mapped line, None where the register knows no street.
-    edge['border'] = (left, right) if known else None
-    # How wide a pavement is where nobody knows better.
-    pave = 0.0
-    if 'yes' in edge['walks'] or 'separate' in edge['walks'] and town:
-        pave = min(max(free - abs(middle) - half, 0), 2.4 if rank <= 2 else 3.0)
-    edge['pave'] = pave if 1 <= rank < 8 else 0.0
+    return half, shift + (side[1] + bays[1] - side[0] - bays[0]) / 2, bays, side
 
 
 def beside(line, offset):
@@ -630,8 +812,32 @@ def heading(line, from_start):
     return math.atan2(far[1] - c[0][1], far[0] - c[0][0])
 
 
+def forks(edges, arms):
+    """Where a street divides into its two directions, each with a carriageway of its own: (street, end) -> (the one that leaves, the one that arrives), each as (street, end)."""
+    result = {}
+    for list_ in arms.values():
+        single = [(index, end) for index, end in list_ if edges[index]['oneway'] and not edges[index]['round'] and edges[index]['rank'] >= 1]
+        if len(single) < 2:
+            continue
+        for index, end in list_:
+            edge = edges[index]
+            if edge['oneway'] or edge['rank'] < 1 or edge['round']:
+                continue
+            found = {}
+            for other, at in single:
+                arm = edges[other]
+                # How far it turns away from going straight on, to the right if positive.
+                turn = math.remainder(arm['heads'][at] - edge['heads'][end] - math.pi, math.tau)
+                if arm['level'] == edge['level'] and abs(arm['rank'] - edge['rank']) <= 1 and abs(turn) < 0.95 and (at not in found or abs(turn) < abs(found[at][0])):
+                    found[at] = turn, other
+            # Traffic keeps to the right, and nothing else goes on where the street divides.
+            if len(found) == 2 and found[0][0] > found[1][0] and not any(abs(math.remainder(edges[other]['heads'][at] - edge['heads'][end], math.tau)) > 2.7 for other, at in list_ if other not in (index, found[0][1], found[1][1])):
+                result[index, end] = (found[0][1], 0), (found[1][1], 1)
+    return result
+
+
 def rules(edges, places, marks):
-    """Right of way, traffic lights and where to stop, for both ends of every edge."""
+    """Right of way, traffic lights and where to stop, for both ends of every edge. Returns where streets divide."""
     arms = defaultdict(list)
     for index, edge in enumerate(edges):
         edge['control'] = [0, 0]
@@ -642,7 +848,10 @@ def rules(edges, places, marks):
         edge['heads'] = [heading(edge['line'], True), heading(edge['line'], False)]
         arms[edge['a']].append((index, 0))
         arms[edge['b']].append((index, 1))
-    real = {key: list_ for key, list_ in arms.items() if len(list_) > 2}
+    split = forks(edges, arms)
+    # Nobody has to give way where a street only divides.
+    simple = {(edges[index]['a'], edges[index]['b'])[end] for index, end in split}
+    real = {key: list_ for key, list_ in arms.items() if len(list_) > 2 and not (len(list_) == 3 and key in simple)}
     for list_ in real.values():
         for index, end in list_:
             edge = edges[index]
@@ -738,7 +947,8 @@ def rules(edges, places, marks):
     for edge in edges:
         for control in edge['control']:
             tally[control] += 1
-    print('controls', dict(tally), 'light groups', len(set(group.values())), 'real nodes', len(real))
+    print('controls', dict(tally), 'light groups', len(set(group.values())), 'real nodes', len(real), 'streets that divide', len(split))
+    return split
 
 
 def edge_marks(edges, marks, real, lit, marked):

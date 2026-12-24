@@ -7,7 +7,7 @@ import { drawHedge, hedgeOf, shadeHedge, type Hedge } from './hedges.ts';
 import { drawOverhead, isBoard, isHung, shadeOverhead } from './overhead.ts';
 import { drawRoof } from './roofs.ts';
 import { HEIGHT, shadowOf, SUN } from './shadow.ts';
-import { toneOf, wayOf, type Stroke, type Tile, type TileProp, type TileTree } from './tile.ts';
+import { toneOf, wayOf, type GroundPatch, type Stroke, type Tile, type TileProp, type TileTree } from './tile.ts';
 import { stemOf } from './trees.ts';
 
 /** Edge length of one picture. */
@@ -38,6 +38,8 @@ const made = (value: number, material: number): number => ((value & 0xffffff) | 
 const WHITE = colour(0xe8e8e0);
 const KERB = 5;
 const GUTTER = 5;
+/** How far behind its edge another street has to begin for the two to be one, in px. */
+const BEYOND = 3;
 
 interface Look {
   /** Width in px. */
@@ -113,6 +115,17 @@ function along(points: Int32Array, dash: readonly [number, number] | undefined, 
       }
     }
     gone += length;
+  }
+}
+
+/** Hands out the edges of an area, but not those where the tile was cut out. */
+function outline(rings: readonly Int32Array[], edge: (ax: number, ay: number, bx: number, by: number) => void): void {
+  const isCut = (a: number, b: number): boolean => a === b && (a < 0 || a > 10_000);
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length; i += 2) {
+      const j = i + 2 === ring.length ? 0 : i + 2;
+      if (!isCut(ring[i], ring[j]) && !isCut(ring[i + 1], ring[j + 1])) edge(ring[i], ring[i + 1], ring[j], ring[j + 1]);
+    }
   }
 }
 
@@ -193,37 +206,65 @@ export class CityDrawer {
   }
 
   private patches(canvas: Canvas, level: number): void {
-    const { pixels, labels } = canvas;
-    this.tile.ground.forEach(({ surface, level: own, kerbed, tone, rings, bounds }, index) => {
-      if (own !== level || !canvas.touches(bounds, KERB + 2)) return;
-      const label = (index % 255) + 1;
-      const edges = (half: number, name: string, only: number): void => {
-        const texture = this.texture(name);
-        for (const ring of rings) {
-          for (let i = 0; i < ring.length; i += 2) {
-            const j = i + 2 === ring.length ? 0 : i + 2;
-            // Edges where the tile was cut out are none.
-            if ((ring[i] === ring[j] && (ring[i] < 0 || ring[i] > 10000)) || (ring[i + 1] === ring[j + 1] && (ring[i + 1] < 0 || ring[i + 1] > 10000))) continue;
-            canvas.bar(ring[i], ring[i + 1], ring[j], ring[j + 1], half, half * 0.35, (at, from, to, row) => {
-              const line = ((this.y + canvas.top + row) % texture.height) * texture.width;
-              for (let column = from; column < to; column++, at++) {
-                if (only > 0 && labels[at] !== only) continue;
-                pixels[at] = texture.pixels[line + ((this.x + canvas.left + column) % texture.width)];
-              }
-            });
+    const near = this.tile.ground.filter(({ level: own, bounds }) => own === level && canvas.touches(bounds, KERB + 2));
+    const streets = near.filter(({ street, kerbed }) => street && kerbed);
+    let ahead = streets.length;
+    for (const patch of near) {
+      const isStreet = patch.street && patch.kerbed;
+      // No kerb runs across a street where the next one begins: first come the kerbs of all of them, then the streets, and what lies along their edges last.
+      const bordered = isStreet ? (ahead === streets.length ? streets : []) : patch.kerbed ? [patch] : [];
+      if (level === 0) for (const { rings } of bordered) this.kerb(canvas, rings);
+      this.cover(canvas, patch);
+      if (isStreet && --ahead === 0) this.gutters(canvas, streets);
+    }
+  }
+
+  private cover(canvas: Canvas, { surface, tone, rings }: GroundPatch): void {
+    const { pixels } = canvas;
+    const way = wayOf(tone);
+    canvas.texture(rings, this.texture(way > 0 && (surface === 'wheat' || surface === 'field') ? `${surface}/${way}` : surface), this.x, this.y, 1);
+    const tint = toneOf(tone);
+    if (tint) canvas.fill(rings, (at, from, to) => { for (const end = at + to - from; at < end; at++) pixels[at] = tinted(pixels[at], tint); });
+    const material = MATERIALS[surface];
+    if (material) canvas.fill(rings, (at, from, to) => { for (const end = at + to - from; at < end; at++) pixels[at] = made(pixels[at], material); });
+    if (surface === 'asphalt') this.wearOff(canvas, rings);
+  }
+
+  private kerb(canvas: Canvas, rings: readonly Int32Array[]): void {
+    const texture = this.texture('kerb');
+    outline(rings, (ax, ay, bx, by) => canvas.bar(ax, ay, bx, by, KERB, KERB * 0.35, (at, from, to, row) => {
+      for (let column = from; column < to; column++, at++) canvas.pixels[at] = this.stone(canvas, texture, column, row);
+    }));
+  }
+
+  /** The stones along the edges of streets, unless another street lies behind that edge. */
+  private gutters(canvas: Canvas, streets: readonly GroundPatch[]): void {
+    const texture = this.texture('gutter');
+    // Which street lies where, a little farther than the picture reaches.
+    const margin = GUTTER + BEYOND + 1;
+    const map = new Canvas(canvas.size + 2 * margin, canvas.left - margin, canvas.top - margin, true, false);
+    const { labels, size } = map;
+    streets.forEach(({ rings }, i) => map.fill(rings, (at, from, to) => labels.fill((i % 255) + 1, at, at + to - from)));
+    streets.forEach(({ surface, rings }, i) => {
+      if (surface !== 'asphalt') return;
+      const own = (i % 255) + 1;
+      outline(rings, (ax, ay, bx, by) => {
+        const length = Math.hypot(bx - ax, by - ay) || 1;
+        const [nx, ny] = [-(by - ay) / length, (bx - ax) / length];
+        canvas.bar(ax, ay, bx, by, GUTTER, GUTTER * 0.35, (at, from, to, row) => {
+          for (let column = from; column < to; column++, at++) {
+            if (labels[(row + margin) * size + column + margin] !== own) continue;
+            const away = (column + 0.5 + canvas.left - ax) * nx + (row + 0.5 + canvas.top - ay) * ny;
+            const back = away + Math.sign(away) * BEYOND;
+            if (labels[Math.floor(row + 0.5 - ny * back + margin) * size + Math.floor(column + 0.5 - nx * back + margin)] === 0) canvas.pixels[at] = this.stone(canvas, texture, column, row);
           }
-        }
-      };
-      if (kerbed && level === 0) edges(KERB, 'kerb', 0);
-      const way = wayOf(tone);
-      canvas.texture(rings, this.texture(way > 0 && (surface === 'wheat' || surface === 'field') ? `${surface}/${way}` : surface), this.x, this.y, label);
-      const tint = toneOf(tone);
-      if (tint) canvas.fill(rings, (at, from, to) => { for (const end = at + to - from; at < end; at++) pixels[at] = tinted(pixels[at], tint); });
-      const material = MATERIALS[surface];
-      if (material) canvas.fill(rings, (at, from, to) => { for (const end = at + to - from; at < end; at++) pixels[at] = made(pixels[at], material); });
-      if (kerbed && surface === 'asphalt') edges(GUTTER, 'gutter', label);
-      if (surface === 'asphalt') this.wearOff(canvas, rings);
+        });
+      });
     });
+  }
+
+  private stone(canvas: Canvas, { width, height, pixels }: Texture, column: number, row: number): number {
+    return made(pixels[((this.y + canvas.top + row) % height) * width + ((this.x + canvas.left + column) % width)], HARD);
   }
 
   /** Patches and cracks of a street that has seen some winters. */
