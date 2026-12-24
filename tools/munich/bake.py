@@ -17,8 +17,10 @@ from shapely.ops import substring
 
 import furnish
 import ground
+import photo
+import sprites
 import streets
-from area import BOTTOM, CACHE, LEFT, OUT, PACK, PIXELS, RIGHT, TILE, TOP, flat
+from area import BOTTOM, CACHE, CITY, LEFT, OUT, PACK, PIXELS, RIGHT, TILE, TOP, flat
 from houses import CANOPY
 from network import NAMES, number
 from stream import Stream
@@ -314,7 +316,7 @@ def load_trees(mapped):
         if crowns is None:
             # Crowns of free trees are about half as wide as the tree is high; neighbours leave each other room.
             near, _ = cKDTree(points).query(points, k=3, workers=4)
-            crowns = np.minimum(1.6 + 0.40 * trees[:, 2], np.maximum(near[:, 1] * 0.65 + near[:, 2] * 0.45, 2.6))
+            crowns = np.minimum(1.8 + 0.48 * trees[:, 2], np.maximum(near[:, 1] * 0.72 + near[:, 2] * 0.5, 2.8))
         trees = np.column_stack((points, trees[:, 2], np.clip(crowns, 2.4, 20)))
     else:
         trees = np.zeros((0, 4), dtype=np.float32)
@@ -1041,9 +1043,19 @@ def plant(pack):
     return [(float(x), float(y), float(h), float(d), int(kind)) for (x, y, h, d), kind in zip(trees, kinds)]
 
 
+def clip(shape, rect):
+    """The part of a shape inside of a rectangle, also for shapes that nearly touch themselves."""
+    try:
+        return shapely.intersection(shape, rect)
+    except shapely.errors.GEOSException:
+        return shapely.intersection(shapely.make_valid(shape), rect, grid_size=0.02)
+
+
 def write(pack):
     tiles = []
     shapes = np.array([item[4] for item in pack.ground], dtype=object)
+    for k in np.flatnonzero(~shapely.is_valid(shapes)):
+        shapes[k] = union([shapely.make_valid(shapes[k])])
     lines = np.array([item[2] for item in pack.strokes], dtype=object)
     shape_tree, line_tree = STRtree(shapes), STRtree(lines)
     deck = union(pack.decks) if pack.decks else EMPTY
@@ -1068,7 +1080,7 @@ def write(pack):
                     out.line((shapely.get_coordinates(ring)[:-1] - origin) * PIXELS)
 
             found = sorted(shape_tree.query(rect, predicate='intersects'), key=lambda k: (pack.ground[k][0], k))
-            pieces = [(pack.ground[k], shapely.intersection(shapes[k], rect)) for k in found]
+            pieces = [(pack.ground[k], clip(shapes[k], rect)) for k in found]
             pieces = [(item, piece) for item, piece in pieces if piece.area > 0.05]
             out.put(len(pieces))
             for (_, surface, level, kerbed, _, tone), piece in pieces:
@@ -1121,9 +1133,10 @@ def write(pack):
                 out.put(round((px - x) * PIXELS), round((py - y) * PIXELS), round(angle / math.tau * 256) % 256)
 
             for shape in (deck, ups, tube, downs):
-                rings(shapely.intersection(shape, rect) if shape.intersects(rect) else EMPTY)
+                rings(clip(shape, rect) if shape.intersects(rect) else EMPTY)
             woods = pack.woods.intersection(rect).difference(pack.clearing) if pack.woods.intersects(rect) else EMPTY
             rings(woods.simplify(0.5))
+            out.put(needles(woods, pack, x, y))
 
             lanes = [index for index in pack.near_edges if G['rank'][index] >= 1 and inside(*G['middle'][index])]
             out.put(len(lanes))
@@ -1154,16 +1167,46 @@ def write(pack):
     return len(data)
 
 
-def FOREST(furnish):
-    """Kinds that stand close together in forests, conifers beside conifers."""
-    wanted = 'spruce pine_medium pine_large fir_ larch douglas birch beech hornbeam oak_a oak_b maple ash_ rowan linden elm'.split(' ')
-    return [kind for word in wanted for kind in furnish.CONIFERS + furnish.BROAD if word in kind]
+# Between conifers it is dark, crowns of leaves form a more even roof: how uneven the light over a tenth of the forests is and over nine tenths, and the share of conifers there.
+UNEVEN = {'munich': (0.31, 0.58, 0.3, 0.95), 'heidelberg': (0.26, 0.40, 0.1, 0.8)}[CITY]
+
+
+def needles(woods, pack, x, y):
+    """How many tenths of the trees of a forest are conifers, by its look from above."""
+    if woods.area < 900:
+        return 5
+    points = np.random.default_rng(1).random((500, 2)) * TILE + (x, y)
+    points = points[shapely.contains_xy(woods, points)]
+    if len(points) < 40:
+        return 5
+    pixels, left, top = photo.of_pack(pack.x // PACK, pack.y // PACK)
+    k = ((points - (left, top)) / photo.SCALE).astype(int)
+    light = pixels[k[:, 1], k[:, 0]] @ np.array((0.299, 0.587, 0.114))
+    low, high, few, most = UNEVEN
+    share = few + (light.std() / max(np.median(light), 1) - low) / (high - low) * (most - few)
+    return round(10 * min(max(share, few), most))
+
+
+def small_trees():
+    """For each kind of tree, see `plant`, the sprites that look like it: their numbers and how wide their crowns are, in decimetres."""
+    lists = [[], [], [], []]
+    for kind in furnish.CONIFERS + furnish.BROAD + furnish.BLOSSOM + furnish.FRUIT:
+        pixels = np.asarray(sprites.picture(kind), dtype=float)
+        solid = pixels[..., 3] > 128
+        crown = round(math.sqrt(solid.sum() / 0.785) / PIXELS * 10)
+        r, g, b = pixels[solid][:, :3].mean(axis=0)
+        sort = 1 if kind in furnish.CONIFERS else 3 if r > g else 2 if g > 125 else 0
+        # Blossoms are rare, wherever they stand.
+        if kind in furnish.BLOSSOM and noise(crown, len(kind)) > 0.3:
+            continue
+        lists[sort].append((furnish.KINDS.index(kind), crown))
+    return lists
 
 
 def index_file():
     with open(os.path.join(OUT, 'index.json'), 'w') as file:
         json.dump(dict(about='Made by tools/munich. See README.md.', tile=TILE, pack=PACK, left=LEFT, top=TOP, right=RIGHT, bottom=BOTTOM, surfaces=SURFACES, styles=STYLES, arrows=ARROWS,
-                       roads=NAMES, props=furnish.KINDS, trees=[furnish.KINDS.index(kind) for kind in FOREST(furnish)], palette=G['palette']), file)
+                       roads=NAMES, props=furnish.KINDS, trees=small_trees(), palette=G['palette']), file)
 
 
 def dense_blocks():

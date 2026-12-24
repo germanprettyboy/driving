@@ -16,7 +16,7 @@ import shapely
 from shapely import STRtree
 
 import tracks as rails
-from area import BOTTOM, CACHE, CITY, EAST, LAT, LEFT, LON, NORTH, OUT, RIGHT, TOP
+from area import BOTTOM, CACHE, CITY, EAST, LAT, LEFT, LON, NORTH, OUT, RIGHT, ROOT, TOP
 
 # A Tuesday outside of holidays.
 DAY, WEEKDAY = '20270112', 'tuesday'
@@ -185,6 +185,47 @@ def longer(net, states, need, back):
     return (added[::-1] + states if back else states + added), far
 
 
+def turned(net, states, at, b, long):
+    """How a tram with two cabs gets from its last stop to the next first one: maybe on past a switch, there the driver changes ends, and back.
+    Returns cost, the tracks until the nose stands, how far along them the tail has to be by then (None: right at the stop), and the tracks after that."""
+    best = None
+    first = len(states) - 1
+
+    def look(chain, starts):
+        nonlocal best
+        for k in range(len(chain)):
+            low = starts[k]
+            if not at - long < low < at + 420 or low + long + 4 > starts[-1]:
+                continue
+            track, way = chain[k]
+            more = net.way((track, 1 - way, net.lengths[track] - min(3, net.lengths[track])), b)
+            if more and (best is None or low + long + 3 - at + 40 + more[0] < best[0]):
+                last = next(n for n in range(len(chain)) if starts[n + 1] >= low + long + 3)
+                best = (low + long + 3 - at + 40 + more[0], chain[first:last + 1], low - starts[first], [(t, 1 - w) for t, w in chain[last:k:-1]] + more[2])
+        if starts[-1] > at + 420 + long or len(chain) - first > 9:
+            return
+        for other, _ in net.on[chain[-1]]:
+            if other not in chain:
+                look(chain + [other], starts + [starts[-1] + net.lengths[other[0]]])
+    starts = [0.0]
+    for track, _ in states:
+        starts.append(starts[-1] + net.lengths[track])
+    look(states, starts)
+    tail = max(at - long, 0.5)
+    k = next(n for n in range(len(states)) if starts[n + 1] > tail)
+    track, way = states[k]
+    behind = [(t, 1 - w) for t, w in states[:k:-1]]
+    more = net.way((track, 1 - way, net.lengths[track] - (tail - starts[k])), b)
+    if more and (best is None or more[0] < best[0]):
+        best = (more[0], states[first:], None, behind + more[2])
+    # The next first stop may be the very platform on which it stands.
+    for n in range(k, len(states)):
+        place = starts[n] + net.lengths[states[n][0]] - b[2]
+        if states[n] == (b[0], 1 - b[1]) and tail - 5 < place < at + 5:
+            best = (0, states[first:], None, behind + [(track, 1 - way)])
+    return best
+
+
 def platform(net, place, tree, shapes):
     """Where the platform beside a stop begins and ends, measured from the stop along the way of the tram."""
     track, way, s = place
@@ -221,7 +262,7 @@ def smooth(stops, times):
 
 def kinds():
     """Which vehicles run on which line, from data/trams.json."""
-    with open(os.path.join(os.path.dirname(OUT), '..', 'data', 'trams.json')) as file:
+    with open(os.path.join(ROOT, 'data', 'trams.json')) as file:
         return json.load(file)[CITY]
 
 
@@ -268,37 +309,51 @@ def main():
         kept.append((ways[key], stops))
     print('trips', len(kept), 'without a way', dict(lost), 'patterns', len(patterns))
 
-    # Those that end where another one of the same line begins go on as that one.
+    # Those that end where another one begins go on as that one.
     order = sorted(range(len(kept)), key=lambda k: kept[k][1][0][4])
-    waiting = defaultdict(list)
-    follows, taken = {}, set()
+    follows = {}
     arrivals = sorted(range(len(kept)), key=lambda k: kept[k][1][-1][3])
     joins = {}
 
+    rule = kinds()
+    lengths = {name: sum(part['length'] for part in kind['parts']) for name, kind in rule['kinds'].items()}
+
     def join(a, b):
+        """Tracks from the last stop of one way to the first one of another: (tracks, None, None), or with a change of ends."""
         if (a, b) not in joins:
             way = net.way(patterns[a]['chain'][-1], patterns[b]['chain'][0])
-            joins[a, b] = way if way and way[1] < 1800 else None
+            joins[a, b] = (way[2], None, None) if way and way[1] < 1800 else None
+            if not ONE_ENDED:
+                mix = rule['lines'].get(patterns[a]['line'], rule['lines']['*'])
+                back = turned(net, patterns[a]['states'], patterns[a]['at'][-1], patterns[b]['chain'][0], max(lengths[kind] for kind in mix))
+                if back and back[0] < 1500 and (not way or back[0] < way[0]):
+                    joins[a, b] = back[1:]
         return joins[a, b]
 
-    pointer = 0
-    for k in order:
-        pattern, stops = kept[k]
-        while pointer < len(arrivals) and kept[arrivals[pointer]][1][-1][3] <= stops[0][4] - 90:
-            other = arrivals[pointer]
-            waiting[patterns[kept[other][0]]['line'], ].append(other)
-            pointer += 1
-        for other in waiting[patterns[pattern]['line'], ]:
-            end = kept[other][1][-1]
-            if other in taken or math.dist(end[1:3], stops[0][1:3]) > 420 or stops[0][4] - end[3] > 2400:
+    starts = {}
+    # First those that keep their number, then those that go on as another line.
+    for same in (True, False):
+        waiting, pointer = defaultdict(list), 0
+        for k in order:
+            if k in starts:
                 continue
-            if ONE_ENDED and not join(kept[other][0], pattern):
-                continue
-            follows[other] = k
-            taken.add(other)
-            break
-    print('go on after their last stop', len(follows))
-    rule = kinds()
+            pattern, stops = kept[k]
+            while pointer < len(arrivals) and kept[arrivals[pointer]][1][-1][3] <= stops[0][4] - 60:
+                other = arrivals[pointer]
+                if other not in follows:
+                    waiting[patterns[kept[other][0]]['line'] if same else ''].append(other)
+                pointer += 1
+            for other in waiting[patterns[pattern]['line'] if same else '']:
+                end = kept[other][1][-1]
+                if other in follows or math.dist(end[1:3], stops[0][1:3]) > 420 or stops[0][4] - end[3] > (2400 if same else 1200) or not join(kept[other][0], pattern):
+                    continue
+                follows[other] = k
+                starts[k] = other
+                break
+    lonely = Counter((patterns[kept[k][0]]['line'], patterns[kept[k][0]]['last'][0], tuple(round(v) for v in patterns[kept[k][0]]['last'][1:3])) for k in range(len(kept)) if k not in follows)
+    if '-v' in sys.argv:
+        print('end for good', lonely.most_common(40))
+    print('go on after their last stop', len(follows), 'change ends', sum(joins[kept[a][0], kept[b][0]][2] is not None for a, b in follows.items()))
     kind_of = {}
     share = Counter()
     heads = set(range(len(kept))) - set(follows.values())
@@ -332,15 +387,18 @@ def main():
         profile = tuple(smooth(patterns[pattern]['at'], [stop[4] for stop in stops[:-1]] + [stops[-1][3]]))
         index = profiles.setdefault(profile, len(profiles))
         list_ += [pattern, index, stops[0][4], names_.index(kind_of[k]), number[follows[k]] if k in follows else -1]
-    links = [dict(a=a, b=b, path=[(track + 1) * (1 if way == 0 else -1) for track, way in way_[2]]) for (a, b), way_ in joins.items() if way_]
+    used = {(kept[a][0], kept[b][0]) for a, b in follows.items()}
+    signed = [[(track + 1) * (1 if way == 0 else -1) for track, way in way_ or []] for way_ in (part for pair in sorted(used) for part in (joins[pair][0], joins[pair][2]))]
+    links = [dict(a=a, b=b, path=path, **(dict(back=back, turn=-1 if joins[a, b][1] is None else round(joins[a, b][1] * 10)) if back else {}))
+             for (a, b), path, back in zip(sorted(used), signed[::2], signed[1::2])]
     data = dict(about='Made by tools/munich/timetable.py from GTFS.de, data of DELFI e.V., and OpenStreetMap. See README.md.', kinds=names_, lengths=[round(length * 10) for length in net.lengths],
                 patterns=written, links=links, profiles=[list(profile) for profile in profiles], trips=list_)
     os.makedirs(OUT, exist_ok=True)
     text = json.dumps(data, separators=(',', ':'))
     with open(os.path.join(OUT, 'trams.json'), 'w') as file:
         file.write(text)
-    used = {track for pattern in written for track in pattern['path']}
-    print('written', len(text), 'bytes,', len(profiles), 'profiles,', len(links), 'links,', len({abs(v) for v in used}), 'of', len(tracks), 'tracks in use')
+    tracks_used = {abs(track) for pattern in written for track in pattern['path']}
+    print('written', len(text), 'bytes,', len(profiles), 'profiles,', len(links), 'links,', len(tracks_used), 'of', len(tracks), 'tracks in use')
     show(net, patterns)
 
 

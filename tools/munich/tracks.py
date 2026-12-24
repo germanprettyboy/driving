@@ -6,6 +6,22 @@ from shapely import STRtree
 
 # A tram turns by this much at a switch, not more; in radians.
 SHARPEST = 0.75
+# Longer pieces than this many metres are cut: a tile holds those whose middle lies in it.
+LONGEST = 400
+
+
+def shorter(c, low, high):
+    """Where to cut a long piece between two corners, beginning with its first one."""
+    far = [0.0]
+    for k in range(low, high):
+        far.append(far[-1] + math.dist(c[k], c[k + 1]))
+    count = math.ceil(far[-1] / LONGEST)
+    found = [low]
+    for n in range(1, count):
+        k = low + min(range(len(far)), key=lambda k: abs(far[k] - far[-1] * n / count))
+        if found[-1] < k < high:
+            found.append(k)
+    return found
 
 
 def cut(trams):
@@ -32,6 +48,7 @@ def cut(trams):
         if tram['turned']:
             refs, c = refs[::-1], c[::-1]
         cuts = [0] + [k for k in range(1, len(refs) - 1) if uses[refs[k]] > 2] + [len(refs) - 1]
+        cuts = [k for low, high in zip(cuts, cuts[1:]) for k in shorter(c, low, high)] + cuts[-1:]
         for low, high in zip(cuts, cuts[1:]):
             line = shapely.LineString(c[low:high + 1])
             if line.length > 0.05:

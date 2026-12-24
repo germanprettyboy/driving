@@ -6,6 +6,7 @@ import glob
 import math
 import os
 import pickle
+import sys
 import time
 from multiprocessing import Pool
 
@@ -236,29 +237,29 @@ def colours(place):
     return names[borders] - 1, result, spread
 
 
-def material(kind, tilt, size, colour, whole):
-    r, g, b = colour
-    light = 0.299 * r + 0.587 * g + 0.114 * b
-    warm = r - b
-    green = 2 * g - r - b
-    if kind == GLASSHOUSE:
-        return GLASS
-    if tilt < 0.09:
-        if green > 13 and light < 165 and size > 12:
-            return GREEN
-        if kind == SHED or kind == GARAGE and size < 60 and light < 120:
-            return FELT
-        return SHEET if kind in (HALL, CANOPY) and light > 128 else GRAVEL
-    if warm > 26 and r > g + 10:
-        return TILES
-    if g > r + 4 and light > 95:
-        # Copper that has turned green.
-        return SEAM
-    if kind in (HALL, CANOPY) and whole > 300 or tilt < 0.16 and size > 60:
-        return SHEET
-    if kind == SHED:
-        return FELT if light < 130 else SHEET
-    return SEAM if light > 150 else TILES
+def cover(houses):
+    """What every face is made of, from its colour, slope and size."""
+    kind = np.repeat(houses['house'][:, 0].astype(int), np.diff(houses['first']))
+    whole = np.repeat(shapely.area(houses['walls']), np.diff(houses['first']))
+    colour, tilt, size = houses['colour'], houses['tilt'], houses['area']
+    light = colour @ (0.299, 0.587, 0.114)
+    # Most flat roofs are grey. What the photo makes of grey tells how far it leans towards a colour.
+    grey = np.median(colour[(tilt < 0.09) & (size > 100) & (light > 100)], axis=0)
+    r, g, b = (colour / (grey / grey[1])).T
+    print('grey', grey.round(1))
+    flat = tilt < 0.09
+    planted = (2 * g - r - b > 12) & (g > b + 9) & (light < 165) & (size > 12)
+    # Copper turns blue-green, not green like leaves.
+    copper = (g > r + 4) & (g < b + 9) & (light > 95)
+    shed = kind == SHED
+    stuff = np.select([
+        kind == GLASSHOUSE,
+        flat & planted, flat & copper & (g > r + 8), flat & (shed | (kind == GARAGE) & (size < 60) & (light < 120)), flat & np.isin(kind, (HALL, CANOPY)) & (light > 128), flat,
+        (r - b > 14) & (r > g + 10), (g > r + 4) & (light > 95), np.isin(kind, (HALL, CANOPY)) & (whole > 300) | (tilt < 0.16) & (size > 60), shed & (light < 130), shed, light > 150,
+    ], [GLASS, GREEN, SEAM, FELT, SHEET, GRAVEL, TILES, SEAM, SHEET, FELT, SHEET, SEAM], TILES)
+    houses['stuff'] = stuff.astype(np.uint8)
+    stuffs = 'gravel tiles seam sheet green glass felt'.split()
+    print('houses', len(houses['walls']), 'faces', len(stuff), {name: int((stuff == k).sum()) for k, name in enumerate(stuffs)})
 
 
 def paint(store):
@@ -281,8 +282,6 @@ def paint(store):
     kinds = np.array([house[0] for house in store.house])
     tilt = np.sqrt(np.maximum(1 - direction[:, 2] ** 2, 0))
     light = colour @ (0.299, 0.587, 0.114)
-    stuff = np.zeros(len(colour), dtype=np.uint8)
-    sizes = shapely.area(walls)
     usual = {}
     for k in range(len(first) - 1):
         low, high = first[k], first[k + 1]
@@ -312,10 +311,8 @@ def paint(store):
             unseen = mine[colour[mine, 0] < 0]
             if len(unseen):
                 colour[unseen] = colour[seen[np.argmax(area[seen])]]
-        for f in mine:
-            stuff[f] = material(kinds[k], tilt[f], area[f], colour[f], sizes[k])
     return dict(walls=walls, house=np.array(store.house, dtype=np.float32), points=points, rings=rings.astype(np.int32), faces=faces.astype(np.int32), first=first.astype(np.int32), colour=colour.astype(np.float32),
-                stuff=stuff, spread=spread.astype(np.float32), tilt=tilt.astype(np.float32), area=area.astype(np.float32), x=x, y=y)
+                spread=spread.astype(np.float32), tilt=tilt.astype(np.float32), area=area.astype(np.float32), x=x, y=y)
 
 
 # What a building is called in OpenStreetMap, where it says more than "yes": arrangements in front of it depend on that.
@@ -341,16 +338,22 @@ def names(walls):
 
 def main():
     started = time.time()
-    store = Store()
-    survey_houses(store)
-    print('from the survey', len(store.walls), round(time.time() - started), 's', flush=True)
-    mapped_houses(store)
-    houses = paint(store)
-    houses['name'] = names(houses['walls'])
-    with open(os.path.join(CACHE, 'houses.pickle'), 'wb') as file:
-        pickle.dump(houses, file, protocol=5)
-    stuffs = 'gravel tiles seam sheet green glass felt'.split()
-    print('houses', len(houses['walls']), 'faces', len(houses['stuff']), {name: int((houses['stuff'] == k).sum()) for k, name in enumerate(stuffs)}, round(time.time() - started), 's')
+    file = os.path.join(CACHE, 'houses.pickle')
+    if 'cover' in sys.argv:
+        # Only the last step, on houses that were measured before.
+        with open(file, 'rb') as stream:
+            houses = pickle.load(stream)
+    else:
+        store = Store()
+        survey_houses(store)
+        print('from the survey', len(store.walls), round(time.time() - started), 's', flush=True)
+        mapped_houses(store)
+        houses = paint(store)
+        houses['name'] = names(houses['walls'])
+    cover(houses)
+    with open(file, 'wb') as stream:
+        pickle.dump(houses, stream, protocol=5)
+    print(round(time.time() - started), 's')
 
 
 if __name__ == '__main__':

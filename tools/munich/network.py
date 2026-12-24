@@ -14,6 +14,7 @@ import shapely
 from shapely import STRtree
 from shapely.ops import substring
 
+import kerb
 from area import BOTTOM, CACHE, CITY, LEFT, RIGHT, TOP
 
 # Rank decides who has right of way. Lane width in metres in town and in the country, usual speeds there.
@@ -467,8 +468,36 @@ def fit(edges):
     crowd = np.zeros(len(edges))
     found, hits = tree.query(middle, predicate='dwithin', distance=45)
     np.add.at(crowd, found, np.minimum(shapely.area(houses)[hits], 900))
+    places = [(borders[k] if share[k] > 0.6 else (np.nan, np.nan), float(free[k]), float(crowd[k]) / 6360) for k in range(len(edges))]
+    # Half of the streets say nothing about parking. There the photo shows whether cars stand at the kerb, once it is known where that is.
+    drafts = {}
     for k, edge in enumerate(edges):
-        carriageway(edge, borders[k] if share[k] > 0.6 else (np.nan, np.nan), float(free[k]), float(crowd[k]) / 6360)
+        if edge['level'] == 0 and 1 <= edge['rank'] <= 6 and edge['town'] and not edge['link'] and not edge['round'] and edge['line'].length > 15:
+            drafts[k] = dict(edge)
+            carriageway(drafts[k], *places[k])
+    seen = kerb.measure(drafts, list(drafts))
+    told = {word: [] for word in ('lane', 'no')}
+    for k, sides in seen.items():
+        edge = edges[k]
+        parks = list(edge['parks'])
+        for side in (0, 1):
+            inside, outside = sides[2 * side], sides[2 * side + 1]
+            place = parks[side][0]
+            if place in told:
+                told[place].append((inside[1], outside[1], inside[0], outside[0]))
+            if place is None:
+                taken = max((value for value, _ in (inside, outside) if value == value), default=math.nan)
+                if taken == taken:
+                    parks[side] = ('lane' if taken > kerb.BUSY else 'no', parks[side][1])
+        edge['parks'] = parks
+        good = [value for value, _ in sides if value == value]
+        if good:
+            edge['taken'] = max(good)
+    for word, values in told.items():
+        values = np.array(values)
+        print('parking', word, len(values), 'light changes', np.nanpercentile(np.nanmax(values[:, :2], axis=1), [10, 25, 50, 75, 90]).round(3), 'taken', np.nanpercentile(np.nanmax(values[:, 2:], axis=1), [10, 25, 50, 75, 90]).round(2))
+    for k, edge in enumerate(edges):
+        carriageway(edge, *places[k])
 
 
 def carriageway(edge, border, free, crowd):
@@ -479,7 +508,7 @@ def carriageway(edge, border, free, crowd):
     space = left + right if known else math.nan
     parks, bikes, walks = edge['parks'], edge['bikes'], edge['walks']
     calm = rank in (1, 2, 3, 4) and town and not edge['link'] and not edge['round']
-    edge['fill'] = min(0.25 + crowd * 1.6, 0.92)
+    edge['fill'] = min(max(edge['taken'], 0.3) if 'taken' in edge else 0.25 + crowd * 1.6, 0.92)
     if calm and walks == [None, None] and known and space > 7.5:
         walks = ['yes', 'yes'] if rank > 1 else walks
     kept = [1.8 if walk == 'yes' else 0.3 for walk in walks]
