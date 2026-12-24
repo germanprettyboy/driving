@@ -1,6 +1,7 @@
 import type { Gazetteer } from '../chart/atlas.ts';
 import { CITIES, CITY_ART } from '../config.ts';
 import type { Catalog, GameMap } from '../map/types.ts';
+import { WeatherLog, type WeatherData } from '../sim/weather-log.ts';
 import { ArtBundle } from './bundle.ts';
 import type { City } from './city.ts';
 import { cityMap } from './city.ts';
@@ -24,13 +25,16 @@ export class CityLink {
   readonly base: string;
   /** Names of places and good spots to start from. */
   readonly gazetteer: Gazetteer;
+  /** The weather of a whole year, as it was measured there. */
+  readonly weather: WeatherLog;
   private readonly workers: Worker[];
   private readonly waiting = new Map<number, (answer: Answer) => void>();
   private readonly ordered = new Set<string>();
   private nextId = 1;
 
-  private constructor(map: GameMap, setup: Setup, gazetteer: Gazetteer) {
+  private constructor(map: GameMap, setup: Setup, gazetteer: Gazetteer, weather: WeatherLog) {
     this.map = map;
+    this.weather = weather;
     this.city = map.city as City;
     this.base = setup.base;
     this.gazetteer = gazetteer;
@@ -53,8 +57,9 @@ export class CityLink {
     const { name: title, start: spawn } = CITIES[id];
     const at = (path: string): string => new URL(`${import.meta.env.BASE_URL}${path}`, location.href).href;
     const base = at(`${id}/`);
-    const [index, gazetteer, trams] = (await Promise.all(['index', 'map', 'trams'].map(async (name) => (await fetch(`${base}${name}.json`)).json()))) as [CityIndex, Gazetteer, TimetableData];
-    const link = new CityLink(cityMap({ id, name: title, index, catalog, spawn, fleet, timetable: timetableOf(id, trams) }), { type: 'setup', base, art: at(CITY_ART), index, surfaces: catalog.surfaces, props: catalog.props }, gazetteer);
+    const names = ['index', 'map', 'trams', 'weather'];
+    const [index, gazetteer, trams, weather] = (await Promise.all(names.map(async (name) => (await fetch(`${base}${name}.json`)).json()))) as [CityIndex, Gazetteer, TimetableData, WeatherData];
+    const link = new CityLink(cityMap({ id, name: title, index, catalog, spawn, fleet, timetable: timetableOf(id, trams) }), { type: 'setup', base, art: at(CITY_ART), index, surfaces: catalog.surfaces, props: catalog.props }, gazetteer, new WeatherLog(weather));
     await Promise.all(link.city.wanted(spawn.x, spawn.y, 7000).map(({ column, row }) => link.load(column, row)));
     return link;
   }

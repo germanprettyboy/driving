@@ -43,6 +43,10 @@ export const FRAGMENT = `
   uniform float uSun;
   uniform float uRain;
   uniform float uWet;
+  uniform float uSnow;
+  uniform float uCover;
+  uniform float uCloud;
+  uniform float uWind;
   uniform float uAlive;
   uniform int uLook;
   uniform vec4 uOpen;
@@ -82,7 +86,7 @@ export const FRAGMENT = `
     vec4 here = texture(uRoofs, still / uTextureSize);
     if (uAlive == 0.0) return here;
     float gust = texture(uNoise, (world - vec2(90.0, 34.0) * uTime) / 4096.0).r;
-    float strength = (0.7 + 2.4 * smoothstep(0.45, 0.75, gust)) * (1.0 + uRain * 0.6);
+    float strength = (0.7 + 2.4 * smoothstep(0.45, 0.75, gust)) * (1.0 + uRain * 0.6) * uWind;
     vec2 wave = sin(uTime * vec2(2.1, 1.7) + world.yx / vec2(41.0, 53.0) + world / 97.0);
     vec2 push = floor(wave * strength * 0.75 + vec2(gust * 1.4, 0.0) + 0.5);
     if (push == vec2(0.0)) return here;
@@ -113,6 +117,27 @@ export const FRAGMENT = `
     vec2 centre = 5.0 + 8.0 * texture(uNoise, (cell + 0.5 + floor(uTime * 1.3 + roll.b * 7.0) * vec2(3.0, 5.0)) / 256.0).bb;
     float away = abs(length(mod(world, 18.0) - vec2(centre.x, 18.0 - centre.y)) - age * 7.0);
     return (1.0 - smoothstep(0.5, 1.2, away)) * (1.0 - age);
+  }
+
+  /** Snow that lies, 0 to 1: at first in patches, and least of all on streets, where cars drive and salt lies. */
+  float lying(vec2 world, float keeps) {
+    float patch_ = texture(uNoise, world / 2048.0).g * 0.5 + texture(uNoise, world / 512.0).r * 0.3 + texture(uNoise, world / 256.0).b * 0.2;
+    return smoothstep(0.0, 0.16, uCover * keeps - patch_);
+  }
+
+  vec3 snowy(vec3 colour, vec2 world, float amount) {
+    vec3 snow = vec3(0.9, 0.93, 0.98) * (0.93 + 0.07 * texture(uNoise, world / 256.0).b);
+    // What lies below shows through a little.
+    return mix(colour, snow * (0.82 + 0.3 * grey(colour)), amount * 0.92);
+  }
+
+  /** Flakes of one layer, so many px apart, sinking and drifting in the wind. */
+  float flakes(vec2 at, float size, float speed, float shift) {
+    vec2 drift = at - vec2(uTime * (14.0 + 26.0 * uWind) + sin(uTime * 0.7 + shift) * 9.0, uTime * speed) + shift * 71.0;
+    vec2 cell = floor(drift / size);
+    vec4 roll = texture(uNoise, (cell + 0.5) / 256.0);
+    vec2 away = abs(mod(drift, size) - 2.0 - roll.bg * (size - 5.0));
+    return step(max(away.x, away.y), 0.6 + step(0.8, roll.b)) * step(roll.r, 0.25 + 0.5 * uSnow);
   }
 
   vec3 looked(vec3 c, vec2 still, vec2 moving, vec3 light) {
@@ -206,11 +231,14 @@ export const FRAGMENT = `
     if (uAlive > 0.0) {
       if (uSun > 0.0) {
         vec2 drift = world - vec2(46.0, 21.0) * uTime;
-        cloud = smoothstep(0.47, 0.66, texture(uNoise, drift / 32768.0).r * 0.88 + texture(uNoise, drift / 8192.0).r * 0.12) * uSun;
+        // With half of the sky open, sun and shade take turns; without a cloud nothing passes by.
+        float open = 0.72 - 0.5 * uCloud;
+        cloud = smoothstep(open, open + 0.19, texture(uNoise, drift / 32768.0).r * 0.88 + texture(uNoise, drift / 8192.0).r * 0.12) * uSun * smoothstep(0.0, 0.2, uCloud);
       }
       if (isWater) colour = water(colour, world, light.rgb);
       colour *= 1.0 - uWet * (0.1 + 0.2 * hard);
     }
+    if (uCover > 0.0 && !isWater) colour = snowy(colour, world, lying(world, mix(1.0, 0.42, hard)));
     float gloss = 0.0;
     if (uWet > 0.0 && hard > 0.0) {
       // Puddles gather in hollows. They show the sky by day and the lamps by night.
@@ -231,6 +259,7 @@ export const FRAGMENT = `
     colour = colour * (lit + light.rgb * (1.0 - 0.62 * gloss)) + light.rgb * (0.045 + gloss * glint + uMist * 0.1 + uRain * 0.04);
     // Street lamps reach the leaves, but only skylights reach the roofs of houses.
     float high = leafy(roofs) ? light.a : smoothstep(0.55, 0.9, light.a);
+    if (uCover > 0.0 && roofs.a > 0.0) roofs.rgb = snowy(roofs.rgb / roofs.a, world, lying(world, leafy(roofs) ? 0.5 : 1.0)) * roofs.a;
     vec3 above = roofs.rgb * (uRoofTone * (1.0 - 0.2 * cloud) + high * vec3(1.0, 0.82, 0.58));
     colour = above + colour * (1.0 - roofs.a);
 
@@ -245,6 +274,12 @@ export const FRAGMENT = `
       float beat = floor(uTime * 20.0);
       float strip = texture(uNoise, (vec2(floor(at.x / 2.0) * 3.0, floor((at.y + beat * 23.0) / 11.0) * 7.0) + beat * vec2(19.0, 0.0) + 0.5) / 256.0).b;
       colour += (uRoofTone * 0.3 + light.rgb * 0.16 + 0.025) * step(0.985, strip) * step(0.5, fract(at.x / 2.0) + 0.1) * uRain;
+    }
+
+    if (uAlive > 0.0 && uSnow > 0.0) {
+      vec2 at = floor(moving);
+      float falling = max(flakes(at, 23.0, 46.0, 1.0), max(flakes(at, 31.0, 62.0, 2.0), flakes(at, 41.0, 84.0, 3.0)));
+      colour = mix(colour, uRoofTone * 0.96 + light.rgb * 0.3, falling * 0.8);
     }
 
     vec4 sky = texture(uSky, moving / uTextureSize);

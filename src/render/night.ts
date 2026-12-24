@@ -10,7 +10,7 @@ import { onOtherLevel, passes, type Body } from '../physics/body.ts';
 import { depthOf } from '../physics/damage.ts';
 import type { Polygon } from '../physics/polygon.ts';
 import type { Vehicle } from '../physics/vehicle.ts';
-import { lightsOn, windowsLit, type Sky } from '../sim/daylight.ts';
+import { lightsOn, type Sky } from '../sim/daylight.ts';
 import type { World } from '../sim/world.ts';
 import { beaconSide, blinks } from './actors.ts';
 import { Beam } from './beam.ts';
@@ -159,7 +159,7 @@ export class NightLights {
     this.own = map.city ? null : lightsOfMap(map, catalog, this.kinds);
   }
 
-  update(world: World, sky: Sky, hour: number, inside: boolean, signals: LightsLayer | null, blend: number, dt: number, minX: number, minY: number, maxX: number, maxY: number): void {
+  update(world: World, sky: Sky, inside: boolean, signals: LightsLayer | null, blend: number, dt: number, minX: number, minY: number, maxX: number, maxY: number): void {
     const dark = inside ? 1 : sky.dark;
     const isOn = dark > 0 || sky.rain > 0 || sky.mist > 0;
     this.fixed.visible = isOn;
@@ -169,7 +169,7 @@ export class NightLights {
       const glow = Math.max(dark, sky.rain * 0.45, sky.mist * 0.5);
       const isNear = (x: number, y: number, margin = MARGIN): boolean => x > minX - margin && y > minY - margin && x < maxX + margin && y < maxY + margin;
       this.frame++;
-      this.place(world.map.city ?? null, inside, sky, hour, minX, minY, maxX, maxY);
+      this.place(world.map.city ?? null, inside, sky, minX, minY, maxX, maxY);
       if (!inside) this.things(world, dark, isNear);
       for (const vehicle of world.vehicles) if (isNear(vehicle.body.x, vehicle.body.y, vehicle === world.player ? Infinity : OTHERS_REACH)) this.vehicle(world, vehicle, sky, inside, glow, blend);
       for (const { bodies } of world.trams?.trams ?? []) this.tram(world, bodies, inside, glow, blend, isNear);
@@ -184,7 +184,7 @@ export class NightLights {
   }
 
   /** Lamps and windows, square by square. */
-  private place(city: City | null, inside: boolean, sky: Sky, hour: number, minX: number, minY: number, maxX: number, maxY: number): void {
+  private place(city: City | null, inside: boolean, sky: Sky, minX: number, minY: number, maxX: number, maxY: number): void {
     const refresh = this.frame % REFRESH === 0;
     for (let row = Math.floor((minY - MARGIN) / LIGHT_CELL); row <= Math.floor((maxY + MARGIN) / LIGHT_CELL); row++) {
       for (let column = Math.floor((minX - MARGIN) / LIGHT_CELL); column <= Math.floor((maxX + MARGIN) / LIGHT_CELL); column++) {
@@ -195,10 +195,10 @@ export class NightLights {
           if (!lights) continue;
           cell = { root: new Container({ children: lights.map(({ view }) => view) }), lights, used: this.frame };
           this.cells.set(key, cell);
-          this.kindle(cell, sky, hour, inside);
+          this.kindle(cell, sky, inside);
         }
         cell.used = this.frame;
-        if (refresh) this.kindle(cell, sky, hour, inside);
+        if (refresh) this.kindle(cell, sky, inside);
         if (!cell.root.parent && cell.lights.length > 0) this.fixed.addChild(cell.root);
       }
     }
@@ -211,8 +211,7 @@ export class NightLights {
     }
   }
 
-  private kindle({ lights }: Cell, { dark, rain }: Sky, hour: number, inside: boolean): void {
-    const lit = windowsLit(hour);
+  private kindle({ lights }: Cell, { dark, rain, windows: lit }: Sky, inside: boolean): void {
     for (const { view, power, roll, kind } of lights) {
       const on = kind === 'tunnel' ? inside
         : kind === 'window' ? roll < lit * (0.3 + dark * 0.7) + rain * 0.1

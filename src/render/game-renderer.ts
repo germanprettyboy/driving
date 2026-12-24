@@ -20,7 +20,7 @@ import type { SpriteLibrary } from './sprites.ts';
 import { coveredBy, fitUi, fitView, hasTouch, touchPad, type View } from './view.ts';
 
 /** Below the city it is neither day nor night. */
-const TUNNEL: Sky = { ground: [0.42, 0.39, 0.36], roofs: [0.42, 0.39, 0.36], shade: 0, dark: 0.7, mist: 0, sun: 0, rain: 0, wet: 0 };
+const TUNNEL: Sky = { ground: [0.42, 0.39, 0.36], roofs: [0.42, 0.39, 0.36], shade: 0, dark: 0.7, mist: 0, sun: 0, rain: 0, wet: 0, snow: 0, cover: 0, cloud: 0, wind: 0, windows: 0 };
 
 /** Crowns and roofs open up ahead of the player for so many seconds of driving, but no further than so many px. */
 const SEEN_AHEAD = 0.45;
@@ -145,7 +145,7 @@ export class GameRenderer {
     if (camera.lively) this.time = (this.time + dt) % 36000;
     const inside = this.city?.inside === true;
     const sky = inside ? TUNNEL : day.sky;
-    this.night?.update(world, sky, day.hour, inside, this.lights, blend, dt, ...area);
+    this.night?.update(world, sky, inside, this.lights, blend, dt, ...area);
     const speed = Math.hypot(focus.vx, focus.vy);
     const angle = speed > 30 ? Math.atan2(focus.vy, focus.vx) : world.player.body.angle;
     const ahead = this.city && !inside ? { x: Math.cos(angle), y: Math.sin(angle), more: Math.min(speed * SEEN_AHEAD, FARTHEST_AHEAD) } : null;

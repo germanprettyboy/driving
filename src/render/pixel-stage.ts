@@ -110,6 +110,10 @@ export class PixelStage {
           uSun: { value: 0, type: 'f32' },
           uRain: { value: 0, type: 'f32' },
           uWet: { value: 0, type: 'f32' },
+          uSnow: { value: 0, type: 'f32' },
+          uCover: { value: 0, type: 'f32' },
+          uCloud: { value: 0.5, type: 'f32' },
+          uWind: { value: 1, type: 'f32' },
           uAlive: { value: 0, type: 'f32' },
           uLook: { value: 0, type: 'i32' },
           uBlur: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -192,7 +196,8 @@ export class PixelStage {
     uniforms.uRoofTone = Float32Array.from(sky.roofs);
     const alive = look === 'plain' ? 0 : 1;
     Object.assign(uniforms, {
-      uShadeStrength: sky.shade, uTime: time, uDark: sky.dark, uMist: sky.mist * alive, uSun: sky.sun, uRain: sky.rain, uWet: sky.wet * alive, uAlive: alive, uLook: LOOKS[look],
+      uShadeStrength: sky.shade, uTime: time, uDark: sky.dark, uMist: sky.mist * alive, uSun: sky.sun, uRain: sky.rain, uWet: sky.wet * alive,
+      uSnow: sky.snow, uCover: sky.cover, uCloud: sky.cloud, uWind: sky.wind, uAlive: alive, uLook: LOOKS[look],
     });
   }
 }

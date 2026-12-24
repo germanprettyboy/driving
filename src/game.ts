@@ -72,7 +72,7 @@ export class Game {
   /** Brings the city, if the map is one. */
   private readonly link: CityLink | null;
   readonly settings = loadSettings();
-  readonly day = new Day(this.settings.time, this.settings.weather);
+  readonly day: Day;
   readonly chart: Chart;
   private readonly notes: Notes;
   readonly minimap: Minimap;
@@ -93,6 +93,8 @@ export class Game {
   constructor(renderer: GameRenderer, map: GameMap, sprites: SpriteLibrary, link: CityLink | null = null) {
     this.renderer = renderer;
     this.link = link;
+    const today = new Date();
+    this.day = new Day(this.settings.time, this.settings.weather, link?.weather ?? null, link?.weather.dayOf(today.getMonth(), today.getDate()));
     this.world = new World(map, CATALOG, GARAGE.specs, POLICE);
     renderer.show(this.world, CATALOG, sprites, link);
     this.hud = new Hud(sprites);
@@ -129,7 +131,7 @@ export class Game {
         run: () => this.toggleMinimap(),
       },
       { label: () => `time: ${this.settings.time}`, run: () => this.nextTime() },
-      { label: () => `weather: ${this.settings.weather}`, run: () => this.nextWeather() },
+      { label: () => `weather: ${this.settings.weather === 'measured' ? 'a year ago today' : this.settings.weather}`, run: () => this.nextWeather() },
       { label: () => `look: ${LOOK_NAMES[this.settings.look]}`, run: () => this.nextLook() },
       {
         label: () => `wanted level: ${this.world.police?.level ?? 0}`,
@@ -564,8 +566,10 @@ export class Game {
   }
 
   private nextWeather(): void {
-    this.settings.weather = this.day.weather = after(WEATHERS, this.settings.weather);
-    this.notes.say(`${this.settings.weather} weather`.replace('rain weather', 'rain'));
+    // Nobody measured any on small maps.
+    const choices = this.link ? WEATHERS : WEATHERS.filter((weather) => weather !== 'measured');
+    this.settings.weather = this.day.weather = after(choices, this.settings.weather);
+    this.notes.say(this.day.report);
     this.remember();
   }
 
