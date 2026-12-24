@@ -4,6 +4,7 @@ Heidelberg's height models `ndom1` (above the ground, from photos), `dgm1` (the 
 where planes meet and steps in line with the walls where they do not, and these lines cut the ground plan into faces. A model that fits what was measured stays as it is.
 
     CITY=heidelberg python3 measured.py    # fetches the three models, 5 GB; houses.py, trees.py and bumps.py use them where they are"""
+import io
 import math
 import os
 import re
@@ -14,6 +15,7 @@ from multiprocessing import Pool
 import numpy as np
 import shapely
 from PIL import Image
+from pyarrow import csv
 from scipy import ndimage
 from shapely import STRtree
 
@@ -38,11 +40,12 @@ SMALLEST = 3.0
 
 
 def sheet(folder, name, place, low, high):
-    """2 x 2 km of a height model, one number per metre, from north to south; 0 where nothing was measured."""
+    """2 x 2 km of a height model, one number per metre, from north to south; 0 where nothing was measured. Some models are pictures, others lists of east, north and height."""
     file = os.path.join(CACHE, folder, name % place)
     found = np.zeros((2000, 2000), dtype=np.float32)
     if not os.path.exists(file):
         return found
+    west, north, read = place[0] * 1000, (place[1] + 2) * 1000, 0
     with zipfile.ZipFile(file) as pack:
         for member in pack.namelist():
             if member.endswith('.tif'):
@@ -52,8 +55,18 @@ def sheet(folder, name, place, low, high):
                     # Sheets at the border of the country are smaller, so their own corner counts.
                     x, y = picture.tag_v2[33922][3:5] if 33922 in picture.tag_v2 else (e * 1000, (n + 1) * 1000)
                     part = np.asarray(picture, dtype=np.float32)
-                left, top = round(x) - place[0] * 1000, (place[1] + 2) * 1000 - round(y)
+                left, top = round(x) - west, north - round(y)
                 found[top:top + part.shape[0], left:left + part.shape[1]] = np.where((part > low) & (part < high), part, 0)
+            elif member.endswith('.xyz'):
+                table = csv.read_csv(io.BytesIO(pack.read(member)), read_options=csv.ReadOptions(autogenerate_column_names=True), parse_options=csv.ParseOptions(delimiter=' '))
+                x, y, z = (np.asarray(column) for column in table.columns)
+                good = (z > low) & (z < high)
+                found[(north - y[good]).astype(int), (x[good] - west).astype(int)] = z[good]
+            else:
+                continue
+            read += 1
+    if not read:
+        raise ValueError(f'No heights in {file}')
     return found
 
 

@@ -30,8 +30,18 @@ def load():
     else:
         if not measured.together() or 'laser' not in measured.MODEL:
             return False
-        MODEL.update(heights=measured.MODEL['laser'], left=measured.MODEL['left'], top=measured.MODEL['top'], cell=1.0)
+        MODEL.update(heights=measured.MODEL['laser'], ground=measured.MODEL['ground'], left=measured.MODEL['left'], top=measured.MODEL['top'], cell=1.0)
     return True
+
+
+def floor_at(x, y):
+    """Height above the sea of the ground around a place, where the model tells it that way."""
+    if 'ground' not in MODEL:
+        return 0.0
+    (a, b, c), (d, e, f) = way(x, y)
+    column, row = int(x * a + y * b + c), int(x * d + y * e + f)
+    part = np.asarray(MODEL['ground'][max(row - 8, 0):row + 9, max(column - 8, 0):column + 9])
+    return float(np.median(part[part > 0])) / 100 if (part > 0).any() else 0.0
 
 
 def way(x, y):
@@ -73,10 +83,12 @@ def above(face, step):
     rows, columns = face.inside.shape
     v, u = np.mgrid[:rows, :columns].astype(np.float32) * step + step / 2
     total, hits = np.zeros((rows, columns), dtype=np.float32), np.zeros((rows, columns), dtype=np.float32)
+    x, y = face.at(u, v)
+    floor = floor_at(float(x.mean()), float(y.mean()))
     # Four looks per cell, because the raster of the heights lies across.
     for du, dv in ((-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)):
         x, y = face.at(u + du * step, v + dv * step)
-        found = heights_at(x, y) - face.height(x, y)
+        found = heights_at(x, y) - floor - face.height(x, y)
         known = np.isfinite(found)
         total[known] += found[known]
         hits += known
@@ -123,9 +135,52 @@ def apart(up, cells, step):
     return list(zip(ends, [*ends[1:], wide]))
 
 
+def blurred(face, up, step):
+    """`on_slope` where only one height per metre is known. A small dormer is a soft bump there, so its size is read where the bump is half as high, less what a cell adds."""
+    rows, columns = up.shape
+    z = np.where(face.inside & np.isfinite(up), up, -1)
+    reach = max(int(0.75 / step), 1)
+    peaks = (z >= ndimage.maximum_filter(z, 2 * reach + 1)) & (z > LEAST) & (z < MOST)
+    order = sorted(zip(*np.nonzero(peaks)), key=lambda at: -z[at])
+    taken = np.zeros(z.shape, dtype=bool)
+    for r, c in order:
+        top = z[r, c]
+        if taken[r, c]:
+            continue
+        near = np.zeros(z.shape, dtype=bool)
+        far = int(2.6 / step)
+        box_ = slice(max(r - far, 0), r + far + 1), slice(max(c - far, 0), c + far + 1)
+        names, _ = ndimage.label(z[box_] > 0.5 * top)
+        near[box_] = names == names[r - box_[0].start, c - box_[1].start]
+        near &= ~taken
+        taken |= ndimage.binary_dilation(near, np.ones((3, 3)))
+        rs, cs = np.nonzero(near)
+        across, along = np.nonzero(near[r])[0], np.nonzero(near[:, c])[0]
+        wide, deep = len(across) * step, len(along) * step
+        u, v = (across.mean() + 0.5) * step, (along.mean() + 0.5) * step
+        # The wall of a higher neighbour runs along the whole side.
+        side = min(u, columns * step - u) < 1.0
+        if side and deep > 1.8 * wide or wide > 5 or near.sum() * step * step < 0.8:
+            continue
+        where = (slice(rs.min(), rs.max() + 1), slice(cs.min(), cs.max() + 1), near[rs.min():rs.max() + 1, cs.min():cs.max() + 1])
+        front = (along.max() + 1) * step
+        # What reaches down to the eaves, or is wide and low, has windows. Chimneys are narrow and stand close to the ridge.
+        low = front > rows * step - 1.6
+        if not STEEP < face.fall < 3 or not low and (wide < 1.9 and deep < 2.2 or top > 0.8 * wide):
+            if wide < 2.4:
+                yield 'chimney', u, v, max(wide - 1, 0.4), max(deep - 1, 0.4), top + 0.3, where
+            continue
+        halves = [face.light[r0:r1, c0:c1] for r0, r1, c0, c1 in ((max(r - 2, 0), r + 3, max(c - 4, 0), c), (max(r - 2, 0), r + 3, c + 1, c + 5))]
+        sides = face.fall if all(half.size for half in halves) and abs(halves[0].mean() - halves[1].mean()) > 0.09 * face.usual else 0.0
+        yield 'dormer', u, min(front + (0.25 if low else -0.2), rows * step - 0.25), max(wide - 0.6, 1.3), float(np.clip(top * 1.1, 0.9, 2.4)), 0.3 * face.fall if not sides else 0.0, min(sides, 1.1), where
+
+
 def on_slope(face, up, step):
     """Yields what stands on a pitched face: ('dormer', middle along the eaves, front, width, height of its front, slope of its roof towards the eaves and to both sides, cells) and
     ('chimney', u, v, width, depth, height, cells)."""
+    if MODEL['cell'] >= 1:
+        yield from blurred(face, up, step)
+        return
     for rows, columns, cells in patches(face, up, step):
         for first, last in apart(up[rows, columns], cells, step):
             part = cells[:, first:last]

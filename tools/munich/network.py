@@ -14,6 +14,7 @@ import shapely
 from shapely import STRtree
 from shapely.ops import substring
 
+import curves
 import kerb
 import paint
 from area import BOTTOM, CACHE, CITY, LEFT, RIGHT, TOP
@@ -236,6 +237,11 @@ def main():
                         turned=tags.get('railway:preferred_direction') == 'backward')
             # Overland trams run on tracks that are mapped as narrow gauge railways.
             (trams if tags['railway'] == 'tram' or tags['railway'] == 'narrow_gauge' and item['gauge'] == 1 else rails).append(item)
+
+    drive = [(refs, coords, shapely.LineString(coords), *rest) for (refs, coords), (_, _, _, *rest) in zip(curves.rounded([way[:2] for way in drive], [way[4].replace('_link', '') for way in drive]), drive)]
+    walks = [(refs, coords, shapely.LineString(coords), *rest) for (refs, coords), (_, _, _, *rest) in zip(curves.rounded([way[:2] for way in walks], [way[3]['highway'] for way in walks]), walks)]
+    for item, (refs, coords) in zip(rails + trams, curves.rounded([(item['refs'], shapely.get_coordinates(item['line'])) for item in rails + trams], [item['gauge'] for item in rails + trams])):
+        item['refs'], item['line'] = refs, shapely.LineString(coords)
 
     nodes, places = {}, []
 
