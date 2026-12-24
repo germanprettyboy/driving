@@ -6,6 +6,7 @@ import math
 import os
 import pickle
 import re
+import sys
 from collections import defaultdict
 from multiprocessing import Pool
 
@@ -15,6 +16,7 @@ from shapely import STRtree
 from shapely.ops import substring
 
 import arrows
+import city
 import curves
 import gutter
 import kerb
@@ -301,9 +303,16 @@ def main():
     print(len(edges), 'edges', len(places), 'nodes', round(sum(edge['line'].length for edge in edges) / 1000), 'km;', len(rails), 'rails', len(trams), 'trams', len(paths), 'paths')
     for edge in edges:
         edge['level'] = max(min(edge['level'], 1), -1)
-    edges = fit(edges, places)
+    edges, bays = fit(edges, places)
     rules(edges, places, marks)
     lean(edges)
+    with open(os.path.join(CACHE, 'streets.pickle'), 'wb') as file:
+        pickle.dump(dict(edges=edges, places=places, marks=marks, rails=rails, trams=trams, paths=paths, bays=bays), file)
+    read_paint(edges, places, marks, rails, trams, paths, bays)
+
+
+def read_paint(edges, places, marks, rails, trams, paths, bays):
+    """The second half: what lies painted on the lanes. `python3 network.py paint` repeats it alone."""
     seen = arrows.search(edges, [index for index, edge in enumerate(edges) if arrows.matters(edge) and edge['line'].length > 3])
     for index in arrows.settle(edges, seen):
         edges[index]['axis'] = beside(edges[index]['line'], edges[index]['off'])
@@ -312,7 +321,7 @@ def main():
     for edge in edges:
         del edge['marks']
     with open(os.path.join(CACHE, 'network.pickle'), 'wb') as file:
-        pickle.dump(dict(edges=edges, nodes=np.array(places), forks=split, rails=rails, trams=trams, paths=paths), file)
+        pickle.dump(dict(edges=edges, nodes=np.array(places), forks=split, rails=rails, trams=trams, paths=paths, bays=bays), file)
     report(edges)
 
 
@@ -520,7 +529,7 @@ def typical(values, least):
 
 def fit(edges, places):
     """Gives every street its true width: what the photo and the terrain show, what the map says, or what the register leaves room for. The line moves to the middle of the asphalt. Returns
-    the streets, cut where their width changes."""
+    the streets, cut where their width changes, and parking bays beyond their kerbs."""
     paint.measure(edges, places, shift_of)
     verge.follow(edges, places, [k for k, edge in enumerate(edges) if (1 <= edge['rank'] <= 7 and not edge['town'] or edge['rank'] == 8 and edge.get('read'))
                                  and edge['level'] == 0 and not edge['tunnel'] and not edge['round'] and edge['line'].length > 25], shift_of)
@@ -549,6 +558,11 @@ def fit(edges, places):
         if edge['level'] == 0 and 1 <= edge['rank'] <= 6 and edge['town'] and not edge['link'] and not edge['round'] and edge['line'].length > 15:
             drafts[k] = dict(edge)
             carriageway(drafts[k], float(crowd[k]))
+    # Some cities publish who may park where.
+    changed, bays = city.parking(edges, drafts)
+    for k in changed:
+        drafts[k] = dict(edges[k])
+        carriageway(drafts[k], float(crowd[k]))
     seen = kerb.measure(drafts, list(drafts))
     told = {word: [] for word in ('lane', 'no')}
     for k, (sides, deep) in seen.items():
@@ -576,7 +590,7 @@ def fit(edges, places):
         carriageway(edge, float(crowd[k]))
         for name in ('space', 'kerbs', 'seen', 'gaps', 'tight'):
             del edge[name]
-    return edges
+    return edges, bays
 
 
 def borrow(edges):
@@ -1011,4 +1025,8 @@ def report(edges):
 
 
 if __name__ == '__main__':
-    main()
+    if 'paint' in sys.argv:
+        with open(os.path.join(CACHE, 'streets.pickle'), 'rb') as source:
+            read_paint(**pickle.load(source))
+    else:
+        main()

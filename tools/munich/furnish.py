@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 import hedges
 import overhead
 import rooftops
+import streets
 from area import CITY, EAST, LAT, LON, NORTH, PACK
 from houses import HOME
 from plan import KINDS, PROPS, SIZE, every as kinds
@@ -164,6 +165,7 @@ def furnish(pack, G, noise):
     room.draw([pack.front, *pack.footways.values(), *(shape for name in ('pedestrian', 'plaza') for shape in pack.zones.get(name, []))], PUBLIC)
     overhead.hang(pack, G, room, G['signs'])
     zones = pack.zones
+    dug = open_sites(pack, G, room, houses)
 
     def points(name):
         if name not in G['points']:
@@ -261,6 +263,10 @@ def furnish(pack, G, noise):
     events(pack, scenery)
     street_things(pack, G, room, noise, points, nudge, pick, scenery)
 
+    for part in dug:
+        border(pack, room, '=fence_mesh =barrier_red', part, 0.94)
+        inner = part.buffer(-0.7)
+        scenery.fill('site_small', inner, 36 if part.area < 150 else 160, gap=0.4, chance=1, tries=5)
     arrange(pack, G, zones, shapes, points, scenery, noise)
     for name in ('cemetery', 'grave_yard'):
         for shape in shapes(name):
@@ -627,6 +633,33 @@ def platform(shape, tags, pack, G, room, pick, roll):
                 break
 
 
+def open_sites(pack, G, room, houses):
+    """Building sites of the day as the city announces them. The lanes stay open; parked cars, pavements and squares give way. Returns the fenced areas."""
+    found = [G['sites'][k] for k in pack.near(G['sites_tree'])] if G['sites'] else []
+    if not found:
+        return []
+    whole = streets.union(found)
+    shapely.prepare(whole)
+    taken = [house.buffer(0.3) for house in houses if whole.intersects(house)] + ([pack.water] if pack.water is not None else [])
+    taken += [G[name][k]['line'].buffer(2.4) for name in ('rails', 'trams') for k in pack.near(G[name + '_tree']) if whole.intersects(G[name][k]['line'])]
+    beside = []
+    for index in pack.near_edges:
+        edge = G['edges'][index]
+        if any(edge['bays']) and edge['level'] == 0 and whole.intersects(edge['line'].buffer(9)):
+            low, high = edge['off'] - edge['half'], edge['off'] + edge['half']
+            beside += [streets.ribbon(edge['line'], *sides) for sides, deep in (((low - 0.2, low + edge['bays'][0]), edge['bays'][0]), ((high - edge['bays'][1], high + 0.2), edge['bays'][1])) if deep > 0.9]
+    lanes = pack.carriage.intersection(whole.buffer(2))
+    lanes = (lanes.difference(streets.union(beside)) if beside else lanes).buffer(0.4)
+    parts = [part for part in shapely.get_parts(whole.difference(streets.union([lanes, *taken])).buffer(-0.5).buffer(0.5)) if part.geom_type == 'Polygon' and part.area > 14]
+    before = room.map.copy()
+    room.map[:] = 0
+    room.draw(parts, 1)
+    inside = room.map > 0
+    room.map[:] = np.where(inside, before & ~np.uint8(ROAD | PATH | PUBLIC), before)
+    pack.zones['construction'] = [*pack.zones.get('construction', []), *(part for part in parts if part.area >= 150)]
+    return parts
+
+
 def street_things(pack, G, room, noise, points, nudge, pick, scenery):
     """What stands along streets: lamps, signs, bins, stops."""
     edges = G['edges']
@@ -696,6 +729,29 @@ def street_things(pack, G, room, noise, points, nudge, pick, scenery):
             found = beside(x, y) if name in ('bench', 'vending', 'tickets', 'newspaper_boxes', 'parcel_locker', 'billboard', 'cigarettes', 'post_box', 'bicycle_parking', 'street_cabinet') else None
             angle = math.atan2(found[3], found[2]) if found else None
             nudge(words, x, y, angle, solid if name not in ('lift_gate',) else HOUSE | THING)
+    for k in pack.near(G['glass_tree']):
+        # As many containers as the city counts there: glass, packaging, clothes.
+        x, y, white, brown, green, light, clothes = G['glass'][k]
+        found = beside(x, y)
+        angle = math.atan2(found[3], found[2]) if found else 0.0
+        row = ['bottle_bank_igloo'] * (white + brown + green) + ['dumpster_yellow'] * light + [pick('clothes_bank')] * clothes
+        wide = [SIZE[name][0] + 0.25 for name in row]
+        if not row or not (pack.x <= x < pack.x + PACK and pack.y <= y < pack.y + PACK):
+            continue
+        spots = []
+        for i, name in enumerate(row):
+            along = sum(wide[:i]) + wide[i] / 2 - sum(wide) / 2
+            spots.append((name, along))
+        # All of them move together until there is room.
+        for across, away in sorted(((a, b) for a in (0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4) for b in (0, 2, -2, 5, -5)), key=lambda move: abs(move[0]) * 2 + abs(move[1])):
+            at = [(name, x + math.cos(angle) * (s + away) - math.sin(angle) * across, y + math.sin(angle) * (s + away) + math.cos(angle) * across) for name, s in spots]
+            if all(room.free(*SIZE[name], px, py, angle, solid) for name, px, py in at):
+                for name, px, py in at:
+                    room.put(name, px, py, angle, solid, 0)
+                break
+        else:
+            for name in row:
+                nudge([name], x, y, angle, solid, 4)
     for x, y in points('fire_hydrant'):
         if noise(round(x), round(y)) < 0.12:
             nudge('hydrant', x, y, 0, solid)
@@ -773,8 +829,8 @@ def street_things(pack, G, room, noise, points, nudge, pick, scenery):
                     place(s, side * (half + 1.6), 'advert_column advert_board newspaper_boxes phone_booth')
                 elif what < 0.93:
                     place(s, side * (half + 0.8), 'litter newspapers leaves petals puddle', bad=HOUSE | THING)
-            if noise(index, 11) < 0.012 and length > 50:
-                # Somebody digs up the street.
+            if noise(index, 11) < 0.012 and length > 50 and not G['sites']:
+                # Somebody digs up the street. Some cities tell where, see `open_sites`.
                 s = length * 0.5
                 for k, word in enumerate(('cone', 'barrel_beacon', 'digger_grab', 'heap_sand', 'crash_barrier_red', 'cones_stack', 'pipes_concrete')):
                     place(s + (k - 3) * 3.4, half - 1, word, bad=HOUSE | THING | RAIL)
