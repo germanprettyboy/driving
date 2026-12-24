@@ -181,12 +181,11 @@ export class Route {
   }
 
   private pick(exits: readonly Exit[]): Exit | null {
-    const { way, ways } = this;
+    const { way } = this;
     const reaches = REACHES[way.edge.speed >= 80 ? 0 : 1];
     const choices = exits.map((exit) => {
       const { arm, turn, lanes } = exit;
-      const far = arm.way.nodes[arm.end === 0 ? 1 : 0];
-      const leads = arm.way.path.length > 60 * M || ways.exits(far, { way: arm.way, end: arm.end === 0 ? 1 : 0 }).length > 0;
+      const leads = !arm.way.edge.blind[arm.end];
       const width = Math.abs(turn);
       let score = likes(arm.way.edge.kind) * (width < STRAIGHT ? 2.4 : width > 2.3 ? 0.02 : 1);
       score *= reaches[Math.min(...lanes.map((lane) => Math.abs(lane - this.lane)), reaches.length - 1)];

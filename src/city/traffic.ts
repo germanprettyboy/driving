@@ -171,7 +171,9 @@ export class Traffic {
       const deck = (city.ground.flagsAt(spot.x, spot.y) & FLAG.deck) !== 0;
       if (deck !== road.edge.level > 0) continue;
       if (city.ways.toJunction(road, s) < 9 * M) continue;
-      const direction: 1 | -1 = road.oneway || random() < 0.5 ? 1 : -1;
+      const { blind } = road.edge;
+      const direction: 1 | -1 = road.oneway || (blind[0] === blind[1] ? random() < 0.5 : blind[1]) ? 1 : -1;
+      if (blind[direction > 0 ? 0 : 1]) continue;
       const count = lanesOf(road.edge, direction);
       if (count === 0) continue;
       const main = likes(road.edge.kind) >= 2;
