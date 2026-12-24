@@ -50,7 +50,9 @@ def look(job):
         _trees['all'] = np.load(os.path.join(CACHE, 'trees.npy'), mmap_mode='r')
     trees = _trees['all']
     trees = trees[(trees[:, 0] > left) & (trees[:, 0] < left + PACK + 100) & (trees[:, 1] > top) & (trees[:, 1] < top + PACK + 100)]
-    crowns = np.where(trees[:, 3] > 0, trees[:, 3] / 2, trees[:, 2] * 0.22) + 0.6
+    crowns = trees[:, 2] * 0.22 + 0.6
+    if trees.shape[1] > 3:
+        crowns = np.where(trees[:, 3] > 0, trees[:, 3] / 2 + 0.6, crowns)
     tree = cKDTree(trees[:, :2]) if len(trees) else None
     found = []
     for number, line, middle, low, high in roads:

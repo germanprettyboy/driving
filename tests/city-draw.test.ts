@@ -36,8 +36,8 @@ describe('kerbs', () => {
   const stones = { ground: new Map([['grass', plain(4, 0xff00ff00)], ['asphalt', plain(4, 0xff808080)], ['kerb', plain(4, 0xff000000 + KERB)], ['gutter', plain(4, 0xff000000 + GUTTER)]]), props: new Map() };
   const patch = (left: number, top: number, right: number, bottom: number, more: Partial<GroundPatch> = {}): GroundPatch =>
     ({ surface: 'asphalt', level: 0, kerbed: true, street: true, tone: 0, rings: [Int32Array.of(left, top, right, top, right, bottom, left, bottom)], bounds: { minX: left, minY: top, maxX: right, maxY: bottom }, ...more });
-  const drawn = (ground: GroundPatch[], left = 0): ((x: number, y: number) => number) => {
-    const picture = new CityDrawer({ ...tile(0, []), ground }, SIZE, stones as never).ground(left, 0);
+  const drawn = (ground: GroundPatch[], left = 0, more: Partial<Tile> = {}): ((x: number, y: number) => number) => {
+    const picture = new CityDrawer({ ...tile(0, []), ground, ...more }, SIZE, stones as never).ground(left, 0);
     return (x, y) => picture[y * BLOCK + x - left] & 0xffffff;
   };
   const isStone = (value: number): boolean => value === KERB || value === GUTTER;
@@ -58,6 +58,20 @@ describe('kerbs', () => {
       const at = drawn(ground);
       expect([at(97, 250), at(103, 250)]).toEqual([KERB, GUTTER]);
     }
+  });
+
+  it('lie beside a pavement, whatever street comes before it', () => {
+    const [side, pavement, main] = [patch(200, 316, 260, 480, { surface: 'cobble' }), patch(260, 320, 450, 480, { surface: 'pavement', kerbed: false, street: false }), patch(100, 200, 450, 320)];
+    const at = drawn([side, pavement, main]);
+    expect([at(400, 317), at(400, 323), at(263, 400)]).toEqual([GUTTER, KERB, KERB]);
+    for (let y = 312; y < 330; y++) expect(isStone(at(230, y)), `${y}`).toBe(false);
+  });
+
+  it('do not run across the end of a bridge', () => {
+    const deck = Int32Array.of(240, 180, 480, 180, 480, 340, 240, 340);
+    const at = drawn([patch(100, 200, 251, 320), patch(249, 200, 480, 320, { level: 1 })], 0, { decks: [deck] });
+    for (let x = 235; x < 265; x++) expect(isStone(at(x, 260)), `${x}`).toBe(false);
+    expect([at(180, 197), at(180, 203), at(400, 197), at(400, 203)]).toEqual([KERB, GUTTER, KERB, GUTTER]);
   });
 
   it('go around an island in the street', () => {

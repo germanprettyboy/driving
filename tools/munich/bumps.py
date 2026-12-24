@@ -143,6 +143,7 @@ def blurred(face, up, step):
     peaks = (z >= ndimage.maximum_filter(z, 2 * reach + 1)) & (z > LEAST) & (z < MOST)
     order = sorted(zip(*np.nonzero(peaks)), key=lambda at: -z[at])
     taken = np.zeros(z.shape, dtype=bool)
+    small = []
     for r, c in order:
         top = z[r, c]
         if taken[r, c]:
@@ -168,11 +169,17 @@ def blurred(face, up, step):
         low = front > rows * step - 1.6
         if not STEEP < face.fall < 3 or not low and (wide < 1.9 and deep < 2.2 or top > 0.8 * wide):
             if wide < 2.4:
-                yield 'chimney', u, v, max(wide - 1, 0.4), max(deep - 1, 0.4), top + 0.3, where
+                small.append((u, v, wide, deep, top, front, where))
             continue
         halves = [face.light[r0:r1, c0:c1] for r0, r1, c0, c1 in ((max(r - 2, 0), r + 3, max(c - 4, 0), c), (max(r - 2, 0), r + 3, c + 1, c + 5))]
         sides = face.fall if all(half.size for half in halves) and abs(halves[0].mean() - halves[1].mean()) > 0.09 * face.usual else 0.0
         yield 'dormer', u, min(front + (0.25 if low else -0.2), rows * step - 0.25), max(wide - 0.6, 1.3), float(np.clip(top * 1.1, 0.9, 2.4)), 0.3 * face.fall if not sides else 0.0, min(sides, 1.1), where
+    for u, v, wide, deep, top, front, where in small:
+        # Small things in a row are windows. Chimneys stand where the stoves are.
+        if v > 0.25 * rows * step and sum(abs(v - other[1]) < 0.8 for other in small) > 2 and STEEP < face.fall < 3:
+            yield 'dormer', u, min(front - 0.2, rows * step - 0.25), max(wide - 0.6, 1.3), float(np.clip(top * 1.1, 0.9, 2.0)), 0.3 * face.fall, 0.0, where
+        else:
+            yield 'chimney', u, v, max(wide - 1, 0.4), max(deep - 1, 0.4), top + 0.3, where
 
 
 def on_slope(face, up, step):

@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from shapely import STRtree
 
+import ground
 from houses import CANOPY
 
 EMPTY = shapely.Polygon()
@@ -342,6 +343,23 @@ def goes_on(edge, other):
     return False
 
 
+def is_red(pack, G, line, beside=0.0):
+    """Whether a cycle path or a lane for cyclists is red on the photo. Most are, or were once, but not all of them."""
+    if pack.look is None or line.length < 4:
+        return False
+    s = np.linspace(1.5, line.length - 1.5, min(max(int(line.length / 3), 4), 40))
+    points, right, _ = frame(line, s)
+    points = points + right * beside
+    points = points[shapely.contains_xy(pack.region, points)]
+    if len(points) < 3:
+        return False
+    c = pack.look.at(points)
+    c = c[ground.light_of(c) >= np.median(ground.light_of(c))]
+    grey = np.median(G['street_colours'], axis=0)
+    r, g, b = np.median(c, axis=0) / grey * ground.light_of(grey)
+    return bool(r - g > 8 and r - b > 14)
+
+
 def markings(pack, G, noise, ARROWS):
     edges = G['edges']
     near = pack.near_edges
@@ -387,6 +405,8 @@ def markings(pack, G, noise, ARROWS):
                         a = first + long_
                     pieces.append((name, a, b))
                 course = matched(G, index, name, what, offset)
+                if what == 'cycle':
+                    painted(pack, G, edge, offset, course, start, end)
                 for style, low, high in pieces:
                     drawn = beside(line, course, low, high)
                     if drawn is None:
@@ -403,6 +423,16 @@ def markings(pack, G, noise, ARROWS):
             slots(pack, edge, 0, length, ARROWS, (30, 110, 190), long_=True)
         crossings(pack, edge)
     lanes_for_people(pack, G, noise)
+
+
+def painted(pack, G, edge, offset, course, start, end):
+    """Red paint on a lane for cyclists, from its line to the gutter."""
+    sign = 1 if offset > edge['mid'] else -1
+    gutter = edge['off'] + sign * (edge['half'] - 0.5)
+    if sign * (gutter - offset) < 0.7 or not is_red(pack, G, edge['line'], (offset + gutter) / 2):
+        return
+    shape = ribbon(edge['line'], *((course, gutter) if sign > 0 else (gutter, course)), start, end)
+    pack.add(23 if edge['level'] > 0 else 10.4, 'cycle', shape, edge['level'])
 
 
 def spot(line, s, right, forward=0.0, backwards=False):
@@ -625,7 +655,7 @@ def pavements(pack, G):
     edges = G['edges']
     near = [index for index in pack.near_edges if edges[index]['level'] == 0 and 1 <= edges[index]['rank'] < 8]
     space = pack.space
-    rings, bare, fallback, narrow = [], [], [], []
+    rings, bare, fallback, narrow, walked = [], [], [], [], []
     for index in near:
         edge = edges[index]
         line, low, high = edge['line'], edge['off'] - edge['half'], edge['off'] + edge['half']
@@ -638,7 +668,9 @@ def pavements(pack, G):
             wide = [min(max(left + low, 0) + 1.2, 9), min(max(right - high, 0) + 1.2, 9)]
             rings.append(edge['axis'].buffer(edge['half'] + max(w for w, use in zip(wide, walk) if use), **ROUND))
             for side in (0, 1):
-                if not walk[side]:
+                if walk[side]:
+                    walked.append(ribbon(line, low - wide[0], low) if side == 0 else ribbon(line, high, high + wide[1]))
+                else:
                     bare.append(ribbon(line, low - 9, low, 0.5) if side == 0 else ribbon(line, high, high + 9, 0.5))
         elif edge['pave'] > 0.5:
             fallback.append(edge['axis'].buffer(edge['half'] + edge['pave'], **ROUND))
@@ -650,7 +682,8 @@ def pavements(pack, G):
     if rings:
         whole = union(rings).intersection(space)
         if bare:
-            whole = whole.difference(union(bare))
+            # Beyond the grass beside one carriageway there may be the pavement of the other one.
+            whole = whole.difference(union(bare).difference(union(walked)) if walked else union(bare))
         paved.append(whole)
     if fallback:
         whole = union(fallback)

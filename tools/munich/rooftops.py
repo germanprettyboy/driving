@@ -255,11 +255,14 @@ def survey(pack, G, room, scenery, roll):
             if data['area'][f] >= 16 and len(own[0]) >= 3 and (face := Face(own[0], own[1:], data['tilt'][f], pixels, left, top, neutral)).inside.any():
                 found.append((f, face))
         solar_here = [G['solar'][k] for k in G['solar_tree'].query(G['houses'][index], predicate='intersects')]
-        masks = {}
+        masks, ups = {}, {f: bumps.above(face, STEP) if G['bumps'] else None for f, face in found}
         for f, face in found:
             # A roof has one colour, so a side that is much bluer than another one is covered with something.
             rest = max([face.usual_warm] + [other.usual_warm for g, other in found if other.flat == face.flat and data['stuff'][g] == data['stuff'][f] and not face.flat])
             masks[f] = blue(face, rest)
+            if ups[f] is not None and face.fall >= bumps.STEEP:
+                # Panels lie on the tiles, what rises above them is a dormer covered with metal.
+                masks[f] &= ~ndimage.binary_dilation(np.nan_to_num(ups[f]) > 0.45)
         for f in slated(found, masks, kind != HALL and G['house_area'][index] > 400):
             masks[f][:] = False
         for f, face in found:
@@ -288,7 +291,7 @@ def survey(pack, G, room, scenery, roll):
             # Tiles need a slope, so a flat roof with tiles is one that the model does not know: rather nothing than machines on it.
             if face.flat and data['stuff'][f] == TILES:
                 continue
-            up = bumps.above(face, STEP) if G['bumps'] else None
+            up = ups[f]
             if up is not None:
                 if face.fall < bumps.STEEP:
                     standing(face, up, solar, put, plant, box, roll)

@@ -36,8 +36,8 @@ const MATERIALS: Readonly<Record<string, number>> = {
 const made = (value: number, material: number): number => ((value & 0xffffff) | (material << 24)) >>> 0;
 
 const WHITE = colour(0xe8e8e0);
+/** Width of the kerb, and of the gutter in front of it, in px. */
 const KERB = 5;
-const GUTTER = 5;
 /** How far behind its edge another street has to begin for the two to be one, in px. */
 const BEYOND = 3;
 
@@ -211,11 +211,10 @@ export class CityDrawer {
     let ahead = streets.length;
     for (const patch of near) {
       const isStreet = patch.street && patch.kerbed;
-      // No kerb runs across a street where the next one begins: first come the kerbs of all of them, then the streets, and what lies along their edges last.
-      const bordered = isStreet ? (ahead === streets.length ? streets : []) : patch.kerbed ? [patch] : [];
-      if (level === 0) for (const { rings } of bordered) this.kerb(canvas, rings);
+      if (patch.kerbed && !isStreet && level === 0) this.kerb(canvas, patch.rings);
       this.cover(canvas, patch);
-      if (isStreet && --ahead === 0) this.gutters(canvas, streets);
+      // No kerb runs across a street where the next one begins, so the stones along their edges wait until all of them are there.
+      if (isStreet && --ahead === 0) this.edges(canvas, streets, level);
     }
   }
 
@@ -237,26 +236,30 @@ export class CityDrawer {
     }));
   }
 
-  /** The stones along the edges of streets, unless another street lies behind that edge. */
-  private gutters(canvas: Canvas, streets: readonly GroundPatch[]): void {
-    const texture = this.texture('gutter');
+  /** The kerbs of streets and the gutters in front of them, but not where another street lies behind the edge, or the same one goes on over a bridge. */
+  private edges(canvas: Canvas, streets: readonly GroundPatch[], height: number): void {
+    const [kerb, gutter] = [this.texture('kerb'), this.texture('gutter')];
     // Which street lies where, a little farther than the picture reaches.
-    const margin = GUTTER + BEYOND + 1;
+    const margin = KERB + BEYOND + 1;
     const map = new Canvas(canvas.size + 2 * margin, canvas.left - margin, canvas.top - margin, true, false);
     const { labels, size } = map;
-    streets.forEach(({ rings }, i) => map.fill(rings, (at, from, to) => labels.fill((i % 255) + 1, at, at + to - from)));
+    const mark = (rings: readonly Int32Array[], label: number): void => map.fill(rings, (at, from, to) => labels.fill(label, at, at + to - from));
+    for (const { street, kerbed, level, rings, bounds } of this.tile.ground) if (street && kerbed && level !== height && canvas.touches(bounds, margin)) mark(rings, 255);
+    streets.forEach(({ rings }, i) => mark(rings, (i % 254) + 1));
     streets.forEach(({ surface, rings }, i) => {
-      if (surface !== 'asphalt') return;
-      const own = (i % 255) + 1;
+      const own = (i % 254) + 1;
       outline(rings, (ax, ay, bx, by) => {
         const length = Math.hypot(bx - ax, by - ay) || 1;
         const [nx, ny] = [-(by - ay) / length, (bx - ax) / length];
-        canvas.bar(ax, ay, bx, by, GUTTER, GUTTER * 0.35, (at, from, to, row) => {
+        canvas.bar(ax, ay, bx, by, KERB, KERB * 0.35, (at, from, to, row) => {
           for (let column = from; column < to; column++, at++) {
-            if (labels[(row + margin) * size + column + margin] !== own) continue;
+            const label = labels[(row + margin) * size + column + margin];
+            if (label === own ? surface !== 'asphalt' : label !== 0) continue;
             const away = (column + 0.5 + canvas.left - ax) * nx + (row + 0.5 + canvas.top - ay) * ny;
-            const back = away + Math.sign(away) * BEYOND;
-            if (labels[Math.floor(row + 0.5 - ny * back + margin) * size + Math.floor(column + 0.5 - nx * back + margin)] === 0) canvas.pixels[at] = this.stone(canvas, texture, column, row);
+            // What lies a little beyond the edge.
+            const shift = (label === own ? -1 : 1) * Math.sign(away) * BEYOND - away;
+            const beyond = labels[Math.floor(row + 0.5 + ny * shift + margin) * size + Math.floor(column + 0.5 + nx * shift + margin)];
+            if (beyond === 0 || label === 0 && beyond === own) canvas.pixels[at] = this.stone(canvas, label === 0 ? kerb : gutter, column, row);
           }
         });
       });
