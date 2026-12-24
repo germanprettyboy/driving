@@ -43,7 +43,9 @@ WATERS = 'boat -boat_wreck -boat_trailer -boat_barge buoy raft pontoon ducks swa
 HARBOUR = 'boat_barge fish_farm'
 RAILS = 'rails_stack sleepers_stack handcar buffer_stop level_crossing_gate rail_track_tram pallet_stack container containers_stack'
 WOODS = 'log -log_truck -log_seats log_birch branches stump log_pile rock_mossy heap_leaves tree_fallen fern deer fox mud leaves tree_dead bush_dry'
-DIRTY = 'puddle oil crack crack_long asphalt_patch litter leaves tyre_marks'
+# Lies flat on the ground, so cars roll over it.
+DIRTY = 'puddle oil crack asphalt_patch litter -litter_bin leaves tyre_marks'
+WORN = 'asphalt_patch crack'
 
 
 class Room:
@@ -317,7 +319,10 @@ def furnish(pack, G, noise):
     pack.dormers = rooftops.survey(pack, G, room, scenery, roll) if pack.look else []
     trains(pack, G, room, noise, roll)
     seldom(pack, zones, strew, roll)
-    strew(DIRTY, pack.main, pack.main.area / 900, bad=0, gap=0, mark=0)
+    slow = pack.main.difference(pack.fast) if not pack.fast.is_empty else pack.main
+    strew(DIRTY, slow, slow.area / 900, bad=0, gap=0, mark=0)
+    # Nothing stays lying on a motorway, but it gets mended.
+    strew(WORN, pack.fast, pack.fast.area / 4000, bad=0, gap=0, mark=0)
 
 
 # Where something is on, in degrees of latitude and longitude: market halls, fairs, Christmas markets, old airfields. Places, no names. Then reach in metres and what it is.

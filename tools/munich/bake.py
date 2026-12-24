@@ -111,7 +111,11 @@ def tone_of(colour, usual, strength=0.85):
     """How a measured colour differs from the usual one of its kind, in 15 bits: 32 steps from half to one and a half times. 0 where nothing was measured."""
     if colour is None or not np.isfinite(colour).all():
         return 0
-    ratio = np.clip((np.asarray(colour) / usual) ** strength, 0.5, 1.5)
+    usual = np.broadcast_to(np.asarray(usual, dtype=float), 3)
+    ratio = (np.asarray(colour) / usual) ** strength
+    # What is far brighter or darker than usual keeps at least its hue, or dry grass would shine in fresh green.
+    light = float(ground.light_of(ratio * usual) / ground.light_of(usual))
+    ratio = np.clip(ratio * np.clip(light, 0.6, 1.32) / light, 0.5, 1.5)
     r, g, b = (int(round(v)) for v in (ratio - 0.5) * 31)
     return 1 + r + (g << 5) + (b << 10)
 

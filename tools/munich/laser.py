@@ -3,8 +3,10 @@
     above.npy    roofs above the ground, one number per metre, in cm: what measured.py compares the 3D model with
     ground.npy   the terrain, the same way
     fine.npy     the highest point of a roof every 40 cm: enough to see a dormer or a chimney, see bumps.py
+    plants.npy   the highest point of everything else every 50 cm, in dm: trees, hedges and bushes, but parked cars and lamps as well, see hedges.py
 
-Only points that the survey itself counts to buildings are used, so no tree hides a roof. About 110 GB pass by, of which 10 GB stay. Whoever stops it goes on where it was.
+For the first three only points count that the survey itself calls building or ground, so no tree hides a roof. About 110 GB pass by, of which 15 GB stay. Whoever stops it goes
+on where it was.
 
     python3 laser.py              # all squares with houses, those with most houses first
     python3 laser.py 690,5334     # single squares, as km of the survey's grid
@@ -26,7 +28,9 @@ from survey import get, squares, to_grid
 POINTS = 'https://geodaten.bayern.de/odd_data/laser/%d_%d.laz'
 TERRAIN = 'https://download1.bayernwolke.de/a/dgm/dgm1/%d_%d.tif'
 FINE = 2500
-BUILDING = 6
+PLANTS = 2000
+# What the survey calls the points: roofs and walls, and whatever else stands on the ground.
+BUILDING, OTHER = 6, 20
 # Squares with fewer houses are not worth the way.
 HOUSES = 10
 
@@ -39,11 +43,11 @@ def corner():
 
 
 def opened(name, cells, mode='r'):
-    """One of the three files as a picture of the whole city with `cells` per kilometre."""
+    """One of the files as a picture of the whole city with `cells` per kilometre."""
     file = os.path.join(CACHE, name + '.npy')
     if not os.path.exists(file):
         _, _, wide, deep = corner()
-        np.lib.format.open_memmap(file, mode='w+', dtype=np.uint16, shape=(deep * cells, wide * cells)).flush()
+        np.lib.format.open_memmap(file, mode='w+', dtype=np.uint8 if name == 'plants' else np.uint16, shape=(deep * cells, wide * cells)).flush()
     return np.load(file, mmap_mode=mode)
 
 
@@ -60,17 +64,23 @@ def fetch(place):
     good = below > -900
     below = np.where(good, below, np.median(below[good]) if good.any() else 0)
     fine = np.zeros(FINE * FINE, dtype=np.float32)
+    plants = np.zeros(PLANTS * PLANTS, dtype=np.float32)
     total, count = np.zeros(1000 * 1000), np.zeros(1000 * 1000)
+
+    def placed(points, mine):
+        """East and south of the corner of the square, and up from the ground right below, halfway between two metres halfway."""
+        x, y, z = (np.asarray(values)[mine] for values in (points.x, points.y, points.z))
+        x, y = np.clip(x - e * 1000, 0, 999.99), np.clip((n + 1) * 1000 - y, 0, 999.99)
+        across, down = np.clip(x - 0.5, 0, 998.999), np.clip(y - 0.5, 0, 998.999)
+        c, r = across.astype(int), down.astype(int)
+        a, b = across - c, down - r
+        return x, y, z - ((below[r, c] * (1 - a) + below[r, c + 1] * a) * (1 - b) + (below[r + 1, c] * (1 - a) + below[r + 1, c + 1] * a) * b)
     with laspy.open(io.BytesIO(data)) as source:
         for points in source.chunk_iterator(3_000_000):
-            mine = np.asarray(points.classification) == BUILDING
-            x, y, z = (np.asarray(values)[mine] for values in (points.x, points.y, points.z))
-            x, y = np.clip(x - e * 1000, 0, 999.99), np.clip((n + 1) * 1000 - y, 0, 999.99)
-            # The ground right below, halfway between two metres halfway.
-            across, down = np.clip(x - 0.5, 0, 998.999), np.clip(y - 0.5, 0, 998.999)
-            c, r = across.astype(int), down.astype(int)
-            a, b = across - c, down - r
-            up = z - ((below[r, c] * (1 - a) + below[r, c + 1] * a) * (1 - b) + (below[r + 1, c] * (1 - a) + below[r + 1, c + 1] * a) * b)
+            what = np.asarray(points.classification)
+            x, y, up = placed(points, what == OTHER)
+            np.maximum.at(plants, (y * 2).astype(int) * PLANTS + (x * 2).astype(int), up.astype(np.float32))
+            x, y, up = placed(points, what == BUILDING)
             np.maximum.at(fine, (y * 2.5).astype(int) * FINE + (x * 2.5).astype(int), up.astype(np.float32))
             cell = y.astype(int) * 1000 + x.astype(int)
             total += np.bincount(cell, up, 1000 * 1000)
@@ -78,11 +88,12 @@ def fetch(place):
     west, north, _, _ = corner()
     row, column = north - 1 - n, e - west
 
-    def write(name, values, cells):
+    def write(name, values, cells, unit=100):
         whole = opened(name, cells, 'r+')
-        whole[row * cells:(row + 1) * cells, column * cells:(column + 1) * cells] = np.clip(np.round(values * 100), 0, 65535).reshape(cells, cells)
+        whole[row * cells:(row + 1) * cells, column * cells:(column + 1) * cells] = np.clip(np.round(values * unit), 0, np.iinfo(whole.dtype).max).reshape(cells, cells)
         whole.flush()
     write('fine', fine, FINE)
+    write('plants', plants, PLANTS, 10)
     # A cell that is hardly touched belongs to the edge of a roof.
     write('above', np.where(count >= 3, total / np.maximum(count, 1), 0), 1000)
     write('ground', below, 1000)
@@ -107,7 +118,7 @@ def main():
         places = [tuple(int(v) for v in places[k]) for k in np.argsort(-houses) if houses[k] >= HOUSES]
         places = [place for place in places if place in inside]
     places = [place for place in places if '%d,%d' % place not in done]
-    for name, cells in (('fine', FINE), ('above', 1000), ('ground', 1000)):
+    for name, cells in (('fine', FINE), ('plants', PLANTS), ('above', 1000), ('ground', 1000)):
         opened(name, cells)
     print(len(places), 'squares to fetch,', len(done), 'are there', flush=True)
     started, size, missing = time.time(), 0, []
