@@ -201,7 +201,7 @@ export const FRAGMENT = `
     if (uWet > 0.0 && hard > 0.0) {
       // Puddles gather in hollows. They show the sky by day and the lamps by night.
       float hollow = texture(uNoise, world / 2048.0).g * 0.6 + texture(uNoise, world / 512.0).r * 0.4;
-      gloss = smoothstep(0.545, 0.575, hollow) * uWet;
+      gloss = smoothstep(0.6, 0.625, hollow) * uWet;
       float ring = uRain > 0.0 ? drops(world) * uRain : 0.0;
       vec3 mirrored = uGroundTone * vec3(0.56, 0.62, 0.7);
       colour = mix(colour, mirrored, gloss * 0.34) + mirrored * ring * (0.12 + 0.4 * gloss);

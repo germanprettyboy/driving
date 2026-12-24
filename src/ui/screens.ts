@@ -108,9 +108,16 @@ export class PauseMenu extends Sheet {
     super.place(view);
     const middle = Math.round(view.width / 2);
     const top = Math.round(view.height * 0.05);
-    const step = Math.min(Math.floor((view.height - top - 40) / this.lines.length), 22);
+    const half = this.half;
+    const step = Math.min(Math.floor((view.height - top - 60) / half), 26);
     this.heading.position.set(middle, top);
-    this.lines.forEach((line, i) => line.position.set(middle, top + 32 + i * step));
+    const aside = Math.round(view.width * 0.22);
+    this.lines.forEach((line, i) => line.position.set(middle + (i < half ? -aside : aside), top + 48 + (i % half) * step));
+  }
+
+  /** The entries stand in two columns, so many in the first. */
+  private get half(): number {
+    return Math.ceil(this.items.length / 2);
   }
 
   open(): void {
@@ -122,6 +129,7 @@ export class PauseMenu extends Sheet {
     const count = this.items.length;
     if (actions.has('down')) this.selected = (this.selected + 1) % count;
     if (actions.has('up')) this.selected = (this.selected + count - 1) % count;
+    if (actions.has('left') || actions.has('right')) this.selected = Math.min(this.selected < this.half ? this.selected + this.half : this.selected - this.half, count - 1);
     if (actions.has('confirm')) this.items[this.selected].run();
     this.lines.forEach((line, i) => {
       const label = this.items[i].label();
