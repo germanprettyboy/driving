@@ -9,6 +9,8 @@ import type { Journey, Timetable } from './timetable.ts';
 const SLOWEST = 4.2;
 const SIDEWAYS = 0.9;
 const DM = M / 10;
+/** Two trams get past each other where the middles of their tracks are farther apart than their width less this many px. */
+export const TIGHT = 4;
 
 interface TrackPoint extends Point {
   s: number;
@@ -80,12 +82,26 @@ export interface LineStop {
   first: boolean;
   /** The driver changes ends here. */
   turns: boolean;
+  /** The tram takes a break here, away from all platforms. */
+  rests: boolean;
+}
+
+/** Single track that trams use in both directions: its pieces, numbered as in `Journey.way`, and where on the line they lie. */
+export interface Single {
+  from: number;
+  to: number;
+  pieces: { number: number; from: number; to: number }[];
+  /** The way of the tram ends on it, as far as it is known: it will go back from there. */
+  ends: boolean;
+  /** How far a tram that has to wait may go without standing in the way of those that come out of it. */
+  wait: number;
 }
 
 /** The way of one tram as a line, with bends and stops. It follows a journey, and any track once that is over. */
 export class Line {
   points: TrackPoint[] = [];
   stops: LineStop[] = [];
+  singles: Single[] = [];
   /** Nothing comes after the last point: there are no more rails, or the tram goes back from there. */
   ended = false;
   readonly journey: Journey;
@@ -102,6 +118,8 @@ export class Line {
   private readonly begins: number[] = [];
   /** Whether it is marked where the driver changes ends. */
   private marked = false;
+  /** Up to which track of the journey `singles` is known. */
+  private known = 0;
 
   /** Begins with one track of the journey. `limit` tells how fast a tram may go at a place. */
   constructor(rails: Rails, timetable: Timetable, random: Rng, limit: (x: number, y: number) => number, journey: Journey, index: number) {
@@ -138,6 +156,7 @@ export class Line {
 
   /** Forgets what lies behind a place. */
   prune(s: number): void {
+    this.singles = this.singles.filter(({ to }) => to > s);
     let count = 0;
     while (count < this.points.length - 2 && this.points[count + 1].s < s) count++;
     if (count > 80) this.points.splice(0, count);
@@ -215,19 +234,61 @@ export class Line {
     this.begins[index] = start;
     do {
       for (; this.stop < journey.stops.length && journey.stops[this.stop].index <= index; this.stop++) {
-        const { index: on, at, due, first: isFirst } = journey.stops[this.stop];
-        stops.push({ s: Math.min((this.begins[on] ?? start) + at * DM, this.length), due, first: isFirst, turns: false });
+        const { index: on, at, due, first: isFirst, rests } = journey.stops[this.stop];
+        stops.push({ s: Math.min((this.begins[on] ?? start) + at * DM, this.length), due, first: isFirst, turns: false, rests });
       }
       // What comes after the last stop has to be known before the tram gets there.
-    } while (this.stop === journey.stops.length && !journey.turn && this.timetable.extend(journey));
+    } while ((this.stop === journey.stops.length || index >= journey.way.length - 1) && !journey.turn && this.timetable.extend(journey));
+    this.watchFor(index, start);
     const { turn } = journey;
     if (!turn || this.marked) return;
     if (!turn.tail) {
       if (stops.length > 0) stops[stops.length - 1].turns = true;
     } else if (turn.tail.index in this.begins) {
       // The tail has to be past the switch before the tram can go back.
-      stops.push({ s: this.begins[turn.tail.index] + turn.tail.at * DM + journey.kind.length + 3 * M, due: 0, first: false, turns: true });
+      stops.push({ s: this.begins[turn.tail.index] + turn.tail.at * DM + journey.kind.length + 3 * M, due: 0, first: false, turns: true, rests: false });
     } else return;
     this.marked = true;
+  }
+
+  /** Notes a stretch of single track as a whole where it begins, however much of it is laid out by then. */
+  private watchFor(index: number, start: number): void {
+    const { journey: { way }, singles, timetable } = this;
+    if (index < this.known) return;
+    let last = singles[singles.length - 1];
+    if (!timetable.isSingle(way[index])) {
+      if (last && index === this.known) last.ends = false;
+      return;
+    }
+    // It may go on where the way ended until now.
+    if (!last?.ends || index > this.known) singles.push(last = { from: start, to: start, pieces: [], ends: false, wait: this.clearOf(start, way[index], way[index - 1] ?? 0) });
+    for (this.known = index; this.known < way.length && timetable.isSingle(way[this.known]); this.known++) {
+      const to = last.to + timetable.lengthOf(way[this.known]) * DM;
+      last.pieces.push({ number: way[this.known], from: last.to, to });
+      last.to = to;
+    }
+    last.ends = this.known === way.length;
+  }
+
+  /** Where a tram has to stop before a switch to leave room on all other tracks that meet there. */
+  private clearOf(from: number, first: number, own: number): number {
+    const wide = this.journey.kind.width - TIGHT;
+    const track = this.rails.tracks.get(Math.abs(first) - 1);
+    const joints = track ? this.rails.nodes.get(first > 0 ? track.a : track.b) ?? [] : [];
+    const others = joints.filter((joint) => joint.track !== track && joint.track.id !== Math.abs(own) - 1).map(({ track: { points }, end }) => (end === 0 ? points : [...points].reverse()));
+    const isClose = (x: number, y: number): boolean => others.some((points) => {
+      for (let i = 0; i + 1 < points.length; i++) {
+        const [a, b] = [points[i], points[i + 1]];
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const t = Math.min(Math.max(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), 0), 1);
+        if (Math.hypot(a.x + dx * t - x, a.y + dy * t - y) < wide) return true;
+      }
+      return false;
+    });
+    for (let s = from; s > from - 60 * M; s -= M) {
+      const { x, y } = this.at(s);
+      if (!isClose(x, y)) return s;
+    }
+    return from;
   }
 }

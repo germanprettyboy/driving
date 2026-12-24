@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 import sheets from '../data/trams.json';
 import { Line, Rails } from '../src/city/rails.ts';
 import type { Track } from '../src/city/tile.ts';
+import type { City } from '../src/city/city.ts';
 import { Timetable, type TimetableData } from '../src/city/timetable.ts';
 import { parseTrams, type TramSheet } from '../src/city/tram-kinds.ts';
+import { Trams, type Tram } from '../src/city/trams.ts';
 import { createRng } from '../src/core/rng.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
+import type { Body } from '../src/physics/body.ts';
+import { collide } from '../src/physics/collide.ts';
+import type { World } from '../src/sim/world.ts';
 
 const cities = sheets as unknown as Record<'munich' | 'heidelberg', TramSheet & { lines: Record<string, Record<string, number>> }>;
 
@@ -213,5 +218,128 @@ describe('the way of a tram', () => {
     expect(rails.placeOn(9, 0.5)).toBeNull();
     rails.remove(tracks);
     expect(rails.nodes.size).toBe(0);
+  });
+});
+
+/** A few tracks with a timetable, and nothing around them. Lengths in m, times in seconds from the start. */
+class Yard {
+  readonly trams: Trams;
+  private readonly world = {
+    time: 0, fleetVersion: 0, bodies: [] as Body[], events: [], random: createRng(5), traffic: null, map: { city: null },
+    // Far enough away for trams to appear anywhere.
+    player: { body: { x: 0, y: 300 * M } },
+    physics: {
+      queryBodies: (minX: number, minY: number, maxX: number, maxY: number, visit: (body: Body) => void): void => {
+        for (const body of this.world.bodies) if (body.shape.minX <= maxX && body.shape.maxX >= minX && body.shape.minY <= maxY && body.shape.maxY >= minY) visit(body);
+      },
+    },
+    removeBodies: (gone: ReadonlySet<Body>): void => void (this.world.bodies = this.world.bodies.filter((body) => !gone.has(body))),
+  };
+
+  constructor(lines: [number, number][][], nodes: [number, number][], about: Pick<TimetableData, 'patterns' | 'links' | 'profiles'>, trips: number[][]) {
+    const rails = new Rails();
+    const lengthOf = (line: [number, number][]): number => line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - line[i][0], y - line[i][1]), 0);
+    rails.add(lines.map((line, id) => ({ id, a: nodes[id][0], b: nodes[id][1], heading: 0, level: 0, points: line.map(([x, y]) => ({ x: x * M, y: y * M })) })));
+    const city = { rails, ground: { at: () => 'gravel', flagsAt: () => 0 } } as unknown as City;
+    const at = (timetable: Timetable): Trams => Object.assign(new Trams(this.world as unknown as World, city, timetable), { hour: 10 });
+    const rest = { kinds: [KIND], lengths: lines.map((line) => Math.round(lengthOf(line) * 10)), ...about };
+    // Where the hour begins is up to the seed.
+    const { second } = at(new Timetable({ ...rest, trips: [0, 0, 0, 0, -1] }, kinds));
+    this.trams = at(new Timetable({ ...rest, trips: trips.flatMap(([pattern, profile, start, next]) => [pattern, profile, second + start, 0, next]) }, kinds));
+  }
+
+  get time(): number {
+    return this.world.time;
+  }
+
+  /** Lets time pass; `watch` sees every step. Nobody may ever drive through somebody else. */
+  run(seconds: number, watch: (trams: readonly Tram[]) => void = () => undefined): void {
+    const dt = 1 / 60;
+    for (let i = 0; i < seconds * 60; i++) {
+      this.trams.update(dt);
+      for (const body of this.world.bodies) [body.x, body.y, body.angle] = [body.x + body.vx * dt, body.y + body.vy * dt, body.angle + body.spin * dt];
+      this.trams.after(dt);
+      this.world.time += dt;
+      const { trams } = this.trams;
+      watch(trams);
+      for (const a of trams) {
+        for (const b of trams) {
+          // Corners may touch by a hand's breadth in a bend.
+          const depth = a.voice > b.voice ? Math.max(0, ...a.bodies.flatMap((p) => b.bodies.flatMap((q) => collide(p.shape, q.shape)?.points.map((point) => point.depth) ?? []))) : 0;
+          expect(depth, `at ${this.time.toFixed(1)} s`).toBeLessThan(0.2 * M);
+        }
+      }
+    }
+  }
+}
+
+const nose = ({ line, s }: Tram): { x: number; y: number } => {
+  const { x, y } = line.at(s);
+  return { x: x / M, y: y / M };
+};
+
+describe('trams among each other', () => {
+  /** Two lines that cross at (0, 0), both from a stop 100 m away to one behind the crossing. */
+  const crossing = (starts: [number, number]): Yard => new Yard(
+    [[[-150, 0], [0, 0]], [[0, 0], [150, 0]], [[0, -150], [0, 0]], [[0, 0], [0, 150]]], [[1, 5], [5, 2], [3, 5], [5, 4]],
+    { patterns: [{ line: '1', path: [1, 2], stops: [100, 500, 2300, 2700] }, { line: '2', path: [3, 4], stops: [100, 500, 2300, 2700] }], links: [], profiles: [[0, 60]] },
+    [[0, 0, starts[0], -1], [1, 0, starts[1], -1]],
+  );
+
+  it.each([[[20, 20]], [[20, 24]], [[25, 20]], [[20, 40]]] as [number, number][][])('one waits for the other at a crossing if they leave at %s', (starts) => {
+    const yard = crossing(starts);
+    const far = new Map<string, number>();
+    yard.run(100, (trams) => trams.forEach((tram) => far.set(tram.line.journey.line, Math.max(nose(tram).x, nose(tram).y))));
+    // Both have got to their last stop.
+    for (const line of ['1', '2']) expect(far.get(line), `line ${line}`).toBeGreaterThan(115);
+  });
+
+  /**
+   * Line 1 ends at a platform 30 m before a switch, and goes back from another one after a break. The switch leads to a siding of 90 m,
+   * and from there back to the other track. Line 2 goes straight on.
+   */
+  const terminal = (trips: number[][]): Yard => new Yard(
+    [[[-150, 0], [0, 0]], [[0, 0], [300, 0]], [[0, 0], [15, 2], [30, 5], [90, 5]], [[0, 0], [-15, -2], [-30, -4]], [[-30, -4], [-180, -4]]], [[1, 2], [2, 3], [2, 4], [2, 5], [5, 6]],
+    {
+      patterns: [{ line: '1', path: [1], stops: [100, 500, 800, 1200] }, { line: '1', path: [5], stops: [300, 700, 1000, 1400] }, { line: '2', path: [1, 2], stops: [100, 500, 800, 1200, 3500, 3900] }],
+      links: [{ a: 0, b: 1, path: [1, 3], back: [-3, 4, 5], turn: 1500 }], profiles: [[0, 40], [0, 40, 90]],
+    }, trips);
+
+  it('spend their break on a siding while others pass, and are back in time', () => {
+    const yard = terminal([[0, 0, 5, 2], [2, 1, 110, -1], [1, 0, 300, -1]]);
+    let [passed, rested, back] = [0, 0, 0];
+    yard.run(330, (trams) => {
+      for (const tram of trams) {
+        const { x, y } = nose(tram);
+        if (tram.line.journey.line === '2') {
+          expect(tram.held + tram.blocked).toBeLessThan(5);
+          if (x > 200 && passed === 0) passed = yard.time;
+        } else if (tram.pause > 20 && y > 1.5) rested++;
+        else if (back === 0 && y < -3.9 && tram.pause > 0) back = yard.time;
+      }
+    });
+    expect(passed).toBeGreaterThan(0);
+    expect(passed).toBeLessThan(215);
+    // For most of the five minutes, and at the platform again before it leaves.
+    expect(rested / 60).toBeGreaterThan(90);
+    expect(back).toBeGreaterThan(220);
+    expect(back).toBeLessThan(300);
+  });
+
+  it('end their break early for another one that needs the siding', () => {
+    const yard = terminal([[0, 0, 5, 2], [0, 0, 120, 3], [1, 0, 700, -1], [1, 0, 760, -1]]);
+    const turned = new Set<number>();
+    let longest = 0;
+    yard.run(420, (trams) => trams.forEach((tram) => {
+      longest = Math.max(longest, tram.held, tram.blocked);
+      if (Math.cos(tram.bodies[0].angle) < 0) turned.add(tram.voice);
+    }));
+    expect(turned.size).toBe(2);
+    expect(longest).toBeLessThan(60);
+  });
+
+  it('are not pushed by their own parts', () => {
+    const yard = crossing([20, 60]);
+    yard.run(30, (trams) => trams.forEach((tram) => expect(tram.speed).toBeLessThanOrEqual(tram.kind.top)));
   });
 });
