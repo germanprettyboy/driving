@@ -11,6 +11,7 @@ import { pickCar, pickPaint } from './fleet.ts';
 import type { City } from './city.ts';
 import { Motorist } from './motorist.ts';
 import { waitForTram } from './rail-sense.ts';
+import { freight, rush } from './rush.ts';
 import { lanesOf, likes, Route, type Crossing, type Join } from './route.ts';
 import type { Outlook } from './trams.ts';
 import type { CityWay } from './ways.ts';
@@ -21,8 +22,12 @@ const KEPT = 300;
 /** Those who are stuck may vanish closer by, still beyond the picture. */
 const OUT_OF_SIGHT = 75;
 const MOST = 44;
-/** Metres of street per car on a street that everybody likes. */
+/** At rush hour there may be so many times as many. */
+const CROWDED = 1.3;
+/** Metres of street per car on a street that everybody likes, on an ordinary afternoon. */
 const SPACING = 62;
+/** From this speed limit on a street belongs to the edge of town and beyond, in km/h. */
+const FAST = 80;
 /** Steps between two looks of the same driver. */
 const LOOK_EVERY = 6;
 /** Things lighter than this are no reason to stop. */
@@ -53,6 +58,8 @@ export class Traffic {
   readonly controls = new Map<Vehicle, DriveInput>();
   /** Switched off in tests and by the debug keys. */
   enabled = true;
+  /** The hour of the day: at night the streets are empty. */
+  hour = 13;
   private readonly city: City;
   private readonly world: World;
   private readonly random: Rng;
@@ -143,9 +150,10 @@ export class Traffic {
 
   /** How many cars fit the streets around. */
   private measure(): number {
+    const [town, fast] = [rush(this.hour), rush(this.hour, true)];
     let sum = 0;
-    for (const { road } of this.city.ways.spots) sum += Math.min(likes(road.edge.kind) / 5, 1) * Math.min((road.edge.lanes[0] + road.edge.lanes[1]) / 2, 3);
-    return Math.min(Math.round((sum * 8 * 2) / SPACING), MOST);
+    for (const { road: { edge } } of this.city.ways.spots) sum += Math.min(likes(edge.kind) / 5, 1) * Math.min((edge.lanes[0] + edge.lanes[1]) / 2, 3) * (edge.speed >= FAST ? fast : town);
+    return Math.round(Math.min((sum * 8 * 2) / SPACING, MOST * clamp(town, 1, CROWDED)));
   }
 
   private distance({ x, y }: Point): number {
@@ -177,8 +185,9 @@ export class Traffic {
       const count = lanesOf(road.edge, direction);
       if (count === 0) continue;
       const main = likes(road.edge.kind) >= 2;
-      const fast = road.edge.speed >= 80;
-      const car = pickCar(city.fleet, random(), (each) => (each.main ? (main ? each.share * (fast ? 2 : 1) : 0) : each.share));
+      const fast = road.edge.speed >= FAST;
+      const heavy = main ? (fast ? 2 : 1) * freight(this.hour) : 0;
+      const car = pickCar(city.fleet, random(), (each) => each.share * (each.main ? heavy : 1));
       // Trucks keep to the right.
       const lane = car.main && fast ? count - 1 : Math.min(count - 1, Math.floor((1 - random() * (fast ? 1 : random())) * count));
       const haste = fast ? 0.93 + random() * 0.14 : 0.88 + random() * 0.25;

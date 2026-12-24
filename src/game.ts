@@ -258,8 +258,10 @@ export class Game {
     // After a jump across the city the world stands still until the place is there.
     const isThere = this.link?.city.isReady(body.x, body.y) ?? true;
     if (this.arriving && isThere) this.arrive();
-    // Trams follow the timetable of the hour that the clock of the game shows.
-    if (this.world.trams) this.world.trams.hour = this.day.hour;
+    // Trams follow the timetable of the hour that the clock of the game shows, and everybody else goes to work and home.
+    const { trams, traffic } = this.world;
+    if (trams) trams.hour = this.day.hour;
+    if (traffic) traffic.hour = this.day.hour;
     if (driving && isThere) {
       const controls = this.input.drive(this.world.player);
       for (let steps = this.clock.advance(dt); steps > 0; steps--) this.world.step(controls, STEP);
