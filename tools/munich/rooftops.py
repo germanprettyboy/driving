@@ -12,7 +12,7 @@ import bumps
 import ground
 import photo
 from area import PACK
-from houses import FELT, HALL, HOME, OFFICE, SEAM
+from houses import FELT, HALL, HOME, OFFICE, SEAM, TILES
 from plan import SIZE, every as kinds
 
 STEP = 0.4
@@ -285,6 +285,9 @@ def survey(pack, G, room, scenery, roll):
             def plant(u, v, w, h):
                 corners = [face.at(u + a * w / 2, v + b * h / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                 return scenery.on_roof('roof_home' if kind == HOME else 'roof', shapely.Polygon(corners).intersection(face.shape.buffer(-0.6)), face.angle, 0, min(1 + int(w * h / 260), 4))
+            # Tiles need a slope, so a flat roof with tiles is one that the model does not know: rather nothing than machines on it.
+            if face.flat and data['stuff'][f] == TILES:
+                continue
             up = bumps.above(face, STEP) if G['bumps'] else None
             if up is not None:
                 if face.fall < bumps.STEEP:

@@ -42,6 +42,8 @@ AROUND = 12
 HALVES, WIDTHS = (6, 9, 13, 19, 25), (0.75, 1.1, 1.6, 2.2, 99)
 SHADOWS, HEIGHTS = (8, 14, 22, 32), (1.3, 2.1, 3.1, 99)
 TONES = ('dark', 'green', 'light', 'red')
+# How bright hedges are on the photos of a city: a quarter of them is darker than the first number, a fifth brighter than the second.
+DARK, LIGHT = (88, 114) if CITY == 'heidelberg' else (68, 88)
 STYLES = [f'hedge/{half}/{shadow}/{tone}' for half in HALVES for shadow in SHADOWS for tone in TONES]
 # There are pictures of bushes up to this width in metres. What is wider looks like a small tree.
 SMALL = 3.0
@@ -321,9 +323,9 @@ def grow(pack, G, grey, shut, lots):
 def tone_of(colour):
     """Which of the TONES comes closest to a colour of the photo."""
     light = float(ground.light_of(colour))
-    if colour[0] > colour[1] * 1.04:
+    if colour[0] > colour[1] * 1.07:
         return 3
-    return 0 if light < 58 else 1 if light < 86 else 2
+    return 0 if light < DARK else 1 if light < LIGHT else 2
 
 
 def outline(mask, x, y):

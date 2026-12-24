@@ -98,6 +98,10 @@ export class Line {
   private last: { track: Track; direction: 1 | -1 } | null = null;
   /** Next stop of the journey that is not laid out. */
   private stop = 0;
+  /** Where each track of the journey begins on this line. */
+  private readonly begins: number[] = [];
+  /** Whether it is marked where the driver changes ends. */
+  private marked = false;
 
   /** Begins with one track of the journey. `limit` tells how fast a tram may go at a place. */
   constructor(rails: Rails, timetable: Timetable, random: Rng, limit: (x: number, y: number) => number, journey: Journey, index: number) {
@@ -123,10 +127,9 @@ export class Line {
         const track = rails.tracks.get(Math.abs(number) - 1);
         if (!track) return;
         this.append(track, number > 0 ? 1 : -1, this.index++);
-      } else if (journey.turn) this.ended = true;
-      else if (!this.timetable.extend(journey)) {
-        // Out of service: any way will do.
-        const next = this.last ? this.next(this.last.track, this.last.direction) : null;
+      } else {
+        // Out of service any way will do.
+        const next = this.last && !journey.turn ? this.next(this.last.track, this.last.direction) : null;
         if (next) this.append(next.track, next.end === 0 ? 1 : -1, -1);
         else this.ended = true;
       }
@@ -209,14 +212,22 @@ export class Line {
       if (turn > 0.02) b.pace = Math.min(b.pace, Math.max(Math.sqrt((SIDEWAYS * (c.s - a.s)) / 2 / M / turn), SLOWEST));
     }
     if (index < 0) return;
-    for (; this.stop < journey.stops.length && journey.stops[this.stop].index <= index; this.stop++) {
-      const { at, due, first: isFirst } = journey.stops[this.stop];
-      stops.push({ s: Math.min(start + at * DM, this.length), due, first: isFirst, turns: false });
-    }
+    this.begins[index] = start;
+    do {
+      for (; this.stop < journey.stops.length && journey.stops[this.stop].index <= index; this.stop++) {
+        const { index: on, at, due, first: isFirst } = journey.stops[this.stop];
+        stops.push({ s: Math.min((this.begins[on] ?? start) + at * DM, this.length), due, first: isFirst, turns: false });
+      }
+      // What comes after the last stop has to be known before the tram gets there.
+    } while (this.stop === journey.stops.length && !journey.turn && this.timetable.extend(journey));
     const { turn } = journey;
-    if (!turn) return;
-    // The tail has to be past the switch before the tram can go back.
-    if (turn.tail?.index === index) stops.push({ s: start + turn.tail.at * DM + journey.kind.length + 3 * M, due: 0, first: false, turns: true });
-    else if (!turn.tail && this.stop === journey.stops.length && stops.length > 0) stops[stops.length - 1].turns = true;
+    if (!turn || this.marked) return;
+    if (!turn.tail) {
+      if (stops.length > 0) stops[stops.length - 1].turns = true;
+    } else if (turn.tail.index in this.begins) {
+      // The tail has to be past the switch before the tram can go back.
+      stops.push({ s: this.begins[turn.tail.index] + turn.tail.at * DM + journey.kind.length + 3 * M, due: 0, first: false, turns: true });
+    } else return;
+    this.marked = true;
   }
 }
