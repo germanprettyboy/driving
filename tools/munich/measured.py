@@ -1,9 +1,9 @@
 """Roofs from measured heights, for houses whose 3D model is too simple: Baden-Württemberg's model gives many large buildings one flat or gabled roof.
 
-The height models `ndom1` (above the ground) and `dgm1` (the ground) have one number per square metre. Planes are found in them one after another, their borders become ridges and valleys
+Heidelberg's height models `ndom1` (above the ground, from photos), `dgm1` (the ground) and `dom1` (the highest point that a laser hit) have one number per square metre, Munich's come from laser.py. Planes are found in them one after another, their borders become ridges and valleys
 where planes meet and steps in line with the walls where they do not, and these lines cut the ground plan into faces. A model that fits what was measured stays as it is.
 
-    CITY=heidelberg python3 measured.py    # fetches both models, 3.4 GB; houses.py and trees.py use them where they are"""
+    CITY=heidelberg python3 measured.py    # fetches the three models, 5 GB; houses.py, trees.py and bumps.py use them where they are"""
 import math
 import os
 import re
@@ -17,7 +17,8 @@ from PIL import Image
 from scipy import ndimage
 from shapely import STRtree
 
-from area import CACHE
+import laser
+from area import CACHE, CITY
 from survey import from_grid, get, squares, to_grid
 
 # Metres that a plane may be off, and how many cells it must cover.
@@ -56,8 +57,8 @@ def sheet(folder, name, place, low, high):
     return found
 
 
-# Folder in the cache and address of both models.
-ABOVE, BELOW = ('heights', 'ndom1/ndom1_32_%d_%d_2_bw.zip'), ('ground', 'dgm/dgm1_32_%d_%d_2_bw.zip')
+# Folder in the cache and address of the models.
+ABOVE, BELOW, LASER = ('heights', 'ndom1/ndom1_32_%d_%d_2_bw.zip'), ('ground', 'dgm/dgm1_32_%d_%d_2_bw.zip'), ('laser', 'dom1/dom1_32_%d_%d_2_bw.zip')
 
 
 def heights(place):
@@ -68,13 +69,23 @@ def terrain(place):
     return sheet(BELOW[0], os.path.basename(BELOW[1]), place, 20, 600)
 
 
-# Both models of the whole city in centimetres, and where they begin: metres of the survey's grid.
-FILES = {'above': heights, 'ground': terrain}
+def highest(place):
+    return sheet(LASER[0], os.path.basename(LASER[1]), place, 20, 650)
+
+
+# The models of the whole city in centimetres, and where they begin: metres of the survey's grid.
+FILES = {'above': heights, 'ground': terrain, 'laser': highest}
 
 
 def together():
     """Lays the sheets side by side, so that nobody has to think of their borders. Returns whether there are any."""
-    if not os.path.isdir(os.path.join(CACHE, 'ground')) or not os.path.isdir(os.path.join(CACHE, 'heights')):
+    if CITY == 'munich':
+        if not os.path.exists(laser.LISTED):
+            return False
+        west, north, _, _ = laser.corner()
+        MODEL.update(above=laser.opened('above', 1000), ground=laser.opened('ground', 1000), left=west * 1000, top=north * 1000)
+        return True
+    if not all(os.path.isdir(os.path.join(CACHE, folder)) for folder, _ in (ABOVE, BELOW, LASER)):
         return False
     places = squares(2, 1, 0)
     e, n = ([int(v) for v in ends] for ends in (np.min(places, axis=0), np.max(places, axis=0)))
@@ -107,7 +118,9 @@ def window(shape, margin=3):
         return None
     above, ground = (np.asarray(MODEL[name][row:row + deep, column:column + wide], dtype=np.float32) / 100 for name in ('above', 'ground'))
     known = ground > 0
-    z = np.where(above < GROUND, 0, above + np.where(known, ground - np.median(ground[known]), 0)) if known.any() else above
+    if not known.any():
+        return None
+    z = np.where(above < GROUND, 0, above + np.where(known, ground - np.median(ground[known]), 0))
     left, top = MODEL['left'] + column + 0.5, MODEL['top'] - row - 0.5
 
     def there(points):
@@ -133,6 +146,11 @@ def better(walls, faces, random):
         shape = shapely.Polygon(there(shapely.get_coordinates(part.exterior)), [there(shapely.get_coordinates(ring)) for ring in part.interiors]).buffer(0)
         if shape.geom_type != 'Polygon':
             return None
+        rows, columns = np.mgrid[:z.shape[0], :z.shape[1]]
+        inside = shapely.contains_xy(shape, columns, rows)
+        # Houses that were built after the flight, and those under trees or glass.
+        if inside.sum() < 9 or (z[inside] == 0).mean() > 0.6:
+            return None
         old = []
         for rings in faces:
             c = np.asarray(rings[0], dtype=float)
@@ -146,7 +164,7 @@ def better(walls, faces, random):
             return None
         new = rebuild(shape, z, random)
         after = off_by(shape, z, new)
-        if after is None or after[0] > 0.4 or after[1] > 1.9 or before is not None and after[0] + 0.4 * after[1] > 0.65 * (before[0] + 0.4 * before[1]):
+        if after is None or after[0] > 0.4 or before is not None and after[0] + 0.4 * after[1] > 0.65 * (before[0] + 0.4 * before[1]):
             return None
         for outline, (a, b, c) in new:
             rings = []
@@ -581,8 +599,8 @@ def fetch(task):
 
 
 if __name__ == '__main__':
-    for folder, _ in (ABOVE, BELOW):
+    for folder, _ in (ABOVE, BELOW, LASER):
         os.makedirs(os.path.join(CACHE, folder), exist_ok=True)
     with ThreadPoolExecutor(8) as threads:
-        list(threads.map(fetch, [(model, place) for model in (ABOVE, BELOW) for place in squares(2, 1, 0)]))
+        list(threads.map(fetch, [(model, place) for model in (ABOVE, BELOW, LASER) for place in squares(2, 1, 0)]))
     print('heights together:', together())

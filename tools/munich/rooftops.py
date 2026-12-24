@@ -1,4 +1,5 @@
-"""What stands on roofs, found on the aerial photos: solar panels where dark blue lies on a roof, machines and skylights where something stands out from a flat one, dormers, windows and chimneys on tiles.
+"""What stands on roofs: dormers, chimneys, stair heads and machines where a laser measured them (bumps.py), solar panels and windows where the aerial photo shows them. Roofs that nobody measured, or
+that were changed since, get all of it from the photo.
 
 It says where and how large, never what a photo shows: the pictures of all things are those of the game."""
 import math
@@ -7,10 +8,11 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
+import bumps
 import ground
 import photo
 from area import PACK
-from houses import HALL, HOME, OFFICE
+from houses import FELT, HALL, HOME, OFFICE, SEAM
 from plan import SIZE, every as kinds
 
 STEP = 0.4
@@ -18,6 +20,10 @@ FLAT = 0.12
 PANELS = [(name, *SIZE[name]) for name in ('solar_5x3', 'solar_5x2', 'solar_3x3', 'solar_3x2', 'solar_2x3', 'solar_2x2', 'solar_5x1', 'solar_3x1', 'solar_2x1')]
 # What may stand on a flat roof, by how it looks from above.
 BRIGHT = 'ac_unit ac_unit_double ac_3x1 ac_4x1 ac_2x2 ac_3x2 ac_4x2 ac_1x3 ac_1x2 duct duct_short duct_long duct_short_v duct_long_v vent_turbine skylight_dome skylight_pyramid skylight_long skylight_gable_medium skylight_gable_wide'
+# By their height, where it is known.
+LOW = 'skylight_dome skylight_pyramid skylight_long skylight_gable_small skylight_gable_medium skylight_gable_wide skylight_gable_xl vent_turbine duct_short duct_short_v duct_long duct_long_v'
+HIGH = 'ac_unit ac_unit_double ac_3x1 ac_4x1 ac_2x2 ac_3x2 ac_4x2 ac_1x3 ac_1x2 duct duct_short duct_long duct_short_v duct_long_v vent_turbine'
+CHIMNEYS = {colour: [(SIZE[f'chimney_{colour}_{count}'][0], f'chimney_{colour}_{count}') for count in (1, 3, 4)] for colour in ('brick', 'white', 'grey')}
 DARK = 'ac_unit ac_unit_double ac_3x1 ac_4x1 ac_2x2 ac_3x2 ac_4x2 ac_1x3 ac_1x2 duct duct_short duct_long duct_short_v duct_long_v stair_head vent_pipe vent_turbine skylight_long skylight_gable_wide skylight_gable_xl'
 
 
@@ -78,13 +84,24 @@ def blobs(mask, least=0.3):
         yield (columns.start + columns.stop) / 2 * STEP, (rows.start + rows.stop) / 2 * STEP, w, h, cells.mean(), (rows, columns, cells)
 
 
-def panels(face, rest, mapped, put):
-    """Lays solar panels where the map has some, and where a roof is bluer than the `rest` of the same roof. Returns the cells that they cover."""
-    solar = np.zeros_like(face.inside)
-    # Panels mirror the sky. So do slates and zinc, but those cover all sides of a house, also the one that never sees the sun.
-    if face.flat or face.gy > -0.7 * face.fall:
-        solar = face.inside & (face.warm < min(rest - 10, -6)) & (face.light > 86) & (face.light < 205)
-        solar = ndimage.binary_opening(ndimage.binary_closing(solar), np.ones((3, 4)))
+def blue(face, rest):
+    """Cells of a face that are bluer than the `rest` of the same roof, as panels are, which mirror the sky."""
+    if not face.flat and face.gy <= -0.7 * face.fall:
+        return np.zeros_like(face.inside)
+    found = face.inside & (face.warm < min(rest - 10, -6)) & (face.light > 86) & (face.light < 205)
+    return ndimage.binary_opening(ndimage.binary_closing(found), np.ones((3, 4)))
+
+
+def slated(faces, masks, large):
+    """Faces that slates or zinc cover, which are as blue as panels: whole sides of a block, and whole sides of a house that meet at a corner."""
+    whole = [f for f, face in faces if not face.flat and masks[f].sum() > 0.6 * max(face.inside.sum(), 1)]
+    ways = {f: face.angle for f, face in faces}
+    return {f for f in whole if large or any(abs(math.sin(ways[f] - ways[g])) > 0.6 for g in whole)}
+
+
+def panels(face, solar, mapped, put):
+    """Lays solar panels where the map has some, and onto the cells that look like them. Returns the cells that they cover."""
+    solar = solar.copy()
     for shape in mapped:
         gv, gu = np.mgrid[STEP / 2:face.down:STEP, STEP / 2:face.across:STEP]
         solar |= face.inside & shapely.contains_xy(shape, *face.at(gu, gv))
@@ -139,8 +156,66 @@ def machines(face, solar, put, plant, roll):
         found += 1
 
 
+def nearest(names, wide, deep, roll):
+    """The thing whose size is closest to what was measured."""
+    return min((abs(SIZE[name][0] - wide) + abs(SIZE[name][1] - deep) + (2 if SIZE[name][0] > wide + 1 or SIZE[name][1] > deep + 1 else 0) + roll.random() * 0.4, name) for name in kinds(names))[1]
+
+
+def colour_of(face, where):
+    """Colour of the sunny half of some cells."""
+    rows, columns, cells = where
+    light, colour = face.light[rows, columns][cells], face.colour[rows, columns][cells]
+    return np.median(colour[light >= np.median(light)], axis=0)
+
+
+def standing(face, up, solar, put, plant, box, roll):
+    """What a laser measured on a flat roof: real boxes for stair heads and the like, machines and skylights of the right size for the rest."""
+    for _, u, v, wide, deep, height, foot, fill, where in bumps.on_flat(face, up, STEP, plant):
+        rows, columns, cells = where
+        if solar[rows, columns][cells].mean() > 0.4 or face.plant[rows, columns][cells].mean() > 14:
+            continue
+        rises = height - foot
+        if rises > 1.7 and wide * deep > 4 and min(wide, deep) > 1.5 and fill > 0.55:
+            box(u, v, wide, deep, height, colour_of(face, where))
+        elif max(wide, deep) < 0.7:
+            put('vent_pipe', u, v, 0)
+        elif max(wide, deep) < 16:
+            # Skylights are low and brighter than the roof, or as blue as the sky.
+            bright = face.light[rows, columns][cells].mean() > face.usual + 6 or face.warm[rows, columns][cells].mean() < face.usual_warm - 8
+            names = LOW if rises < 0.95 and bright else HIGH
+            columns_, rows_ = max(round(wide / 7), 1), max(round(deep / 7), 1)
+            name = nearest(names, wide / columns_, deep / rows_, roll)
+            for i in range(columns_):
+                for k in range(rows_):
+                    put(name, u + (i - (columns_ - 1) / 2) * wide / columns_, v + (k - (rows_ - 1) / 2) * deep / rows_, 0)
+
+
+def raised(face, up, solar, put, dormer, roll):
+    """Dormers and chimneys that a laser measured on a pitched roof, and windows where the photo shows a small patch that does not stand out."""
+    for what, u, v, *more in bumps.on_slope(face, up, STEP):
+        where = more[-1]
+        if solar[where[0], where[1]][where[2]].mean() > 0.5:
+            continue
+        if what == 'chimney':
+            wide, deep, *_ = more
+            colour = colour_of(face, where)
+            sort = 'brick' if colour[0] - colour[2] > 24 else 'white' if ground.light_of(colour) > 150 else 'grey'
+            put(min((abs(size - max(wide, deep)), name) for size, name in CHIMNEYS[sort])[1], u, v, 0 if wide >= deep else math.pi / 2)
+        else:
+            dormer(u, v, *more[:-1], colour_of(face, where))
+    limit = max(17, 0.15 * face.usual)
+    # Shadows of chimneys and dormers are no windows.
+    near = ndimage.binary_dilation(np.nan_to_num(up) > 0.3, np.ones((3, 3)), iterations=3)
+    busy = face.inside & ~solar & ~near & ((np.abs(face.light - face.usual) > limit) | (face.warm < face.usual_warm - 26)) & (face.plant < 12)
+    found = 0
+    for u, v, w, h, fill, _ in blobs(ndimage.binary_opening(busy, np.ones((2, 2))), 0.6):
+        if fill > 0.6 and w <= 1.7 and h <= 2.1 and found < face.shape.area / 14 and v > 0.6:
+            put('roof_window', u, v, 0)
+            found += 1
+
+
 def windows(face, solar, put, dormer, roll):
-    """Dormers, windows and chimneys on a pitched roof."""
+    """Dormers, windows and chimneys on a pitched roof, as far as the photo tells."""
     limit = max(17, 0.15 * face.usual)
     busy = face.inside & ~solar & ((np.abs(face.light - face.usual) > limit) | (np.abs(face.warm - face.usual_warm) > 26)) & (face.plant < 12)
     busy = ndimage.binary_opening(busy, np.ones((2, 2)))
@@ -150,8 +225,8 @@ def windows(face, solar, put, dormer, roll):
             continue
         # Uphill is at the top.
         if 1.6 <= w <= 5.4 and 1.6 <= h <= 5 and 0.35 < face.fall < 2.2:
-            colour = np.median(face.colour[rows, columns][cells & (face.light[rows, columns] >= np.median(face.light[rows, columns][cells]))], axis=0)
-            if dormer(u, v + h * 0.12, min(w * 0.86, 3.4), h, colour):
+            wide = min(w * 0.86, 3.4)
+            if dormer(u, v + h * 0.48, wide, min(1.9, 0.62 * wide + 0.9, h * face.fall * 0.95 + 0.6), 0, 0.84, colour_of(face, (rows, columns, cells))):
                 found += 1
         elif w <= 1.6 and h <= 2:
             if v < 2.6 and roll.random() < 0.8:
@@ -162,7 +237,7 @@ def windows(face, solar, put, dormer, roll):
 
 
 def survey(pack, G, room, scenery, roll):
-    """Puts everything onto the roofs of a pack and returns the dormers, which are small roofs themselves: (height, its corners as triangles and quads, stuff, colour)."""
+    """Puts everything onto the roofs of a pack and returns the dormers and boxes, which are small roofs themselves: (height, middle, faces as lists of corners with their heights, stuff, colour)."""
     pixels, left, top = photo.of_pack(pack.x // PACK, pack.y // PACK)
     grey = np.median(G['street_colours'], axis=0)
     neutral = (grey / ground.light_of(grey)).astype(np.float32)
@@ -180,26 +255,43 @@ def survey(pack, G, room, scenery, roll):
             if data['area'][f] >= 16 and len(own[0]) >= 3 and (face := Face(own[0], own[1:], data['tilt'][f], pixels, left, top, neutral)).inside.any():
                 found.append((f, face))
         solar_here = [G['solar'][k] for k in G['solar_tree'].query(G['houses'][index], predicate='intersects')]
+        masks = {}
+        for f, face in found:
+            # A roof has one colour, so a side that is much bluer than another one is covered with something.
+            rest = max([face.usual_warm] + [other.usual_warm for g, other in found if other.flat == face.flat and data['stuff'][g] == data['stuff'][f] and not face.flat])
+            masks[f] = blue(face, rest)
+        for f in slated(found, masks, kind != HALL and G['house_area'][index] > 400):
+            masks[f][:] = False
         for f, face in found:
 
             def put(name, u, v, turn):
                 x, y = face.at(u, v)
                 room.put(name, float(x), float(y), face.angle + turn, 0, 0, True, 0, 0)
 
-            def dormer(u, v, wide, deep, colour):
-                made = gable(face, u, v, wide, deep)
+            def dormer(u, front, wide, height, falls, sides, colour):
+                made = small_roof(face, u, front, wide, height, falls, sides)
                 if made is None:
                     return False
                 dormers.append((top_ + 0.1, *made, int(data['stuff'][f]), colour))
                 return True
-            # A roof has one colour, so a side that is much bluer than another one is covered with something.
-            rest = max([face.usual_warm] + [other.usual_warm for g, other in found if other.flat == face.flat and data['stuff'][g] == data['stuff'][f] and not face.flat])
-            solar = panels(face, rest, [shape for shape in solar_here if shape.intersects(face.shape)], put)
+
+            def box(u, v, wide, deep, height, colour):
+                x, y = face.at(u, v)
+                corners = [face.at(u + a * wide / 2, v + b * deep / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                level = float(face.height(x, y)) + height
+                dormers.append((level, (float(x), float(y)), [[(float(cx), float(cy), level) for cx, cy in corners]], SEAM if colour[2] > colour[0] + 6 else FELT, colour))
+            solar = panels(face, masks[f], [shape for shape in solar_here if shape.intersects(face.shape)], put)
 
             def plant(u, v, w, h):
                 corners = [face.at(u + a * w / 2, v + b * h / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                 return scenery.on_roof('roof_home' if kind == HOME else 'roof', shapely.Polygon(corners).intersection(face.shape.buffer(-0.6)), face.angle, 0, min(1 + int(w * h / 260), 4))
-            if face.flat:
+            up = bumps.above(face, STEP) if G['bumps'] else None
+            if up is not None:
+                if face.fall < bumps.STEEP:
+                    standing(face, up, solar, put, plant, box, roll)
+                else:
+                    raised(face, up, solar, put, dormer, roll)
+            elif face.flat:
                 machines(face, solar, put, plant, roll)
             elif kind != HALL:
                 windows(face, solar, put, dormer, roll)
@@ -210,24 +302,32 @@ def survey(pack, G, room, scenery, roll):
     return dormers
 
 
-def gable(face, u, v, wide, deep):
-    """A dormer with a ridge that runs back into the roof: its middle and the two faces of its roof."""
-    # Front in the lower part of what stands out, level ridge from there to the roof behind it.
-    front = v + deep * 0.36
-    high = min(1.9, 0.62 * wide + 0.9, deep * face.fall * 0.95 + 0.6)
-    back = high / face.fall
-    if front - back < 0.5 or front > face.down - 0.3:
+def small_roof(face, u, front, wide, height, falls, sides):
+    """The roof of a dormer: its middle and one face that leans on the roof behind it, or two with a ridge between them where it falls to both sides. `height` is that of its front above the roof."""
+    front = min(front, face.down - 0.05)
+    half = wide / 2
+    ridge = sides > 0.32
+    # How much more than the dormer the roof falls per metre, that is where they meet.
+    gain = max(face.fall - falls, 0.12)
+    eave = max(height - sides * half, 0.35) if ridge else height
+    back, back_eave = height / gain, eave / gain
+    x, y = face.at(u, front)
+    foot = float(face.height(x, y))
+    inside = face.shape.buffer(0.3)
+    # Roofs end at their ridge, whatever stands on them.
+    for short in (1, 0.8, 0.6, 0.45):
+        reach = [(u - half, front - 0.4), (u + half, front - 0.4), (u - half, front - back_eave * short), (u + half, front - back_eave * short), (u, front - back * short)]
+        if all(shapely.contains_xy(inside, *face.at(*place)) for place in reach):
+            break
+    else:
         return None
-    low = max(high - 0.42 * wide, 0.35)
+    back, back_eave = back * short, back_eave * short
 
     def corner(du, dv, up):
-        x, y = face.at(u + du, front + dv)
-        return x, y, up
-    x, y = face.at(u, front)
-    foot = face.height(x, y)
-    half = wide / 2
-    ridge, eave = foot + high, foot + low
-    pair = [[corner(0, 0.2, ridge), corner(0, -back, ridge), corner(side * half, -low / face.fall, eave), corner(side * half, 0.2, eave)] for side in (-1, 1)]
-    if not all(shapely.contains_xy(face.shape, *corner[:2]) for quad in pair for corner in quad[1:]):
-        return None
-    return (x, y), pair
+        cx, cy = face.at(u + du, front + dv)
+        return float(cx), float(cy), foot + up
+    if ridge:
+        faces = [[corner(0, 0.15, height), corner(0, -back, height + falls * back), corner(side * half, -back_eave, eave + falls * back_eave), corner(side * half, 0.15, eave)] for side in (-1, 1)]
+    else:
+        faces = [[corner(-half, 0.15, height), corner(half, 0.15, height), corner(half, -back, height + falls * back), corner(-half, -back, height + falls * back)]]
+    return (float(x), float(y)), faces

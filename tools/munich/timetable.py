@@ -1,6 +1,6 @@
 """Matches every tram of a working day to the rails it runs on and writes public/<city>/trams.json.
 
-Source is the timetable of Germany's local transport, https://download.gtfs.de/germany/nv_free/latest.zip (GTFS.de, data of DELFI e.V., CC BY 4.0), unpacked into <cache>/../gtfs.
+Source is the timetable of Germany's local transport, https://download.gtfs.de/germany/nv_free/latest.zip (GTFS.de, data of DELFI e.V., CC BY 4.0), see gtfs.py.
 Lines keep their numbers. Names of stops stay out of the game."""
 import heapq
 import json

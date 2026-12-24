@@ -221,7 +221,7 @@ const ROOFS: Record<number, string> = {
   [HOUSE.garage]: '#c4b8a8',
 };
 const STROKES: Record<string, [colour: string, metres: number]> = {
-  rail: ['#857b73', 1.5], rail_metre: ['#857b73', 1.1], tram: ['#c4383f', 0.6], tram_metre: ['#c4383f', 0.5], noise_wall: ['#8f9a86', 0.4], wall: ['#a39684', 0.4], hedge: ['#7fa565', 1], fence: ['#b8ab95', 0.25], rail_fence: ['#b8ab95', 0.25], guard: ['#9d958c', 0.4], parapet: ['#8c8175', 0.6],
+  rail: ['#857b73', 1.5], rail_metre: ['#857b73', 1.1], tram: ['#c4383f', 0.6], tram_metre: ['#c4383f', 0.5], noise_wall: ['#8f9a86', 0.4], wall: ['#a39684', 0.4], hedge: ['#7fa565', 1], vines: ['#a9bf7c', 0.8], fence: ['#b8ab95', 0.25], rail_fence: ['#b8ab95', 0.25], guard: ['#9d958c', 0.4], parapet: ['#8c8175', 0.6],
 };
 
 /** Colour of a house on the map: mostly that of its real roof, softened. */

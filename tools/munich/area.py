@@ -6,17 +6,23 @@ import numpy as np
 
 CITY = os.environ.get('CITY', 'munich')
 # Middle in degrees, then left, top, right and bottom edge in metres from there.
-LAT, LON, LEFT, TOP, RIGHT, BOTTOM = {
+AREAS = {
     'munich': (48.1372, 11.5755, -18000, -16000, 16000, 14000),
     # From the gardens in the west along the river into the hills, from the vineyards in the north to the edge of the valley in the south.
     'heidelberg': (49.4122, 8.7100, -12000, -10000, 8000, 10000),
-}[CITY]
+}
+LAT, LON, LEFT, TOP, RIGHT, BOTTOM = AREAS[CITY]
 EAST = 111320 * math.cos(math.radians(LAT))
 NORTH = 111180
 PACK, TILE = 2000, 500
 PIXELS = 20
 
-CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache' if CITY == 'munich' else f'cache-{CITY}')
+
+def cache(city):
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache' if city == 'munich' else f'cache-{city}')
+
+
+CACHE = cache(CITY)
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
 # `PACKS=/some/folder` bakes elsewhere, to try something out.
 OUT = os.environ.get('PACKS') or os.path.join(ROOT, 'public', CITY)

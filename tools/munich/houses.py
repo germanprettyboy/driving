@@ -53,6 +53,43 @@ def kind_of(function):
     return HOME if code in HOMES else OFFICE
 
 
+# What people wrote on the map, where the survey only knows that there is a house. Munich's calls half of the old town `unspecified` and every shed a business.
+VAGUE = {'31001_2000', '31001_9998', '31001_3000'}
+WORDS = {HOME: 'residential apartments house detached semidetached_house terrace bungalow farm dormitory hotel villa', HALL: 'industrial warehouse hangar manufacture depot factory supermarket sports_hall sports_centre '
+         'riding_hall train_station transportation boathouse', SHED: 'shed hut cabin allotment_house barn farm_auxiliary stable', GARAGE: 'garage garages carport', CHURCH: 'church chapel cathedral monastery mosque synagogue',
+         GLASSHOUSE: 'greenhouse', OFFICE: 'office commercial retail school university hospital public civic government kindergarten college museum theatre bank parking'}
+WORDS = {word: kind for kind, words in WORDS.items() for word in words.split()}
+
+
+def told_apart(store, vague):
+    """Finds out what those houses are whose number says little: from the map, and otherwise from their size and roof."""
+    with open(os.path.join(CACHE, 'osm.pickle'), 'rb') as file:
+        areas = pickle.load(file)['areas']
+    found = [(shape, tags['building']) for _, shape, tags in areas if tags.get('building', 'no') not in ('no', 'yes', 'roof')]
+    known = {}
+    middles = shapely.point_on_surface(np.array([store.walls[k] for k in vague], dtype=object))
+    houses, theirs = STRtree([shape for shape, _ in found]).query(middles, predicate='within')
+    for house, k in zip(houses, theirs):
+        if found[k][1] in WORDS:
+            known[vague[house]] = WORDS[found[k][1]]
+    count = np.zeros(8, dtype=int)
+    for k in vague:
+        _, height, storeys, source = store.house[k]
+        size = store.walls[k].area
+        # How much of the roof is steep.
+        steep = 0
+        for f in range(store.first[k], store.first[k + 1]):
+            ring = store.points[store.faces[f]]
+            normal = np.cross(ring, np.roll(ring, -1, axis=0)).sum(axis=0) / 2
+            steep += abs(normal[2]) if math.hypot(normal[0], normal[1]) > 0.3 * abs(normal[2]) else 0
+        kind = known.get(k)
+        if kind is None or kind in (HOME, OFFICE) and size < 45 and height < 4.5:
+            kind = GARAGE if size < 60 and height < 4.6 else SHED if size < 30 else HOME if steep > 0.5 * size else HALL if size > 700 and height < 14 and 0 < height / max(storeys, 1) < 30 and height > 4.8 * max(storeys, 1) else OFFICE
+        store.house[k] = (kind, height, storeys, source)
+        count[kind] += 1
+    print('vague houses', len(vague), 'of which the map knows', len(known), 'now', dict(zip(('homes', 'offices', 'halls', 'sheds', 'churches', 'glasshouses', 'canopies', 'garages'), count.tolist())), flush=True)
+
+
 class Store:
     def __init__(self):
         self.walls, self.house = [], []
@@ -86,7 +123,7 @@ def clean(ring):
 
 
 def survey_houses(store):
-    seen = set()
+    seen, vague = set(), []
     for file in sorted(glob.glob(os.path.join(CACHE, 'lod2', '*.pickle'))):
         with open(file, 'rb') as source:
             houses = pickle.load(source)
@@ -104,7 +141,11 @@ def survey_houses(store):
             seen.add(key)
             faces = [[clean(ring) for ring in face] for face in house['faces']]
             faces = [[ring for ring in face if len(ring) > 2] for face in faces]
+            if house['function'] in VAGUE:
+                vague.append(len(store.walls))
             store.add(walls, kind_of(house['function']), house['height'], house['storeys'], [face for face in faces if face], 0)
+    if vague:
+        told_apart(store, vague)
 
 
 def simple_roof(shape, form, eaves, top):
@@ -343,7 +384,8 @@ def paint(store):
                 base = np.average(colour[bright], axis=0, weights=area[bright] + 0.01)
                 tint = base / base.sum()
                 own = colour[steep] / np.maximum(colour[steep].sum(axis=1, keepdims=True), 1)
-                alike = (np.abs(own - tint).max(axis=1) < 0.045) | (area[steep] < 8) | (light[steep] < 0.62 * light[best])
+                # Only sides that look north are dark because of the sun. Others are dark because slates lie on them.
+                alike = (np.abs(own - tint).max(axis=1) < 0.045) | (area[steep] < 8) | (light[steep] < 0.62 * light[best]) & (direction[steep, 1] < 0.1)
                 colour[steep[alike]] = base
                 usual[kinds[k]] = base
             level = seen[tilt[seen] < 0.09]

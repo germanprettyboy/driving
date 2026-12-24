@@ -72,7 +72,6 @@ export function drawPart(kind: TramKind, index: number): Texture {
       // The sides fall away from the light.
       pixels[y * long + x] = shade(colour(value), grain * (rim < 2 ? 0.86 : 1));
     }
-    if (end > 5.5 && end < 8 && false) put(x, middle, colour(0xffffff));
   }
   machines(pixels, kind, index, livery, first + (isRear ? cabin + 2 : 5), last - (isFront ? cabin + 2 : 5));
   // The lamps below the windscreen; the line shows above it in yellow.

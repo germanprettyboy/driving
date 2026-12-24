@@ -18,6 +18,21 @@ function changed(source: Texture, change: Change, size = source.width): Texture 
   return { width: size, height: size, pixels };
 }
 
+/** Directions in which rows can run, as steps to the right and down, and how many pixels of the picture they stand for: with these numbers a turned picture still repeats without a seam. */
+const WAYS = [[1, 0, 1, 1], [2, 1, 2, 2], [1, 1, 1.5, 1.5], [1, 2, 2, 2], [0, 1, 1, 1], [-1, 2, 2, 2], [-1, 1, 1.5, 1.5], [-2, 1, 2, 2]] as const;
+
+/** A picture whose rows run another way. */
+function turned(source: Texture, way: number): Texture {
+  const [right, down, long, repeat] = WAYS[way];
+  const [size, pixels] = [source.width, new Uint32Array((source.width * repeat) ** 2)];
+  const wide = size * repeat;
+  const within = (value: number): number => ((Math.floor(value) % size) + size) % size;
+  for (let y = 0; y < wide; y++) {
+    for (let x = 0; x < wide; x++) pixels[y * wide + x] = source.pixels[within((right * y - down * x) / long) * size + within((right * x + down * y) / long)];
+  }
+  return { width: wide, height: wide, pixels };
+}
+
 type Rgb = readonly [red: number, green: number, blue: number];
 
 /** Gives a picture another average colour. Its pixels differ as much as before. */
@@ -55,6 +70,11 @@ export function groundArt(files: ReadonlyMap<string, Texture>, measured: Readonl
   made.set('deck', get('concrete'));
   // Where a river falls over a weir.
   made.set('foam', changed(get('water'), (value, x, y) => mix(value, colour(0xe6efec), 0.35 + 0.5 * noise(x >> 1, y >> 2))));
+  // Vegetables between bare earth, seen from a car's height above them.
+  const beds = colours.greens;
+  if (beds) made.set('greens', changed(get('greens'), (value) => mix(value, (255 << 24 | beds[2] << 16 | beds[1] << 8 | beds[0]) >>> 0, 0.55)));
+  // Fields are ploughed along their longer side.
+  for (const name of ['wheat', 'field']) for (let way = 1; way < WAYS.length; way++) made.set(`${name}/${way}`, turned(get(name), way));
   // Grass is never the same all over, so the city uses larger pieces with lighter and darker blots.
   for (const name of ['grass', 'meadow']) made.set(name, changed(get(name), (value, x, y) => shade(value, 0.93 + 0.14 * wrapped(x, y, 640)), 640));
   return made;

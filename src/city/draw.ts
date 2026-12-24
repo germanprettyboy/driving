@@ -6,7 +6,7 @@ import { crownOf, reachOf } from './crowns.ts';
 import { drawOverhead, isBoard, isHung, shadeOverhead } from './overhead.ts';
 import { drawRoof } from './roofs.ts';
 import { HEIGHT, shadowOf, SUN } from './shadow.ts';
-import { toneOf, type Stroke, type Tile, type TileProp, type TileTree } from './tile.ts';
+import { toneOf, wayOf, type Stroke, type Tile, type TileProp, type TileTree } from './tile.ts';
 import { stemOf } from './trees.ts';
 
 /** Edge length of one picture. */
@@ -63,7 +63,7 @@ const RAILS: Record<string, Rails> = {
 
 /** Things that stand upright: half their thickness, the colours of side and top, and how far their shadow falls. */
 const BARRIERS: Record<string, readonly [half: number, dark: number, light: number, high: number]> = {
-  fence: [1.5, 0x4c5a4c, 0x7f917f, 10], rail_fence: [1.5, 0x55585f, 0x9aa0a8, 10], wall: [4.5, 0x6b675f, 0xb4aea2, 16], hedge: [8, 0x2c4420, 0x4f7a34, 14],
+  fence: [1.5, 0x4c5a4c, 0x7f917f, 10], rail_fence: [1.5, 0x55585f, 0x9aa0a8, 10], wall: [4.5, 0x6b675f, 0xb4aea2, 16], hedge: [8, 0x2c4420, 0x4f7a34, 14], vines: [8, 0x26381d, 0x4a6b33, 24],
   guard: [3, 0x565b66, 0xc9ced6, 8], parapet: [5, 0x5f5d5a, 0xb9b5ab, 0], tunnel_wall: [7, 0x3b3a3d, 0x77746d, 0], portal: [12, 0x4b4842, 0xa9a497, 0],
   noise_wall: [4, 0x4a5148, 0x8f9a86, 34], kerb: [2.5, 0x77756f, 0xb5b2a9, 2],
 };
@@ -214,7 +214,8 @@ export class CityDrawer {
         }
       };
       if (kerbed && level === 0) edges(KERB, 'kerb', 0);
-      canvas.texture(rings, this.texture(surface), this.x, this.y, label);
+      const way = wayOf(tone);
+      canvas.texture(rings, this.texture(way > 0 && (surface === 'wheat' || surface === 'field') ? `${surface}/${way}` : surface), this.x, this.y, label);
       const tint = toneOf(tone);
       if (tint) canvas.fill(rings, (at, from, to) => { for (const end = at + to - from; at < end; at++) pixels[at] = tinted(pixels[at], tint); });
       const material = MATERIALS[surface];
@@ -330,7 +331,7 @@ export class CityDrawer {
     along(points, undefined, (ax, ay, bx, by) => canvas.bar(ax, ay, bx, by, half, half * 0.6, (at, from, to) => pixels.fill(colour(dark), at, at + to - from)));
     along(points, undefined, (ax, ay, bx, by) => canvas.bar(ax - 0.6, ay - 0.6, bx - 0.6, by - 0.6, half - 1, half * 0.5, (at, from, to, row) => {
       for (let column = from; column < to; column++, at++) {
-        const grain = style === 'hedge' ? 0.72 + noise(this.x + canvas.left + column, this.y + canvas.top + row) * 0.55 : 1;
+        const grain = style === 'hedge' || style === 'vines' ? 0.72 + noise(this.x + canvas.left + column, this.y + canvas.top + row) * 0.55 : 1;
         pixels[at] = shade(colour(light), grain);
       }
     }));

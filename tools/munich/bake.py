@@ -1,4 +1,5 @@
 """Makes the packs in public/munich from what the other tools prepared: streets (network.py), houses (houses.py), ground (land.py, ground.py) and trees (trees.py). See README.md."""
+import gc
 import gzip
 import json
 import math
@@ -17,6 +18,7 @@ from scipy.spatial import cKDTree
 from shapely import STRtree, box
 from shapely.ops import substring
 
+import bumps
 import furnish
 import ground
 import kerb
@@ -26,6 +28,7 @@ import photo
 import sprites
 import streets
 import tracks
+import vines
 from area import BOTTOM, CACHE, CITY, LEFT, OUT, PACK, PIXELS, RIGHT, TILE, TOP, flat
 from houses import CANOPY, HOME, SEAM, TILES
 from network import NAMES, number
@@ -36,7 +39,7 @@ SURFACES = ['grass', 'meadow', 'wheat', 'field', 'greens', 'gravel', 'dirt', 'sa
             'shallows', 'cycle', 'pitch', 'forest', 'track', 'court', 'deck', 'foam']
 STYLES = ['centre', 'centre_solid', 'lane', 'lane_solid', 'edge', 'motorway_lane', 'motorway_edge', 'stop', 'yield', 'furt', 'zebra', 'bay', 'chalk', 'rail', 'tram',
           'fence', 'wall', 'hedge', 'guard', 'parapet', 'tunnel_wall', 'portal', 'rail_fence', 'rural_edge', 'rural_centre', 'cycle_line', 'block_line',
-          'motorway_left', 'rural_lane', 'cycle_solid', 'rail_metre', 'tram_metre', 'wire', 'kerb', 'noise_wall', 'span', 'beam', 'cable', 'furrow', 'panels', 'truss', 'brace']
+          'motorway_left', 'rural_lane', 'cycle_solid', 'rail_metre', 'tram_metre', 'wire', 'kerb', 'noise_wall', 'span', 'beam', 'cable', 'furrow', 'panels', 'truss', 'brace', 'vines']
 ARROWS = ['straight', 'left', 'right', 'straight_left', 'straight_right', 'left_right', 'merge_left', 'merge_right']
 ARROWS += [name + '_long' for name in ARROWS]
 # Signs on gantries, one for each lane below.
@@ -47,7 +50,7 @@ G = {}
 # How land use is drawn, and in which order. Built-up areas are not here: their yards are measured on the photo, see `yards`.
 LAND_USE = {
     'greenfield': ('meadow', 1), 'quarry': ('gravel', 1), 'grass': ('grass', 3), 'garden': ('grass', 3), 'village_green': ('grass', 2), 'recreation_ground': ('grass', 1), 'dog_park': ('grass', 2),
-    'allotments': ('greens', 1), 'orchard': ('meadow', 1), 'plant_nursery': ('greens', 1), 'vineyard': ('greens', 1),
+    'allotments': ('greens', 1), 'orchard': ('meadow', 1), 'plant_nursery': ('greens', 1), 'vineyard': ('vineyard', 1),
     'greenhouse_horticulture': ('greens', 1), 'meadow': ('meadow', 2), 'golf_course': ('grass', 1), 'fairway': ('pitch', 2), 'green': ('pitch', 3), 'tee': ('pitch', 3),
     'driving_range': ('pitch', 2), 'rough': ('meadow', 2), 'bunker': ('sand', 4), 'water_hazard': ('water', 4), 'lateral_water_hazard': ('water', 4),
     'playground': ('sand', 4), 'plaza': ('paving', 4), 'pedestrian': ('paving', 4), 'traffic_island': ('grass', 4), 'flowerbed': ('greens', 4), 'pitch': ('pitch', 4),
@@ -62,6 +65,10 @@ REGISTER = {'zone': ('paving', 0.4), 'square': ('paving', 0.4), 'parking': ('asp
 YARDS = ('homes', 'works', 'public', 'bare', 'air', 'none', 'sport', 'rail', 'parking', 'street', 'graves', 'square', 'pit')
 # Surfaces whose colour is measured: how a field, a lawn or a car park differs from the usual one.
 TONED = {'meadow', 'wheat', 'field', 'greens', 'grass', 'pitch', 'track', 'court', 'water', 'paving', 'asphalt', 'sand', 'gravel'}
+STONES = ('setts', 'cobble')
+SHADED = ('asphalt', 'concrete', *STONES)
+# m² from which a lawn is looked at in parts.
+LAWN = 3000
 PATHS = {'footway': 2.0, 'path': 1.4, 'steps': 2.6, 'cycleway': 2.0, 'bridleway': 2.0, 'platform': 2.6}
 
 
@@ -82,6 +89,16 @@ def noise(*numbers):
 
 def polygons(shape):
     return [part for part in shapely.get_parts(shape) if part.geom_type == 'Polygon'] if shape.geom_type != 'Polygon' else [shape]
+
+
+# The directions in which the game can draw rows, see `turned` in src/city/art.ts.
+WAYS = np.arctan2((0, 1, 1, 2, 1, 2, 1, 1), (1, 2, 1, 1, 0, -1, -1, -2))
+
+
+def turned(tone, angle):
+    """Adds the direction of rows to a tone."""
+    off = np.abs((WAYS - angle + math.pi / 2) % math.pi - math.pi / 2)
+    return tone + (int(off.argmin()) << 15) if tone else 0
 
 
 def neutral():
@@ -160,7 +177,7 @@ def load():
     G['arms'] = arms
     G['next'] = streets.neighbours(edges, arms)
     G['tunnels'] = tunnels(edges, arms)
-    G['shade'] = asphalt_tones(edges)
+    G['shade'] = street_tones(edges)
     for name in ('rails', 'trams', 'paths'):
         G[name] = network[name]
         G[name + '_tree'] = STRtree([item['line'] for item in network[name]])
@@ -237,11 +254,18 @@ def load():
         elif kind in REGISTER:
             use.append((shape, *REGISTER[kind]))
     G['use'] = toned(use)
+    # The usual colour of pavements, a step beside the kerb.
+    walks = [edge['axis'].offset_curve(edge['half'] + 1.1).buffer(0.3, cap_style='flat') for edge in G['edges'] if 2 <= edge['rank'] <= 6 and edge['town'] and edge['level'] == 0 and edge['walks'][1] in ('yes', 'separate') and edge['line'].length > 40][::6]
+    colours = ground.measure(walks, 'pavement', 40, looks=['stone'] * len(walks))
+    seen = colours / neutral()
+    paved = np.isfinite(seen).all(axis=1) & (np.abs(ground.green_of(seen)) < 0.1 * ground.light_of(seen)) & (ground.light_of(seen) > 110)
+    G['usual']['pavement'] = np.median(colours[paved], axis=0)
+    print('pavements', int(paved.sum()), 'of', len(walks), 'in the sun,', G['usual']['pavement'].round(), flush=True)
     # The usual colour of tracks of earth, wherever nothing grows on them.
     ways = [edge['axis'].buffer(min(edge['half'], 1.2) * 0.7, cap_style='flat') for edge in G['edges'] if edge['surface'] == 'dirt' and edge['level'] == 0 and edge['line'].length > 30][::3]
     colours = ground.measure(ways, 'ways', 40)
     seen = colours / neutral()
-    bare = np.isfinite(seen).all(axis=1) & (ground.green_of(seen) < 0.06 * ground.light_of(seen)) & (ground.light_of(seen) > 84) & (ground.light_of(seen) < 150)
+    bare = np.isfinite(seen).all(axis=1) & (ground.green_of(seen) < 0.13 * ground.light_of(seen)) & (ground.light_of(seen) > 80) & (ground.light_of(seen) < 150)
     G['usual']['dirt'] = np.median(colours[bare], axis=0) if bare.sum() > 20 else np.array((150, 132, 104))
     print('tracks of earth', int(bare.sum()), 'of', len(ways), 'bare,', G['usual']['dirt'].round(), flush=True)
     G['use_tree'] = STRtree([item[0] for item in use])
@@ -275,20 +299,29 @@ def load():
     G['point_trees'] = {name: STRtree(shapely.points(list_)) for name, list_ in G['points'].items()}
 
 
-def asphalt_tones(edges):
-    """Old asphalt is light, new asphalt is dark, some motorways are of concrete: five shades per street, alike along a street."""
-    chosen = [index for index, edge in enumerate(edges) if edge['rank'] >= 1 and edge['level'] >= 0 and edge['surface'] in ('asphalt', 'concrete')]
+def street_tones(edges):
+    """Old asphalt is light, new asphalt is dark, some motorways are of concrete, some squares of granite: five shades per street, alike along a street."""
+    chosen = [index for index, edge in enumerate(edges) if edge['level'] >= 0 and (edge['rank'] >= 1 and edge['surface'] in ('asphalt', 'concrete') or edge['surface'] in STONES)]
+    surface = np.array([edges[index]['surface'] for index in chosen], dtype=object)
     colours = ground.measure([edges[index]['axis'].buffer(min(edges[index]['half'] * 0.6, 2.5), cap_style='flat') for index in chosen], 'streets', most=40)
     light = ground.light_of(colours)
     # Streets in the shade of houses say nothing.
     good = np.isfinite(light) & (light > 78)
-    G['street_colours'] = colours[good]
-    usual = np.median(light[good])
+    main = np.isin(surface, ('asphalt', 'concrete'))
+    G['street_colours'] = colours[good & main]
     # Shadows are blue, dark asphalt is not.
     blue = colours[:, 2] / np.maximum(colours[:, 0], 1)
-    good &= ~((light < 0.86 * usual) & (blue > 1.025 * np.median(blue[good])))
+    usual_blue = np.median(blue[good & main])
     value = np.full(len(edges), np.nan)
-    value[np.array(chosen)[good]] = light[good] / usual
+    G['usual'] = {}
+    for mine, name in ((main, None), *((surface == stone, stone) for stone in STONES)):
+        if not (good & mine).any():
+            continue
+        usual = np.median(light[good & mine])
+        clear = good & mine & ~((light < 0.86 * usual) & (blue > 1.025 * usual_blue))
+        value[np.array(chosen)[clear]] = light[clear] / usual
+        if name and clear.sum() > 30:
+            G['usual'][name] = np.median(colours[clear], axis=0)
     around = defaultdict(list)
     for (index, _), (other, _) in G['next'].items():
         around[index].append(other)
@@ -304,13 +337,14 @@ def asphalt_tones(edges):
 
 def toned(use):
     """Gives every area its measured colour, and fields the crop that they look like."""
-    chosen = [index for index, (_, surface, _) in enumerate(use) if surface in TONED or surface == 'farm']
+    chosen = [index for index, (_, surface, _) in enumerate(use) if surface in TONED or surface in ('farm', 'vineyard')]
     G['farms'] = {index for index, (_, surface, _) in enumerate(use) if surface == 'farm'}
+    G['vineyards'] = {index for index, (_, surface, _) in enumerate(use) if surface == 'vineyard'}
     colours = np.full((len(use), 3), np.nan, dtype=np.float32)
-    colours[chosen] = ground.measure([use[index][0] for index in chosen], 'use')
+    looks = ['plants' if use[index][1] in ('meadow', 'grass', 'greens') else 'stone' if use[index][1] in ('paving', 'asphalt', 'gravel') else None for index in chosen]
+    colours[chosen] = ground.measure([use[index][0] for index in chosen], 'use', looks=looks, grey=np.median(G['street_colours'], axis=0))
     kinds = [surface for _, surface, _ in use]
-    grey = np.median(G['street_colours'], axis=0)
-    grey = grey / ground.light_of(grey)
+    grey = neutral()
     farms = Counter()
     for index in chosen:
         c = colours[index]
@@ -318,10 +352,14 @@ def toned(use):
             # Lawn is green, clay orange, tartan red, and the rest grey like a car park or bright like sand.
             green, red = ground.green_of(c), c[0] - c[1]
             kinds[index] = 'pitch' if green > 30 else ('track' if c[2] > 0.82 * c[1] else 'court') if red > 28 else 'sand' if c[0] - c[2] > 26 and ground.light_of(c) > 150 else 'asphalt'
-        if kinds[index] != 'farm':
+        if kinds[index] not in ('farm', 'vineyard'):
             continue
         if not np.isfinite(c).all():
-            kinds[index] = 'field'
+            kinds[index] = 'field' if kinds[index] == 'farm' else 'meadow'
+            continue
+        if kinds[index] == 'vineyard':
+            # Between the rows there is grass or bare earth.
+            kinds[index] = 'meadow' if ground.green_of(c / grey) > 0.12 * ground.light_of(c / grey) else 'dirt'
             continue
         # Against the grey of the streets on the same photo: what grows is greener than red, stubble and ripe corn are yellow, soil is brown.
         c = c / grey
@@ -336,9 +374,12 @@ def toned(use):
         mine = mine[np.isfinite(mine).all(axis=1)]
         if len(mine):
             usual[name] = np.median(mine, axis=0)
-    G['usual'] = usual
+    usual = G['usual'] = {**G['usual'], **usual}
     print('usual colours', {name: [int(v) for v in colour] for name, colour in usual.items()}, flush=True)
     for (shape, _, order), name, colour in zip(use, kinds, colours):
+        if name in ('paving', 'asphalt', 'gravel') and ground.light_of(colour) < 0.62 * ground.light_of(usual[name]) and colour[2] * usual[name][0] > 1.02 * colour[0] * usual[name][2]:
+            # All of it lies in the shade of a house, which is blue.
+            colour = None
         result.append((shape, name, order, tone_of(colour, usual[name]) if name in usual else 0))
     return result
 
@@ -347,7 +388,7 @@ def grounds():
     """Colours of the kinds of ground for the game: as the photo shows them, but with the grey of its streets made neutral and a little clearer."""
     grey = neutral()
     # How bright and how colourful each of them is drawn, and how much of its usual green a lawn keeps after a dry summer.
-    looks = dict(water=(0.84, 1.45), paving=(0.92, 1.1), gravel=(0.9, 1.1), sand=(0.98, 1.3), track=(0.92, 1.15), court=(0.9, 1.05), field=(0.9, 1.2), wheat=(0.98, 1.25))
+    looks = dict(water=(0.84, 1.45), paving=(0.92, 1.1), setts=(0.78, 1.1), cobble=(0.74, 1.1), pavement=(0.86, 1.0), gravel=(0.9, 1.1), sand=(0.98, 1.3), track=(0.92, 1.15), court=(0.9, 1.05), field=(0.9, 1.2), wheat=(0.98, 1.25))
     fresh = dict(grass=(92, 108, 66), meadow=(99, 118, 68), pitch=(96, 124, 66), greens=(101, 112, 66))
     result = {}
     for name, colour in G['usual'].items():
@@ -386,6 +427,8 @@ def load_trees(mapped):
     trees = np.concatenate((trees, np.column_stack((extra[:, :2], height, np.where(extra[:, 3] > 1, extra[:, 3], 5.5))))).astype(np.float32)
     order = np.lexsort((trees[:, 1], np.floor(trees[:, 0] / 50)))
     G['trees'] = trees[order]
+    # Those that somebody has seen on the spot.
+    G['tree_sure'] = (np.arange(len(trees)) >= len(trees) - len(extra))[order]
     G['tree_cells'] = np.floor(G['trees'][:, 0] / 50)
     conifer = [(x, y) for x, y, _, _, leaf, genus in mapped if leaf == 'needleleaved' or genus in ('Pinus', 'Picea', 'Abies', 'Larix', 'Taxus', 'Thuja')]
     G['conifers'] = STRtree(shapely.points(conifer)) if conifer else STRtree([])
@@ -446,6 +489,7 @@ def bake(place):
     land(pack)
     roads(pack)
     yards(pack)
+    vineyards(pack)
     lots(pack)
     streets.markings(pack, G, noise, ARROWS)
     streets.parked(pack, G, noise)
@@ -507,6 +551,7 @@ def land(pack):
         pack.space = union(polygons(whole.buffer(0.15, join_style='mitre').buffer(-0.15, join_style='mitre')))
     else:
         pack.space = EMPTY
+    lawns(pack)
 
 
 def fields(pack, farms):
@@ -518,11 +563,57 @@ def fields(pack, farms):
     grey = np.median(G['street_colours'], axis=0)
     found, pack.furrows = ground.crops(pack.look, where, grey)
     share = Counter()
-    for surface, shape, _ in found:
+    for surface, shape, _, _ in found:
         share[surface] += shape.area
     pack.add(0.95, share.most_common(1)[0][0] if share else 'field', where)
-    for surface, shape, colour in found:
-        pack.add(1, surface, shape, tone=tone_of(colour, G['usual'].get(surface, colour)))
+    for surface, shape, colour, angle in found:
+        pack.add(1, surface, shape, tone=turned(tone_of(colour, G['usual'].get(surface, colour)), angle))
+
+
+def lawns(pack):
+    """Large lawns and meadows in patches, fresh ones, dry ones and bare ground, as the photo shows them."""
+    if pack.look is None:
+        return
+    mine, over = defaultdict(list), []
+    rail = {id(shape) for shape in pack.register['rail']}
+    for index in pack.near(G['use_tree']):
+        shape, surface, order, _ = G['use'][index]
+        if index in G['farms'] or index in G['vineyards'] or surface not in ('meadow', 'grass'):
+            over.append((0.95 if index in G['farms'] else order, shape))
+        elif shape.area > LAWN and id(shape) not in rail:
+            mine[order].append(shape)
+    where = []
+    for order, shapes in mine.items():
+        whole = union([shapely.intersection(shape if shape.is_valid else shape.buffer(0), pack.region) for shape in shapes])
+        above = [shape if shape.is_valid else shape.buffer(0) for other, shape in over if other >= order]
+        where.append(whole.difference(union(above)) if above else whole)
+    where = union(polygons(union(where))) if where else EMPTY
+    if where.is_empty:
+        return
+    # Trees and houses hide the ground.
+    x0, y0, x1, y1 = pack.region.bounds
+    hidden = pack.look.mask(list(G['houses'][pack.houses]) + [shapely.Point(x, y).buffer(crown / 2 + 0.8, quad_segs=2) for x, y, _, crown in G['trees'][trees_in(x0, y0, x1, y1)] if shapely.intersects_xy(where, x, y)])
+    lawns_ = [G['use'][index][0] for index in pack.near(G['use_tree']) if G['use'][index][1] == 'grass']
+    mown = STRtree(lawns_)
+    for surface, shape, colour in ground.lawns(pack.look, where, np.median(G['street_colours'], axis=0), hidden):
+        if surface == 'meadow' and not shape.is_empty and len(mown.query(shape.representative_point(), predicate='intersects')):
+            surface = 'grass'
+        pack.add(3.02, surface, shape, tone=tone_of(colour, G['usual'].get(surface, colour)))
+
+
+def vineyards(pack):
+    """Rows of vines where they really stand."""
+    shapes = [G['use'][index][0] for index in pack.near(G['use_tree']) if index in G['vineyards']]
+    if pack.look is None or not shapes:
+        return
+    where = union([shape if shape.is_valid else shape.buffer(0) for shape in shapes]).intersection(pack.region)
+    rows = np.array(vines.rows_in(pack.x // PACK, pack.y // PACK, where), dtype=object)
+    if len(rows) == 0:
+        return
+    closed = union([pack.carriage.buffer(0.9), *(shape.buffer(0.6) for shape in pack.footways.values()), *(shape.buffer(1) for shape in G['houses'][pack.houses] if shape.intersects(where))])
+    for part in shapely.get_parts(shapely.difference(rows, closed)):
+        if part.length > 4:
+            pack.stroke('vines', part)
 
 
 def yards(pack):
@@ -549,6 +640,11 @@ def yards(pack):
             shape = shape.difference(covered.buffer(-0.6))
         if kind == 'soil':
             pack.add(0.6, 'dirt', shape)
+            continue
+        if kind == 'brick':
+            seen = pack.look.colour[pack.look.mask([shape])]
+            if len(seen):
+                pack.add(0.8, 'paving', shape, tone=tone_of(np.median(seen, axis=0), G['usual']['paving']))
             continue
         if not rail.is_empty:
             pack.add(0.7, 'gravel', shape.intersection(rail))
@@ -645,6 +741,11 @@ def roads(pack):
         calm = inside & (rank <= 2) & (level == 0)
         surface[calm] = 'paving'
         kerbed &= ~calm
+        # On a square that is paved all over a street does not show.
+        square = [G['use'][index][0] for index in pack.near(G['use_tree']) if G['use'][index][1] == 'paving' and G['use'][index][2] == 4]
+        if square:
+            hidden = calm & (shapely.length(shapely.intersection(lines, union([shape.buffer(0.6) for shape in square]))) > shapely.length(lines) * 0.92)
+            surface[hidden] = 'none'
     pack.canopy = STRtree(pack.register['forest'] + pack.register['grove'])
     bare_tone = {}
     for k in np.flatnonzero((level == 0) & np.isin(surface, ('dirt', 'gravel', 'sand'))):
@@ -666,14 +767,14 @@ def roads(pack):
         base = {0: 7, 1: 20, -1: 40}[lvl]
         groups = defaultdict(list)
         for k in np.flatnonzero(level == lvl):
-            groups[surface[k], bool(kerbed[k]), shade[k] if surface[k] in ('asphalt', 'concrete') else 1.0, bare_tone.get(k, 0)].append(shapes[k])
+            groups[surface[k], bool(kerbed[k]), shade[k] if surface[k] in SHADED else 1.0, bare_tone.get(k, 0)].append(shapes[k])
         for (at, name, main, tint), list_ in round_.items():
             if at == lvl:
-                groups[name, main, tint if name in ('asphalt', 'concrete') else 1.0, 0] += list_
+                groups[name, main, tint if name in SHADED else 1.0, 0] += list_
         order = ['dirt', 'grass', 'sand', 'gravel', 'paving', 'setts', 'cobble', 'concrete', 'asphalt']
         # Major roads lie above minor ones, so that their paint and their kerb stay whole.
         for (name, main, tint, tone), list_ in groups.items():
-            if name != 'ruts':
+            if name not in ('ruts', 'none'):
                 pack.add(base + 0.1 * order.index(name) + (2 if main else 0) + tint * 0.01, name, union(list_).simplify(0.05), lvl, main or (name == 'cobble' and lvl == 0), tone or (tone_of((tint,) * 3, 1, 1) if tint != 1 else 0))
     medians(pack, shapes, rank, here)
     walks, verge = streets.pavements(pack, G)
@@ -1202,19 +1303,21 @@ def paint_dormers(dormers):
     colours = np.array([colour for *_, colour in dormers])
     tints = G['palette_tree'].query(vivid(colours, balanced=True))[1]
     red = colours[:, 0] - colours[:, 2]
-    return [(height, middle, pair, SEAM if stuff == TILES and warm < 26 else stuff, int(tint)) for (height, middle, pair, stuff, _), tint, warm in zip(dormers, tints, red)]
+    return [(height, middle, faces, SEAM if stuff == TILES and warm < 26 else stuff, int(tint)) for (height, middle, faces, stuff, _), tint, warm in zip(dormers, tints, red)]
 
 
-def write_gable(out, height, pair, stuff, tint, origin):
-    """A dormer: a roof of two faces without walls of its own."""
-    corners = np.array([[round((x - origin[0]) * PIXELS), round((y - origin[1]) * PIXELS), round(z * 10)] for quad in pair for x, y, z in quad], dtype=np.int64)
-    # Both faces share the ridge, which is in front of their eaves.
-    corners = np.concatenate((corners[:4], corners[6:]))
-    out.put(HOME, round(height * 10), 0, 0, len(corners))
-    out.raw(np.diff(corners, axis=0, prepend=np.zeros((1, 3), dtype=np.int64)).ravel())
-    out.put(0, 2)
-    for face in ((0, 1, 2, 3), (1, 0, 5, 4)):
-        out.put(stuff, tint - 96, 4, *face)
+def write_small(out, height, faces, stuff, tint, origin):
+    """A dormer or a box on a roof: faces without walls of their own."""
+    pool, members = {}, []
+    for face in faces:
+        members.append([pool.setdefault((round((x - origin[0]) * PIXELS), round((y - origin[1]) * PIXELS), round(z * 10)), len(pool)) for x, y, z in face])
+    out.put(HOME, round(height * 10), 0, 0, len(pool))
+    out.raw(np.diff(np.array(list(pool), dtype=np.int64), axis=0, prepend=np.zeros((1, 3), dtype=np.int64)).ravel())
+    out.put(0, len(faces))
+    for face in members:
+        out.put(stuff, tint - 96, len(face))
+        # Every corner as the distance from the one before it.
+        out.raw(np.diff(np.array(face, dtype=np.int64), prepend=0))
 
 
 def write_house(out, k, solid, origin, own):
@@ -1269,6 +1372,23 @@ def write_house(out, k, solid, origin, own):
             out.raw(np.diff(mine, prepend=0))
 
 
+def leafy(pack, trees, sure):
+    """Which trees are some. In narrow lanes the heights measured from the air are a mixture of roof and ground, which looks like a tree, but nothing is green there."""
+    if pack.look is None:
+        return np.ones(len(trees), dtype=bool)
+    around = [(0, 0)] + [(math.cos(k * math.pi / 4) * 0.3, math.sin(k * math.pi / 4) * 0.3) for k in range(8)]
+    c = np.stack([pack.look.at(trees[:, :2] + trees[:, 3:4] * spot) for spot in around], axis=1) / neutral()
+    light = np.maximum(ground.light_of(c), 1)
+    green = ground.green_of(c) / light
+    beside = np.zeros(len(trees), dtype=bool)
+    if len(pack.houses):
+        beside[STRtree(G['houses'][pack.houses]).query(shapely.points(trees[:, :2]), predicate='dwithin', distance=5)[0]] = True
+    shaded = ((light < 72) & (green > -0.05)).mean(axis=1) >= 0.5
+    # Copper beeches and their like.
+    red = ((c[..., 0] > c[..., 2] + 8) & (light < 110)).mean(axis=1) >= 0.5
+    return sure | ((green > 0.12).mean(axis=1) > 0.3) | ~beside & (shaded | red & (trees[:, 3] > 5))
+
+
 def plant(pack):
     """Every tree that the survey from the air knows. Between those of a forest the game plants smaller ones, which it could not see."""
     woods = [shape for name in ('wood', 'forest') for shape in pack.zones.get(name, [])] + pack.register['forest']
@@ -1281,6 +1401,10 @@ def plant(pack):
     good = np.ones(len(trees), dtype=bool)
     if len(pack.houses):
         good[STRtree(G['houses'][pack.houses]).query(points, predicate='within')[0]] = False
+    true = leafy(pack, trees, G['tree_sure'][chosen])
+    if not pack.woods.is_empty:
+        true[STRtree(polygons(pack.woods)).query(points, predicate='within')[0]] = True
+    good &= true
     # What stands out on a bridge or in a river is a lamp, a wire or a boat.
     for shape in (pack.water.buffer(-1.5) if pack.water is not None else EMPTY, union(pack.decks) if pack.decks else EMPTY):
         if not shape.is_empty:
@@ -1427,8 +1551,8 @@ def write(pack):
             for k in roofs:
                 index = pack.houses[k]
                 write_house(out, index, EMPTY if G['house'][index][0] == CANOPY else solids[k], origin, G['houses'][index].intersects(square))
-            for height, _, pair, stuff, tint in small:
-                write_gable(out, height, pair, stuff, tint, origin)
+            for height, _, faces_, stuff, tint in small:
+                write_small(out, height, faces_, stuff, tint, origin)
 
             own = [tree for tree in pack.trees if inside(tree[0], tree[1])]
             own.sort(key=lambda tree: (tree[1] // 25, tree[0]))
@@ -1541,14 +1665,17 @@ def dense_blocks():
 
 
 def prepare():
-    """Everything that all packs share."""
+    """Everything that all packs share. What it leaves behind is shut out from the collection of garbage: looking at it would copy it into every process."""
     load()
     G['middle'] = shapely.get_coordinates(shapely.line_interpolate_point(G['lines'], 0.5, normalized=True))
     G['tracks'] = tracks.build(G)
     G['tracks_tree'] = STRtree([track['line'] for track in G['tracks']])
     G['blocks'] = dense_blocks()
     G['blocks_tree'] = STRtree(G['blocks'])
+    G['bumps'] = bumps.load()
     palette()
+    gc.collect()
+    gc.freeze()
 
 
 def main():

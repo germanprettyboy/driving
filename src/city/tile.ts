@@ -29,7 +29,7 @@ export interface GroundPatch {
   level: -1 | 0 | 1;
   /** Has a kerb and a gutter along its edge. */
   kerbed: boolean;
-  /** How its measured colour differs from the usual one of its surface, see `toneOf`; 0 where nobody measured. */
+  /** How its measured colour differs from the usual one of its surface, see `toneOf`, and which way its rows run, see `wayOf`; 0 where nobody measured. */
   tone: number;
   rings: Rings;
   bounds: Box;
@@ -272,6 +272,11 @@ export function toneOf(tone: number): [number, number, number] | null {
   if (tone === 0) return null;
   const part = (shift: number): number => 0.5 + (((tone - 1) >> shift) & 31) / 31;
   return [part(0), part(5), part(10)];
+}
+
+/** Which of eight directions the rows of a field have. */
+export function wayOf(tone: number): number {
+  return tone === 0 ? 0 : (tone - 1) >> 15;
 }
 
 function readTile(bytes: Uint8Array, index: CityIndex, column: number, row: number, size: number): Tile {

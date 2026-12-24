@@ -26,7 +26,7 @@ const CAR = { length: 90, width: 38 };
 /** Half the thickness of what stands in the way, in px. Too thin and a fast car would get through. */
 const WALLS: Record<string, { half: number; level?: 1 | 2 }> = {
   fence: { half: 4 }, rail_fence: { half: 4 }, wall: { half: 6 }, hedge: { half: 8 }, guard: { half: 5 }, parapet: { half: 6, level: 1 }, tunnel_wall: { half: 8, level: 2 }, portal: { half: 10 },
-  noise_wall: { half: 5 }, panels: { half: 28 },
+  noise_wall: { half: 5 }, panels: { half: 28 }, vines: { half: 5 },
 };
 const LONGEST = 60 * M;
 /** Distance between the trees of a forest and between shrubs, in px. */
