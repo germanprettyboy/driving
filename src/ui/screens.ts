@@ -21,6 +21,9 @@ const HELP: readonly [string, string][] = [
   ['Esc / P', 'menu'],
 ];
 
+/** Height of a line of small letters. */
+const LINE = 11;
+
 export interface MenuItem {
   label: () => string;
   run: () => void;
@@ -52,14 +55,14 @@ export class TitleScreen extends Sheet {
   private readonly title: PixelText;
   private readonly prompt: PixelText;
   private readonly help: [PixelText, PixelText][];
-  private readonly credit: PixelText;
+  private readonly credits: PixelText[];
   private readonly choices: PixelText;
 
-  constructor(sprites: SpriteLibrary, credit: string) {
+  constructor(sprites: SpriteLibrary, credits: readonly string[]) {
     super();
     this.title = this.addText(new PixelText(sprites, { size: 5, align: 'centre', colour: '#ffd23e' })).set(TITLE);
     this.prompt = this.addText(new PixelText(sprites, { size: 2, align: 'centre' })).set('press any key');
-    this.credit = this.addText(new PixelText(sprites, { align: 'centre', colour: '#8f929c' })).set(credit);
+    this.credits = credits.map((credit) => this.addText(new PixelText(sprites, { align: 'centre', colour: '#8f929c' })).set(credit));
     this.choices = this.addText(new PixelText(sprites, { align: 'centre', colour: '#9be38a' }));
     this.help = HELP.map(([keys, meaning]) => [
       this.addText(new PixelText(sprites, { align: 'right', colour: '#ffd23e' })).set(keys),
@@ -70,12 +73,16 @@ export class TitleScreen extends Sheet {
   override place(view: View): void {
     super.place(view);
     const middle = Math.round(view.width / 2);
-    this.title.position.set(middle, Math.round(view.height * 0.12));
-    this.prompt.position.set(middle, Math.round(view.height * 0.35));
-    this.choices.position.set(middle, Math.round(view.height * 0.35) + 22);
-    this.credit.position.set(middle, view.height - 12 - insetsOf(view).bottom);
+    const credits = view.height - 1 - insetsOf(view).bottom - this.credits.length * LINE;
+    this.credits.forEach((credit, i) => credit.position.set(middle, credits + i * LINE));
+    // Where there is little room, everything above moves up.
+    const help = Math.min(Math.round(view.height * 0.47), credits - 4 - this.help.length * LINE);
+    const prompt = Math.min(Math.round(view.height * 0.35), help - 38);
+    this.title.position.set(middle, Math.min(Math.round(view.height * 0.12), prompt - 46));
+    this.prompt.position.set(middle, prompt);
+    this.choices.position.set(middle, prompt + 22);
     this.help.forEach(([keys, meaning], i) => {
-      const y = Math.round(view.height * 0.47) + i * 11;
+      const y = help + i * LINE;
       keys.position.set(middle - 8, y);
       meaning.position.set(middle + 8, y);
     });

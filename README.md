@@ -8,9 +8,11 @@ A retro top-down driving game for the browser. Drive, steal cars, cause trouble,
 lanes, 430,000 houses, parks, lakes, the river, railway yards, bridges to drive over and under, tunnels to drive into, 190 km of tram track. It loads piece by
 piece while you drive. Heidelberg, 20 x 20 km, with the towns around it, the river valley and the wooded hills. Names of streets and shops are left out.
 
-Map data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [Overture Maps Foundation](https://overturemaps.org). The files in
-`public/munich` and `public/heidelberg` are databases made from it and stay under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), see
-[public/munich/README.md](public/munich/README.md).
+Map data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [Overture Maps Foundation](https://overturemaps.org); Datenquelle: Bayerische
+Vermessungsverwaltung – [www.geodaten.bayern.de](https://geodaten.bayern.de/opengeodata/) (CC BY 4.0); LGL-BW (2026) Datenlizenz Deutschland – Namensnennung – Version 2.0,
+[www.lgl-bw.de](https://www.lgl-bw.de); timetables: DELFI e.V., [GTFS.de](https://gtfs.de) (CC BY 4.0); all changed. The files in `public/munich` and `public/heidelberg` are databases
+made from them and stay under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), see [public/munich/README.md](public/munich/README.md) and
+[public/heidelberg/README.md](public/heidelberg/README.md).
 
 ## Start
 

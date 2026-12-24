@@ -120,8 +120,9 @@ def main():
         return
     layers = defaultdict(list)
     layer_of = {name: layer for layer, list_ in AREAS.items() for name in list_}
-    for shape, surface, _, name in G['use']:
-        layer = 'water' if surface == 'water' else FARMS[surface] if name == 'farmland' else layer_of.get(name)
+    # Fields as the map draws them, not every plot of the register below them.
+    areas = [(shape, 'water' if surface == 'water' else FARMS[surface]) for index, (shape, surface, order, _) in enumerate(G['use']) if surface == 'water' or index in G['farms'] and order >= 1]
+    for shape, layer in areas + [(shape, layer_of.get(name)) for shape, name in G['zones']]:
         if layer:
             for part in bake.polygons(shapely.make_valid(shapely.simplify(shape, 1.2 if layer == 'water' else 2))):
                 if part.area > LEAST.get(layer, 900):

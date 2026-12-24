@@ -1,34 +1,64 @@
-# How the city is made
+# How the cities are made
 
-Python programs that turn open map data into the files in `public/munich` and `public/heidelberg`. The game never runs them; they are only needed to change the map.
+Python programs that turn open data into the files in `public/munich` and `public/heidelberg`. The game never runs them; they are only needed to change the cities.
+What comes from which source, how exact it is and what is guessed is written in [docs/real-cities.md](../../docs/real-cities.md).
 
 ```
-pip install numpy shapely pillow pyarrow
+apt install osmium-tool
+pip install numpy scipy shapely pillow pyarrow duckdb osmium pyogrio contourpy laspy lazrs
 cd tools/munich
-python3 fetch.py            # downloads about 300 MB from Overture Maps into cache/ (not in Git)
-python3 bake.py             # makes all 255 packs, about 13 minutes on four cores
-python3 bake.py 0,-1 3,2    # only these packs, counted in steps of 2 km from the middle of the city
-python3 network.py          # works out streets, junctions and tracks
+```
+
+Put `CITY=heidelberg` in front of any of these for the other city. Everything downloaded or worked out lies in `cache/` or `cache-heidelberg/` and `gtfs/` (not in Git; about 40 GB for both cities).
+
+```
+python3 planet.py <url of the planet file>   # both cities out of OpenStreetMap; 90 GB pass by, a quarter of an hour with a fast line
+python3 gtfs.py             # the timetable of local transport, for both cities
+python3 fetch.py            # land use, water and small things from Overture Maps
 python3 places.py           # names of towns and districts for the map, and where petrol stations are
+python3 osm.py              # sorts the extract of OpenStreetMap
+python3 roofs.py            # the 3D buildings of the survey
+python3 photo.py            # aerial photos, only to measure on them
+python3 land.py             # the land register (download it first, see there)
+python3 laser.py            # Munich: heights from the laser scan; 110 GB pass by, an hour and a half. Needs a first houses.py
+python3 measured.py         # Heidelberg: its height models
+python3 trees.py            # every single tree
+python3 houses.py           # houses with roofs, checked against the heights, and their materials and colours
+python3 network.py          # streets, junctions, tracks
+python3 timetable.py        # every tram of a working day, public/<city>/trams.json
+python3 bake.py             # all packs, about an hour on four cores
+python3 bake.py 0,-1 3,2    # only these packs, counted in steps of 2 km from the middle of the city
 python3 atlas.py            # map.bin and map.json: what the player sees after pressing M, and spots to start from
+npm run ways                # the streets for the way to the marker
 python3 gallery.py out --page   # a page with all arrangements
 node ../munich-picture.ts out.png 500 -1000 150 150 1   # draws 150 x 150 m, 500 m east and 1000 m north of the middle
 ```
 
-Put `CITY=heidelberg` in front of any of these for the other city. A third one needs a line in `area.py`, one in `CITIES` in `src/config.ts` and a copy of `public/munich/README.md`.
+To try something out, set `PACKS=/some/folder`: `bake.py` and `timetable.py` write there, `munich-picture.ts` and `tests/city-lab.ts` read from there. Packs, `index.json` and
+`trams.json` belong together: after a change of `network.py` all of them have to be made again.
+
+A third city needs a line in `area.py`, one in `CITIES` in `src/config.ts`, a `README.md` like the others in its folder, and a survey that publishes what `survey.py`, `roofs.py`, `photo.py`, `land.py` and
+`measured.py` read.
 
 | File | |
 | --- | --- |
-| `area.py` | borders, sizes, degrees to metres |
-| `fetch.py` | download; the release is named here |
-| `network.py` | streets: lanes, width, level, kerbs, who has right of way, phases of traffic lights |
-| `tracks.py` | tram tracks and stops |
-| `bake.py` | geometry of a pack: land, carriageways, corners, pavements, paint, roofs, bridges, tunnels, parked cars |
-| `furnish.py` | which things stand where: `USES` gives each kind of ground its arrangements, `SELDOM` holds what hardly any place asks for |
+| `area.py`, `survey.py` | borders, sizes, degrees to metres; grids and downloads of the two surveys |
+| `planet.py`, `osm.py`, `fetch.py`, `places.py`, `gtfs.py` | OpenStreetMap, Overture Maps, timetables |
+| `roofs.py`, `photo.py`, `land.py`, `laser.py`, `measured.py`, `trees.py` | what the surveys publish: 3D buildings, photos, land register, heights, trees. `measured.py` also finds the planes of a roof in measured heights |
+| `houses.py` | every building: walls and roof, material and colour of each face |
+| `bumps.py`, `rooftops.py` | what stands on roofs: dormers, chimneys, stair heads, machines, solar panels |
+| `network.py` | streets: lanes, width, level, who has right of way, phases of traffic lights; uses the next three |
+| `curves.py`, `paint.py`, `kerb.py` | true curves between mapped points; where the white lines of fast roads lie on the photo; how full a kerb is with parked cars |
+| `streets.py` | draws the streets of a pack: asphalt, pavements, paint, crossings, parked cars |
+| `tracks.py`, `timetable.py` | tram tracks between switches, and which tram runs over them when |
+| `overhead.py` | wires, masts, gantries with signs, power lines |
+| `ground.py`, `vines.py`, `hedges.py` | colours of the ground, rows of vines, hedges and bushes, all measured |
+| `mapped.py` | benches, lamps, stops and so on at the very place where somebody mapped them |
+| `bake.py` | puts a pack together and writes it |
+| `furnish.py` | which arrangements stand where: `USES` gives each kind of ground its own, `SELDOM` holds what hardly any place asks for |
 | `arrangements.py`, `plan.py` | 292 arrangements of tables, trees, stalls and so on, each with its use, its ground and whether it leans on a wall; tools to lay them out |
 | `scenery.py` | finds room for an arrangement in the city, turned to the walls or paths around it |
-| `atlas.py`, `places.py` | the map for the player; `src/chart` draws it |
+| `atlas.py` | the map for the player; `src/chart` draws it |
 | `stream.py` | file format, read by `src/city/tile.ts` |
 
-What the data does not say is made up from chance that is the same on every run: colours and styles of roofs, which things stand in a garden, parked cars at kerbs.
-Names of streets, shops and people are not taken over. The result is under the ODbL, see `public/munich/README.md`.
+Names of streets, shops, stops and people are not taken over. The result is under the ODbL, see `public/munich/README.md`.

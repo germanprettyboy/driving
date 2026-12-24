@@ -2,6 +2,17 @@
 import numpy as np
 
 
+def whole(coords, closed=False):
+    """Points in whole px without those that end up on top of the one before."""
+    points = np.rint(coords).astype(np.int64)
+    if len(points) > 1:
+        keep = np.ones(len(points), dtype=bool)
+        keep[1:] = np.any(points[1:] != points[:-1], axis=1)
+        keep[0] = not closed or np.any(points[0] != points[-1])
+        points = points[keep]
+    return points
+
+
 class Stream:
     def __init__(self):
         self.parts = []
@@ -15,11 +26,7 @@ class Stream:
 
     def line(self, coords):
         """Points in whole px, the first one as it is, the others as steps."""
-        points = np.rint(coords).astype(np.int64)
-        if len(points) > 1:
-            keep = np.ones(len(points), dtype=bool)
-            keep[1:] = np.any(points[1:] != points[:-1], axis=1)
-            points = points[keep]
+        points = whole(coords)
         steps = np.diff(points, axis=0, prepend=np.zeros((1, 2), dtype=np.int64))
         self.parts.append(np.concatenate(([len(points)], steps.ravel())))
 

@@ -1,4 +1,4 @@
-import { CITIES, CITY_CREDIT, STEP } from './config.ts';
+import { CITIES, creditsOf, STEP } from './config.ts';
 import { Chart } from './chart/chart.ts';
 import { Guide } from './chart/guide.ts';
 import { CityPieces, SmallPieces } from './chart/pieces.ts';
@@ -89,7 +89,8 @@ export class Game {
     this.hud = new Hud(sprites);
     this.panel = new DamagePanel(sprites);
     this.stars = new Stars(sprites);
-    this.title = new TitleScreen(sprites, map.city ? CITY_CREDIT : '');
+    const credits = map.city ? creditsOf(map.id) : [];
+    this.title = new TitleScreen(sprites, credits);
     this.captured = new CapturedScreen(sprites);
     this.menu = new PauseMenu(sprites, [
       { label: () => 'resume', run: () => this.resume() },
@@ -162,7 +163,7 @@ export class Game {
     this.minimap = new Minimap(pieces, this.guide);
     this.chart = new Chart({
       world: this.world,
-      credit: map.city ? CITY_CREDIT : '',
+      credit: credits.join(', '),
       name: map.name,
       labels: link?.gazetteer.labels ?? [],
       close: () => this.closeMap(),

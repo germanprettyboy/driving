@@ -5,7 +5,7 @@ import { Motorist } from '../src/city/motorist.ts';
 import { likes, Route } from '../src/city/route.ts';
 import { readPack } from '../src/city/tile.ts';
 import type { CityWay } from '../src/city/ways.ts';
-import { CITIES, CITY_CREDIT, START_MAP } from '../src/config.ts';
+import { CITIES, creditsOf, START_MAP } from '../src/config.ts';
 import { createRng } from '../src/core/rng.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
 import { CATALOG, GARAGE, POLICE, trafficOf } from '../src/data.ts';
@@ -46,7 +46,11 @@ function ride(lab: CityLab, road: CityWay, seconds: number, watch: () => boolean
 describe('the city from map data', () => {
   it('is where the game starts and names its source', () => {
     expect(Object.keys(CITIES)).toContain(START_MAP);
-    expect(CITY_CREDIT).toContain('OpenStreetMap contributors');
+    for (const [id, survey] of [['munich', 'Bayerische Vermessungsverwaltung'], ['heidelberg', 'LGL-BW']]) {
+      const credits = creditsOf(id).join(' ');
+      for (const name of ['OpenStreetMap contributors', 'Overture', survey, 'GTFS.de']) expect(credits).toContain(name);
+      expect(readFileSync(`public/${id}/README.md`, 'utf8')).toContain(survey);
+    }
     for (const file of ['README.md', 'public/munich/README.md', 'public/heidelberg/README.md']) {
       const text = readFileSync(file, 'utf8');
       expect(text).toContain('OpenStreetMap');

@@ -33,7 +33,7 @@ import vines
 from area import BOTTOM, CACHE, CITY, LEFT, OUT, PACK, PIXELS, RIGHT, TILE, TOP, flat
 from houses import CANOPY, HOME, SEAM, TILES
 from network import NAMES, number
-from stream import Stream
+from stream import Stream, whole
 from streets import EMPTY, FLAT, ROUND, union
 
 SURFACES = ['grass', 'meadow', 'wheat', 'field', 'greens', 'gravel', 'dirt', 'sand', 'concrete', 'paving', 'setts', 'cobble', 'asphalt', 'pavement', 'water',
@@ -1551,10 +1551,12 @@ def write(pack):
             out = Stream()
 
             def rings(shape):
-                parts_ = [ring for part in polygons(shape) if part.area > 0.04 for ring in (part.exterior, *part.interiors)]
+                parts_ = [whole((shapely.get_coordinates(ring)[:-1] - origin) * PIXELS, True) for part in polygons(shape) if part.area > 0.04 for ring in (part.exterior, *part.interiors)]
+                # Slivers may be nothing but a line once they are drawn.
+                parts_ = [points for points in parts_ if len(points) > 2]
                 out.put(len(parts_))
-                for ring in parts_:
-                    out.line((shapely.get_coordinates(ring)[:-1] - origin) * PIXELS)
+                for points in parts_:
+                    out.line(points)
 
             found = sorted(shape_tree.query(rect, predicate='intersects'), key=lambda k: (pack.ground[k][0], k))
             pieces = [(pack.ground[k], clip(shapes[k], rect)) for k in found]
