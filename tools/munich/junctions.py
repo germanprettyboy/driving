@@ -1033,7 +1033,7 @@ def junctions(network, marks):
     free = loose.clean(network, loose.whole(network, free) + seen, fixed, [*zones, *told, *(ground for level, ground in wedges if level == 0)])
     free += [(style, shapely.get_coordinates(line).astype(np.float32)) for style, line in lines]
 
-    return dict(rows=kept, free=free, crossings=verdicts, red=shapes, zones=zones, stops=stops, zebras=marks['zebras'], stripes=stripes, lines=marks['lines'], wedges=wedges)
+    return dict(rows=kept, free=free, crossings=verdicts, red=shapes, zones=zones, stops=stops, zebras=marks['zebras'], stripes=stripes, lines=marks['lines'], wedges=wedges, open=list(loose.OPEN))
 
 
 def beside_red(free, red):

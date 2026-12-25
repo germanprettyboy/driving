@@ -47,6 +47,8 @@ ALIKE = 0.93
 ACROSS, NEXT, FEW = 0.35, 4.0, 3
 # Two lines at least so long and so far apart across a street are a crossing.
 CROSSING, APART = 5.0, (1.5, 6.0)
+# How many ends of loose lines lie in the open, and how many there are, for gate.py.
+OPEN = [0, 0]
 # Cosine of the angle up to which a bar runs along a street.
 SAME_WAY = 0.97
 WITHOUT_GAPS = ('centre_solid', 'lane_solid', 'edge', 'motorway_edge', 'motorway_left', 'rural_edge', 'cycle_solid')
@@ -272,13 +274,19 @@ def depths(roads, half, points):
     return result
 
 
-def lies_along(bar, roads):
-    """Whether a thick bar runs the same way as its street, where the lines of the rules are."""
-    middle, way = bar.interpolate(0.5, normalized=True), np.subtract(bar.coords[-1], bar.coords[0])
-    axis = roads.geometries[roads.nearest(middle)]
-    s = axis.project(middle)
-    c, d = (np.array(axis.interpolate(min(max(s + by, 0), axis.length)).coords[0]) for by in (-2, 2))
-    return abs(way @ (d - c)) > SAME_WAY * np.hypot(*way) * math.dist(c, d)
+def lies_along(bar, roads, half):
+    """Whether a thick bar runs the same way as a street on which it lies, where the lines of the rules are, and across none."""
+    middle, way, found = bar.interpolate(0.5, normalized=True), np.subtract(bar.coords[-1], bar.coords[0]), False
+    for k in roads.query(middle, predicate='dwithin', distance=12):
+        axis = roads.geometries[k]
+        if axis.distance(middle) <= half[k] + 1.0:
+            s = axis.project(middle)
+            c, d = (np.array(axis.interpolate(min(max(s + by, 0), axis.length)).coords[0]) for by in (-2, 2))
+            same = abs(way @ (d - c)) / max(np.hypot(*way) * math.dist(c, d), 1e-6)
+            if same < ACROSS:
+                return False
+            found |= same > SAME_WAY
+    return found
 
 
 def leans(bar, roads, half):
@@ -397,8 +405,9 @@ def clean(network, free, fixed, grounds):
     if bars:
         shapes = [shapely.LineString(np.asarray(rest[k][1], float)) for k in bars]
         beside = Counter(STRtree(shapes).query(shapes, predicate='dwithin', distance=NEXT)[0].tolist())
-        alone = {k for n, (k, bar) in enumerate(zip(bars, shapes)) if beside[n] <= FEW and leans(bar, roads, half) or lies_along(bar, roads)}
+        alone = {k for n, (k, bar) in enumerate(zip(bars, shapes)) if beside[n] <= FEW and leans(bar, roads, half) or lies_along(bar, roads, half)}
         tally['bars askew and alone'] = len(alone)
         rest = [item for k, item in enumerate(rest) if k not in alone]
     print('loose lines', usual, 'left', len(kept), dict(tally), 'ends in the open', int((~met).sum()), 'of', len(met), flush=True)
+    OPEN[:] = [int((~met).sum()), len(met)]
     return rest + [(style, shapely.get_coordinates(line).astype(np.float32)) for style, line in kept]
