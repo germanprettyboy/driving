@@ -78,8 +78,7 @@ export class Effects {
     actors.addChild(fleckLayer);
   }
 
-  /** `wet` is 1 on streets full of water. */
-  update(world: World, dt: number, wet = 0): void {
+  update(world: World, dt: number): void {
     this.clock += dt;
     this.fadeMarks();
     this.smokeDue += dt;
@@ -92,7 +91,6 @@ export class Effects {
       if (vehicle.damage.flats.includes(1)) this.grind(vehicle, world, puffNow);
       this.trackTyres(vehicle, vehicle.rear, -0.62, world, puffNow);
       this.trackTyres(vehicle, vehicle.front, 0.62, world, puffNow);
-      if (puffNow && wet > 0.25) this.spray(vehicle, world, wet);
     }
     if (steamNow) this.steamDue = 0;
     for (const fleck of this.flecks) this.moveFleck(fleck, dt);
@@ -150,10 +148,6 @@ export class Effects {
   /** Bare rims scratch the road, throw sparks and lose the rest of the rubber. */
   private grind(vehicle: Vehicle, world: World, sparksNow: boolean): void {
     const { body, damage } = vehicle;
-    if (body.span && !body.up) {
-      this.rims.delete(vehicle);
-      return;
-    }
     const speed = Math.hypot(body.vx, body.vy);
     const hard = world.surfaceAt(body.x, body.y).dust === null;
     const before = this.rims.get(vehicle);
@@ -212,11 +206,6 @@ export class Effects {
   /** `place` is where the axle sits, as share of half the length. */
   private trackTyres(vehicle: Vehicle, axle: Axle, place: number, world: World, puffNow: boolean): void {
     const { body } = vehicle;
-    // Nothing shows through a bridge.
-    if (body.span && !body.up) {
-      this.wheels.delete(axle);
-      return;
-    }
     const { skid } = axle;
     const dust = world.surfaceAt(body.x, body.y).dust;
     const speed = Math.hypot(body.vx, body.vy);
@@ -248,19 +237,6 @@ export class Effects {
       size: 0.45,
       growth: 0.9,
       drag: 2,
-    });
-  }
-
-  /** Tyres throw up water behind a fast car. */
-  private spray({ body }: Vehicle, world: World, wet: number): void {
-    const speed = Math.hypot(body.vx, body.vy);
-    const amount = Math.min((speed - 160) / 500, 1) * wet;
-    if (amount <= 0 || Math.random() > amount * 1.6 || (body.span && !body.up) || body.under || world.surfaceAt(body.x, body.y).dust) return;
-    const [cos, sin] = [Math.cos(body.angle), Math.sin(body.angle)];
-    const side = (Math.random() < 0.5 ? -1 : 1) * (body.halfWidth - 5);
-    const [x, y] = [body.x - cos * body.halfLength * 0.8 - sin * side, body.y - sin * body.halfLength * 0.8 + cos * side];
-    this.spawn(x, y, body.vx * 0.35 + (Math.random() - 0.5) * 70, body.vy * 0.35 + (Math.random() - 0.5) * 70, {
-      texture: this.puff, tint: '#c9d3df', alpha: 0.12 + amount * 0.2, life: 0.35 + Math.random() * 0.3, size: 0.5, growth: 1.1, drag: 2.5,
     });
   }
 

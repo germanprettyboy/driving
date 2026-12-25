@@ -19,9 +19,7 @@ import { load, TestTrack, wall } from './helpers.ts';
 
 const DEGREE = Math.PI / 180;
 const { cars } = GARAGE;
-const ids = GARAGE.fleet.filter(({ group }) => group !== 'Traffic').map(({ id }) => id);
-/** Vans, trucks and buses, one of each class. */
-const heavy = [...new Map(GARAGE.fleet.filter(({ group }) => group === 'Traffic').map((car) => [car.name, car.id])).values()];
+const ids = GARAGE.fleet.map(({ id }) => id);
 
 function slip(track: TestTrack): number {
   const { body } = track.vehicle;
@@ -85,22 +83,6 @@ describe('the hundred cars', () => {
     const { outline, width } = GARAGE.spec(id);
     const half = outline ? Math.max(...outline.map(({ y }) => y)) : width / 2;
     expect(track.vehicle.body.x).toBeLessThan(3000 - half + 0.5);
-  });
-
-  it.each(heavy)('%s, seen in traffic, gets going, takes a bend and stops', (id) => {
-    const { topKmh } = GARAGE.car(id);
-    const track = new TestTrack(id);
-    expect(track.until({ throttle: 1 }, () => track.kmh >= 50)).toBeLessThan(14);
-    let worst = 0;
-    track.run(2, { throttle: 0.2, steer: 1 }, () => {
-      worst = Math.max(worst, slip(track));
-    });
-    expect(worst).toBeLessThan(20 * DEGREE);
-    expect(track.vehicle.body.angle).toBeGreaterThan(30 * DEGREE);
-    expect(track.until({ brake: 1 }, () => track.kmh < 2)).toBeLessThan(4);
-    const fast = new TestTrack(id).run(60, { throttle: 1 });
-    expect(fast.kmh / topKmh).toBeGreaterThan(0.93);
-    expect(fast.kmh / topKmh).toBeLessThan(1.06);
   });
 
   it('have brakes that suit their kind', () => {

@@ -2,11 +2,8 @@ import type { RoofSpec } from './roofs.ts';
 import type { MarkingPlan } from '../markings/plan.ts';
 import type { MarkingSpec } from '../markings/spec.ts';
 import type { Point, Polygon } from '../physics/polygon.ts';
-import type { City } from '../city/city.ts';
-import type { Bridge } from './bridges.ts';
 import type { CrossSection } from './cross-section.ts';
 import type { Flare } from './flare.ts';
-import type { Mountain } from './mountains.ts';
 import type { GroundShape } from './ground.ts';
 import type { RoadPath } from './road-path.ts';
 import type { SurfaceGrid } from './surface-grid.ts';
@@ -20,8 +17,6 @@ export interface SurfaceSpec {
   /** How much it shakes a car, 0 to 1. */
   rough: number;
   dust: string | null;
-  /** Rises above everything: nobody drives on it or sees across. */
-  solid?: boolean;
 }
 
 export const ROAD_TAGS = [
@@ -95,7 +90,7 @@ export interface Catalog {
 export interface MapInfo {
   name: string;
   baseSurface: string;
-  /** Kinds of place, such as munich, separated by commas. Only roofs that suit one of them may be used. */
+  /** Kind of place, such as munich. Only roofs that suit it may be used. */
   region?: string;
 }
 
@@ -135,8 +130,6 @@ export interface Road {
   /** Width between the pavements, parking bays included. */
   width: number;
   pavement: number;
-  /** Leads over every Autobahn that it crosses. An Autobahn with it leads over all roads. */
-  bridge: boolean;
   /** False switches off everything painted on this road. */
   markings: boolean;
 }
@@ -239,11 +232,8 @@ export interface Building {
 }
 
 export interface Barrier {
-  /** A `cable` or `beam` hangs above the road and stops nobody. */
   kind: string;
   points: Point[];
-  /** On a bridge (1) or below one (-1, out of sight): in the way only there. */
-  level?: 1 | -1;
 }
 
 export interface PropPlacement {
@@ -251,8 +241,6 @@ export interface PropPlacement {
   x: number;
   y: number;
   angle: number;
-  /** Stands on a roof, where nobody can hit it. */
-  raised?: true;
 }
 
 export interface Spawn {
@@ -272,8 +260,6 @@ export interface GameMap {
   roads: Road[];
   junctions: Junction[];
   ramps: Ramp[];
-  bridges: Bridge[];
-  mountains: Mountain[];
   bays: Bays[];
   /** All roads and pavements, from the bottom up. */
   ground: GroundShape[];
@@ -284,8 +270,6 @@ export interface GameMap {
   vehicleSpawns: Spawn[];
   /** Fixed convex shapes that stop vehicles. */
   colliders: Polygon[];
-  surfaces: Pick<SurfaceGrid, 'at'>;
+  surfaces: SurfaceGrid;
   markings: MarkingPlan;
-  /** Only where the map is a city that loads piece by piece while one drives. Then most lists above stay empty. */
-  city?: City;
 }

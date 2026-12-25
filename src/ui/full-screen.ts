@@ -2,13 +2,8 @@ interface KeyboardLock {
   lock?: (keys: string[]) => Promise<void>;
 }
 
-/** Phones by Apple have none, and pages within pages may not be allowed to. */
-export function hasFullScreen(): boolean {
-  return document.fullscreenEnabled === true;
-}
-
 export function isFullScreen(): boolean {
-  return Boolean(document.fullscreenElement);
+  return document.fullscreenElement !== null;
 }
 
 /** Chrome lets the game keep Esc for its menu; other browsers leave full screen with it. */

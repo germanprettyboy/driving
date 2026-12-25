@@ -1,5 +1,5 @@
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
-import { onOtherLevel, type Body } from '../physics/body.ts';
+import type { Body } from '../physics/body.ts';
 import type { Physics } from '../physics/solver.ts';
 import type { Vehicle } from '../physics/vehicle.ts';
 import { Senses } from './senses.ts';
@@ -37,7 +37,7 @@ export class Capture {
   /** `police` are the bodies of cars that are still in action. */
   update({ body, damage }: Vehicle, police: readonly Body[], dt: number): void {
     if (this.step++ % 6 === 0) {
-      const beside = police.some((other) => !onOtherLevel(body, other) && Math.hypot(other.x - body.x, other.y - body.y) < BESIDE * M);
+      const beside = police.some(({ x, y }) => Math.hypot(x - body.x, y - body.y) < BESIDE * M);
       this.closed = beside && (damage.wear.power === 0 || this.isBlocked(body));
     }
     const speed = Math.hypot(body.vx, body.vy) / M;

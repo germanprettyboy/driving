@@ -1,6 +1,5 @@
 import { PIXELS_PER_METRE } from '../core/units.ts';
 import { signedArea, type Point } from './polygon.ts';
-import type { TrailerSpec } from './trailer.ts';
 
 /** Car for the player and for parked cars where a map names none. */
 export const DEFAULT_CAR = 'aal';
@@ -35,13 +34,6 @@ export interface Car {
   outline: Point[] | null;
   /** Where blue lights sit on the roof, in px in front of the middle; null for cars without. */
   beacon: number | null;
-  /** Picture that already faces right, for vehicles that are not in assets/cars. */
-  sprite?: string;
-  trailer?: TrailerSpec;
-  /** Doors of a bus on its right side, in px in front of the middle. */
-  doors?: readonly number[];
-  /** Whether light falls out of its windows at night. */
-  lit?: boolean;
 }
 
 type Row = Record<string, unknown>;

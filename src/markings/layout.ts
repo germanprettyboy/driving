@@ -1,6 +1,5 @@
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import { blockBeyond } from '../map/arms.ts';
-import { nearestRoad, type RoadSpot } from '../map/road-index.ts';
 import type { Arm, Bays, Corner, Junction, MarkingObject, Ramp, Road } from '../map/types.ts';
 import { layApproach, trafficLanes, type Approach } from './approach.ts';
 import { rampShape, type RampShape } from './ramp-shape.ts';
@@ -77,6 +76,26 @@ export interface Passage {
   open: ReadonlySet<1 | -1>;
   /** Range on each open side in which the edge line is interrupted, rounded corners included. */
   edges: Partial<Record<1 | -1, readonly [number, number]>>;
+}
+
+export interface RoadSpot {
+  road: Road;
+  s: number;
+  offset: number;
+}
+
+/** Road under or next to a point. */
+export function nearestRoad(roads: readonly Road[], x: number, y: number): RoadSpot | null {
+  let best: RoadSpot | null = null;
+  let nearest = Infinity;
+  for (const road of roads) {
+    const { s, offset } = road.path.project(x, y);
+    const distance = Math.abs(offset) - road.section.half;
+    if (distance >= nearest) continue;
+    nearest = distance;
+    best = { road, s, offset };
+  }
+  return best;
 }
 
 /** Works out where everything lies before anything is painted. */

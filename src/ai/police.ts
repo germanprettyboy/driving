@@ -13,8 +13,8 @@ import { Quarry } from './quarry.ts';
 import type { LevelRules, PoliceRules } from './rules.ts';
 import { Senses } from './senses.ts';
 import { createUnit, Squad, type Role, type Unit } from './squad.ts';
-import { Streets, type StreetGuide } from './streets.ts';
-import { MapTerrain, type Terrain } from './terrain.ts';
+import { Streets } from './streets.ts';
+import { Terrain } from './terrain.ts';
 import { TravelMap } from './travel-map.ts';
 import { Wanted } from './wanted.ts';
 
@@ -104,7 +104,7 @@ export class Police {
   private readonly town: Town;
   private readonly rules: PoliceRules;
   private readonly specs: ReadonlyMap<string, VehicleSpec>;
-  private readonly streets: StreetGuide;
+  private readonly streets: Streets;
   private readonly terrain: Terrain;
   private readonly chase: TravelMap;
   private readonly ambush: TravelMap;
@@ -123,8 +123,8 @@ export class Police {
     this.town = town;
     this.rules = rules;
     this.specs = specs;
-    this.streets = town.map.city?.ways ?? new Streets(town.map);
-    this.terrain = town.map.city?.terrain ?? new MapTerrain(town.map, catalog, town.vehicles.filter((vehicle) => vehicle !== town.player).map(({ body }) => body.shape));
+    this.streets = new Streets(town.map);
+    this.terrain = new Terrain(town.map, catalog, town.vehicles.filter((vehicle) => vehicle !== town.player).map(({ body }) => body.shape));
     this.chase = new TravelMap(this.terrain);
     this.ambush = new TravelMap(this.terrain);
     this.senses = new Senses(town.physics);
@@ -163,8 +163,6 @@ export class Police {
 
   /** A free place on the street in front of the police building nearest to a place, null if the map has none. */
   station(x: number, y: number): { x: number; y: number; angle: number } | null {
-    const { city } = this.town.map;
-    if (city) return city.station(x, y, (place) => this.isFree(place.x, place.y, 3 * M));
     const houses = this.town.map.buildings.filter(({ style }) => style.startsWith(STATION)).map(({ parts }) => {
       const points = parts.flat();
       const middle = (values: number[]): number => (Math.min(...values) + Math.max(...values)) / 2;
@@ -288,20 +286,16 @@ export class Police {
   }
 
   /** Each crew looks for the player a few times per second. */
-  private watch(prey: Body): void {
-    const { x, y } = prey;
-    // Nobody looks through the roof of a tunnel.
-    const inTube = this.town.map.city?.ground.isInTube(prey) ?? false;
+  private watch({ x, y }: Body): void {
     if (this.step % LOOKS === 0) {
       for (const unit of this.squad.units) {
         const { body } = unit.vehicle;
         const away = Math.hypot(x - body.x, y - body.y) / M;
         const turned = Math.abs(angleDelta(body.angle, Math.atan2(y - body.y, x - body.x)));
-        const clear = inTube ? body.under : this.terrain.sees(body.x, body.y, x, y);
-        unit.sees = unit.role !== 'wreck' && clear && away < (turned < 1.2 ? SIGHT : SIGHT_AROUND);
+        unit.sees = unit.role !== 'wreck' && away < (turned < 1.2 ? SIGHT : SIGHT_AROUND) && this.terrain.sees(body.x, body.y, x, y);
       }
     }
-    this.seen = (!inTube && this.helicopter.sees(x, y)) || this.squad.units.some(({ sees }) => sees);
+    this.seen = this.helicopter.sees(x, y) || this.squad.units.some(({ sees }) => sees);
   }
 
   private checkSpeed({ x, y, vx, vy }: Body, dt: number): void {
@@ -325,8 +319,7 @@ export class Police {
       const moved = (map: TravelMap, to: { x: number; y: number }): number => (map.goal ? Math.hypot(map.goal.x - to.x, map.goal.y - to.y) : Infinity);
       const seconds = clamp(70 / Math.max(quarry.speed, 1), AMBUSH_SECONDS, 9);
       const point = quarry.ahead(seconds);
-      const place = this.terrain.standing(quarry);
-      if (moved(chase, place) > 1.5 * M && (this.step % 2 === 0 || moved(ambush, point) < 6 * M)) chase.begin(place, MAP_REACH, quarry.offStreet > 1);
+      if (moved(chase, quarry) > 1.5 * M && (this.step % 2 === 0 || moved(ambush, point) < 6 * M)) chase.begin(quarry, MAP_REACH, quarry.offStreet > 1);
       else if (quarry.speed > 6 && moved(ambush, point) > 6 * M) {
         this.ambushIn = seconds;
         ambush.begin(point, MAP_REACH, quarry.offStreet > 1);
@@ -394,7 +387,7 @@ export class Police {
     const centre = hunting ? quarry : body;
     // Half of them come from where the player is heading.
     const ahead = hunting && quarry.speed > 8 && town.random() < 0.55;
-    for (let i = 0; i < 40 && streets.spots.length > 0; i++) {
+    for (let i = 0; i < 40; i++) {
       const { road, s, x, y } = streets.spots[Math.floor(town.random() * streets.spots.length)];
       const away = Math.hypot(x - centre.x, y - centre.y) / M;
       if (away > ARRIVE_WITHIN || Math.hypot(x - body.x, y - body.y) < OUT_OF_VIEW * M) continue;

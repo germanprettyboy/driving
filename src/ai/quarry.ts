@@ -1,6 +1,6 @@
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { Body } from '../physics/body.ts';
-import { STRAIGHT_ON, type StreetPoint, type StreetGuide } from './streets.ts';
+import { STRAIGHT_ON, type StreetPoint, type Streets } from './streets.ts';
 
 /** Seconds for which one still guesses right where somebody went who has just turned a corner. */
 const HUNCH = 1.2;
@@ -23,10 +23,6 @@ interface Sight {
   vx: number;
   vy: number;
   angle: number;
-  /** Where it is on a bridge, see `Body`. */
-  up: boolean;
-  span: boolean;
-  under: boolean;
 }
 
 /** What the police know about whom they hunt. It is late by a reaction time and may be out of date. */
@@ -36,9 +32,6 @@ export class Quarry implements Sight {
   vx = 0;
   vy = 0;
   angle = 0;
-  up = false;
-  span = false;
-  under = false;
   /** In m/s. */
   speed = 0;
   /** Seconds since anybody saw it. */
@@ -64,8 +57,8 @@ export class Quarry implements Sight {
     this.path = [];
   }
 
-  update({ x, y, vx, vy, angle, up, span, under }: Body, seen: boolean, reaction: number, streets: StreetGuide, dt: number): void {
-    this.past.push({ x, y, vx, vy, angle, up, span, under });
+  update({ x, y, vx, vy, angle }: Body, seen: boolean, reaction: number, streets: Streets, dt: number): void {
+    this.past.push({ x, y, vx, vy, angle });
     if (this.past.length > MEMORY) this.past.shift();
     this.age = seen ? 0 : this.age + dt;
     if (this.age <= HUNCH) {

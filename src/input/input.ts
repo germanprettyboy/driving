@@ -1,12 +1,10 @@
 import { clamp } from '../core/math.ts';
-import type { DriveInput, Vehicle } from '../physics/vehicle.ts';
-import { steerTowards } from './aim.ts';
+import type { DriveInput } from '../physics/vehicle.ts';
 import { readGamepad, type PadState } from './gamepad.ts';
 
 /** Things that happen once per key press. */
 export type Action =
-  | 'menu' | 'confirm' | 'up' | 'down' | 'debug' | 'reset' | 'mute' | 'enter' | 'map' | 'cars' | 'left' | 'right' | 'more' | 'less' | 'god' | 'random' | 'city'
-  | 'time' | 'weather' | 'look' | 'minimap';
+  | 'menu' | 'confirm' | 'up' | 'down' | 'debug' | 'reset' | 'mute' | 'enter' | 'map' | 'cars' | 'left' | 'right' | 'more' | 'less';
 
 /** Keys are physical positions, so WASD works on every keyboard layout. */
 const ACTION_KEYS: Record<string, Action> = {
@@ -23,13 +21,6 @@ const ACTION_KEYS: Record<string, Action> = {
   KeyN: 'mute',
   KeyE: 'enter',
   KeyM: 'map',
-  KeyG: 'god',
-  KeyX: 'random',
-  KeyL: 'city',
-  KeyH: 'time',
-  KeyJ: 'weather',
-  KeyB: 'look',
-  KeyV: 'minimap',
 };
 
 /** These go by what is printed on the key, because plus and minus lie elsewhere on every layout. The equals sign is an American plus without Shift. */
@@ -91,23 +82,15 @@ export class Input {
     }
   }
 
-  /** The right stick points to where `car` should go, everything else turns its wheels. */
-  drive(car?: Vehicle): DriveInput {
+  drive(): DriveInput {
     const on = (keys: readonly string[]): number => (keys.some((key) => this.held.has(key)) ? 1 : 0);
     const { pad } = this;
-    const turned = on(RIGHT) - on(LEFT) + (pad?.steer ?? 0);
-    const aim = pad?.aim ?? null;
     return {
-      steer: turned === 0 && aim !== null && car ? steerTowards(aim, car.body, car.gear < 0) : clamp(turned, -1, 1),
+      steer: clamp(on(RIGHT) - on(LEFT) + (pad?.steer ?? 0), -1, 1),
       throttle: Math.max(on(GAS), pad?.throttle ?? 0),
       brake: Math.max(on(BRAKE), pad?.brake ?? 0),
       handbrake: on(HANDBRAKE) === 1 || (pad?.handbrake ?? false),
     };
-  }
-
-  /** A click or a tap beside all buttons counts like any key. */
-  tap(): void {
-    this.anyKey = true;
   }
 
   /** Returns the actions since the last call. */

@@ -108,7 +108,6 @@ def _(m): m.box(0, 0, 24, 14, 'steel', 26); m.box(2, 2, 20, 10, 'stonel', 28); m
 def _(m): [(m.box(i * 15, 0, 14, 15, c, 22), m.ramp(i * 15 + 1, 7, 12, 7, 'glass', 23.5, 22.6, 'y', b=22)) for i, c in enumerate(('red', 'blue', 'white'))]
 @prop('street', 'drinking_fountain', 22, 22, 'drinking water fountain', **Lo(260))
 def _(m): m.cyl(11, 11, 11, 'greend', 18); m.cyl(11, 11, 8, 'water', 18.5); m.cyl(11, 11, 3, 'greend', 30); m.dome(11, 11, 3, 'gold', 30, 3); m.bar(11, 11, 17, 11, 1, 'gold', 26)
-# Finished by subway_stairs.py, which replaces this one.
 @prop('street', 'subway_stairs', 60, 110, 'stairs down to the underground', **F(8))
 def _(m):
     m.tray(0, 0, 60, 110, 'stonel', 18, 'black', 0, 5); [m.box(5, 5 + i * 9, 50, 9, mix('stone', 'black', i * .085), 1) for i in range(11)]; m.box(29, 5, 2, 100, 'steel', 16, 12); m.box(0, 105, 60, 5, 'blue', 26); m.pb(24, 105, 12, 4, 'white')
