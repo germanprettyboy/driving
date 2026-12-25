@@ -116,6 +116,7 @@ export class Minimap {
       pen.lineWidth = 0.6;
       pen.stroke();
     };
+    for (const train of world.trains?.known ?? []) if (train.isAbove) dot(spot(train), 2, '#c4383f');
     for (const { bodies } of world.trams?.trams ?? []) dot(spot(bodies[0]), 1.6, '#e8b23a');
     const { police } = world;
     if (police && police.level > 0) for (const { vehicle } of police.squad.units) dot(spot(vehicle.body), 2.2, (seconds + vehicle.body.x) % 0.7 < 0.35 ? '#2f6fe0' : '#e0402f');

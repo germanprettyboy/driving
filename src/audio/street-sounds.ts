@@ -2,9 +2,12 @@ import { clamp } from '../core/math.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { World } from '../sim/world.ts';
 
-/** Trams and other people's cars are heard up to this many m. */
+/** Trams, trains and other people's cars are heard up to this many m. */
 const TRAM_EARSHOT = 95;
+const TRAIN_EARSHOT = 170;
 const CAR_EARSHOT = 38;
+/** Metres between the gaps in the rails that give the beat of a train. */
+const RAIL = 24;
 
 export interface TramVoice {
   /** Hum of the motors: Hz and volume. */
@@ -23,6 +26,29 @@ export function tramVoice({ trams, player: { body } }: World): TramVoice | null 
     if (near <= 0 || (best && best.volume > near * near)) continue;
     const loud = near * near;
     best = { hum: 62 + speed * 21, volume: loud * clamp(speed / 6, 0.12, 1) * 0.2, squeal: loud * squeal * 0.16, side: clamp((x - body.x) / M / 40, -0.85, 0.85) };
+  }
+  return best;
+}
+
+export interface TrainVoice {
+  /** Roar of the wheels and how bright it is, 0 to 1. */
+  volume: number;
+  pace: number;
+  /** Beats of the wheels per second. */
+  beat: number;
+  side: number;
+}
+
+/** The loudest train, or silence. What counts is its nearest car: a long train takes a while to pass. */
+export function trainVoice({ trains, player: { body } }: World): TrainVoice | null {
+  let best: TrainVoice | null = null;
+  for (const train of trains?.trains ?? []) {
+    if (train.speed < 0.5) continue;
+    const near = 1 - Math.max(train.distance(body.x, body.y), 0) / TRAIN_EARSHOT;
+    const pace = clamp(train.speed / 40, 0, 1);
+    const volume = near > 0 ? near ** 2.4 * (0.12 + 0.88 * Math.sqrt(pace)) * 0.5 : 0;
+    if (volume <= (best?.volume ?? 0)) continue;
+    best = { volume, pace, beat: clamp(train.speed / RAIL, 0.2, 3.5), side: clamp((train.x - body.x) / M / 60, -0.85, 0.85) };
   }
   return best;
 }

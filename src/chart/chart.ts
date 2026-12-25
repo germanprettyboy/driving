@@ -409,7 +409,10 @@ export class Chart {
       pen.stroke();
     };
     if (this.purpose === 'look') {
-      if (this.metres < 8) for (const { bodies } of world.trams?.trams ?? []) dot(this.spot(bodies[0]), 4, '#c4383f');
+      if (this.metres < 8) {
+        for (const train of world.trains?.known ?? []) if (train.isAbove) dot(this.spot(train), 5, '#c4383f');
+        for (const { bodies } of world.trams?.trams ?? []) dot(this.spot(bodies[0]), 4, '#e8b23a');
+      }
       if (world.police && world.police.level > 0) {
         for (const { vehicle } of world.police.squad.units) dot(this.spot(vehicle.body), 5, seconds % 0.7 < 0.35 ? '#2f6fe0' : '#e0402f');
       }

@@ -11,6 +11,7 @@ import { riseAt, SlopeSense } from './hills.ts';
 import type { CityIndex } from './tile.ts';
 import { Rails } from './rails.ts';
 import type { Timetable } from './timetable.ts';
+import type { TrainPlan } from './train-plan.ts';
 import { CityWays } from './ways.ts';
 
 /** Tiles this close to the player are loaded, and dropped again beyond the second distance. */
@@ -44,6 +45,8 @@ export interface CityOptions {
   fleet: readonly TrafficCar[];
   /** When which tram goes where; null for a city without any. */
   timetable: Timetable | null;
+  /** The same for trains. */
+  trains?: TrainPlan | null;
 }
 
 /** A whole city of which only the surroundings of the player exist. Somebody else brings the tiles, see `link.ts`. */
@@ -62,16 +65,18 @@ export class City {
   private readonly catalog: Catalog;
   readonly fleet: readonly TrafficCar[];
   readonly timetable: Timetable | null;
+  readonly trains: TrainPlan | null;
   private readonly chunks = new Map<number, Chunk>();
   private strays: Body[] = [];
   private place = '';
   private due: { column: number; row: number; away: number }[] = [];
 
-  constructor({ index, catalog, fleet, timetable }: CityOptions) {
+  constructor({ index, catalog, fleet, timetable, trains = null }: CityOptions) {
     this.index = index;
     this.catalog = catalog;
     this.fleet = fleet;
     this.timetable = timetable;
+    this.trains = trains;
     this.size = index.tile * M;
     this.columns = (index.right - index.left) / index.tile;
     this.rows = (index.bottom - index.top) / index.tile;

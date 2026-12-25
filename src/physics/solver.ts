@@ -240,11 +240,17 @@ export class Physics {
   /** Moves every body by one step and returns what hit what. */
   step(bodies: readonly Body[], dt: number): Impact[] {
     let fastest = 0;
+    let ghosts = 0;
     const awake: Body[] = [];
     for (const body of bodies) {
       body.previousX = body.x;
       body.previousY = body.y;
       body.previousAngle = body.angle;
+      if (body.ghost) {
+        this.idle.remove(body);
+        ghosts++;
+        continue;
+      }
       if (body.resting || body.inverseMass === 0) {
         if (!this.idle.has(body)) this.idle.insert(body, body.shape);
         continue;
@@ -254,9 +260,9 @@ export class Physics {
       fastest = Math.max(fastest, Math.hypot(body.vx, body.vy));
     }
     // Something was taken out of the world while it rested.
-    if (this.idle.size + awake.length > bodies.length) {
+    if (this.idle.size + awake.length + ghosts > bodies.length) {
       this.idle.clear();
-      for (const body of bodies) if (body.resting || body.inverseMass === 0) this.idle.insert(body, body.shape);
+      for (const body of bodies) if (!body.ghost && (body.resting || body.inverseMass === 0)) this.idle.insert(body, body.shape);
     }
     const pieces = clamp(Math.ceil((fastest * dt) / LONGEST_MOVE), 1, MOST_PIECES);
     const impacts: Impact[] = [];

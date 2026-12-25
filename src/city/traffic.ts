@@ -13,7 +13,7 @@ import { Motorist } from './motorist.ts';
 import { waitForTram } from './rail-sense.ts';
 import { freight, rush } from './rush.ts';
 import { lanesOf, likes, Route, type Crossing, type Join } from './route.ts';
-import type { Outlook } from './trams.ts';
+import type { Outlook } from './on-rails.ts';
 import type { CityWay } from './ways.ts';
 
 /** Nobody appears or vanishes closer to the player than this, in m, and nobody is kept further away than the second number. */
@@ -94,7 +94,9 @@ export class Traffic {
         motorist.index -= route.prune(motorist.index);
       }
     }
-    const outlooks = this.outlooks = (this.world.trams?.trams ?? []).flatMap((tram) => tram.outlook() ?? []);
+    // Trains that are too far away to be real close the level crossings already.
+    const { trams, trains } = this.world;
+    const outlooks = this.outlooks = [...(trams?.trams ?? []), ...(trains?.known ?? [])].flatMap((one) => one.outlook() ?? []);
     for (const motorist of this.motorists) {
       if (!motorist.gone && motorist.shock === 0) {
         this.follow(motorist);

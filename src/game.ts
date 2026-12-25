@@ -154,8 +154,10 @@ export class Game {
         ? [{
             label: () => `traffic: ${this.world.traffic?.enabled ? 'on' : 'off'}`,
             run: () => {
-              const { traffic, trams } = this.world;
-              if (traffic && trams) trams.enabled = traffic.enabled = !traffic.enabled;
+              const { traffic, trams, trains } = this.world;
+              if (!traffic) return;
+              traffic.enabled = !traffic.enabled;
+              for (const rails of [trams, trains]) if (rails) rails.enabled = traffic.enabled;
             },
           }]
         : []),
@@ -258,10 +260,9 @@ export class Game {
     // After a jump across the city the world stands still until the place is there.
     const isThere = this.link?.city.isReady(body.x, body.y) ?? true;
     if (this.arriving && isThere) this.arrive();
-    // Trams follow the timetable of the hour that the clock of the game shows, and everybody else goes to work and home.
-    const { trams, traffic } = this.world;
-    if (trams) trams.hour = this.day.hour;
-    if (traffic) traffic.hour = this.day.hour;
+    // Trams and trains follow the timetable of the hour that the clock of the game shows, and everybody else goes to work and home.
+    const { trams, trains, traffic } = this.world;
+    for (const part of [trams, trains, traffic]) if (part) part.hour = this.day.hour;
     if (driving && isThere) {
       const controls = this.input.drive(this.world.player);
       for (let steps = this.clock.advance(dt); steps > 0; steps--) this.world.step(controls, STEP);

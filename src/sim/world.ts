@@ -11,6 +11,8 @@ import { applyGroundDrag, Physics, type Impact } from '../physics/solver.ts';
 import type { VehicleSpec } from '../physics/vehicle-spec.ts';
 import { createVehicle, driveVehicle, NO_INPUT, settleVehicle, type DriveInput, type Ground, type Vehicle } from '../physics/vehicle.ts';
 import { Traffic } from '../city/traffic.ts';
+import type { OnRails } from '../city/on-rails.ts';
+import { Trains } from '../city/trains.ts';
 import { Trams } from '../city/trams.ts';
 import { Driver } from './driver.ts';
 import { EdgeLines } from './edge-lines.ts';
@@ -75,7 +77,14 @@ export interface BellEvent {
   y: number;
 }
 
-export type SimEvent = CrashEvent | HurtEvent | DeathEvent | PunctureEvent | HornEvent | BellEvent;
+/** The driver of a train warns somebody on the rails. */
+export interface WhistleEvent {
+  type: 'whistle';
+  x: number;
+  y: number;
+}
+
+export type SimEvent = CrashEvent | HurtEvent | DeathEvent | PunctureEvent | HornEvent | BellEvent | WhistleEvent;
 
 /** Softest hit worth a sound, in px/s. */
 const CRASH_THRESHOLD = 55;
@@ -100,9 +109,10 @@ export class World {
   readonly driver = new Driver();
   /** Null where a world has none, such as in most tests. */
   readonly police: Police | null;
-  /** Everyday cars and trams; null on maps without them. */
+  /** Everyday cars, trams and trains; null on maps without them. */
   readonly traffic: Traffic | null = null;
   readonly trams: Trams | null = null;
+  readonly trains: Trains | null = null;
   /** Goes up whenever a vehicle or a loose thing appears or disappears. */
   fleetVersion = 0;
   readonly random: Rng;
@@ -141,7 +151,13 @@ export class World {
     if (map.city) {
       this.traffic = new Traffic(this, map.city, seed * 5);
       if (map.city.timetable) this.trams = new Trams(this, map.city, map.city.timetable, seed * 11);
+      if (map.city.trains) this.trains = new Trains(this, map.city, map.city.trains, seed * 13);
     }
+  }
+
+  /** Everything on rails that is part of the world. */
+  get onRails(): readonly OnRails[] {
+    return [...(this.trams?.trams ?? []), ...(this.trains?.trains ?? [])];
   }
 
   addVehicle(spec: VehicleSpec, x: number, y: number, angle: number): Vehicle {
@@ -253,6 +269,7 @@ export class World {
     this.police?.update(dt);
     this.traffic?.update(dt);
     this.trams?.update(dt);
+    this.trains?.update(dt);
     const own = this.driver.dead ? NO_INPUT : input;
     for (const vehicle of this.vehicles) {
       const controls = vehicle === this.player ? own : this.police?.controls.get(vehicle) ?? this.traffic?.controls.get(vehicle);
@@ -284,6 +301,7 @@ export class World {
       });
     }
     this.trams?.after(dt);
+    this.trains?.after();
     this.rumble = this.wheelsOf(this.player.body).some(({ x, y }) => this.edgeLines.touches(x, y));
   }
 

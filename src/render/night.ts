@@ -1,5 +1,6 @@
 import { Container, Mesh, MeshGeometry, Sprite, type Texture } from 'pixi.js';
 import type { City } from '../city/city.ts';
+import type { OnRails } from '../city/on-rails.ts';
 import { LIGHT, LIGHT_CELL, LIGHT_SIZE } from '../city/lights.ts';
 import { noise } from '../city/canvas.ts';
 import { lerp, lerpAngle } from '../core/math.ts';
@@ -172,7 +173,7 @@ export class NightLights {
       this.place(world.map.city ?? null, inside, sky, minX, minY, maxX, maxY);
       if (!inside) this.things(world, dark, isNear);
       for (const vehicle of world.vehicles) if (isNear(vehicle.body.x, vehicle.body.y, vehicle === world.player ? Infinity : OTHERS_REACH)) this.vehicle(world, vehicle, sky, inside, glow, blend);
-      for (const { bodies } of world.trams?.trams ?? []) this.tram(world, bodies, inside, glow, blend, isNear);
+      for (const one of world.onRails) this.rails(world, one, inside, glow, blend, isNear);
       signals?.eachLit((x, y, light) => this.pool.add(this.art.spot, x, y, 78, SIGNALS[light], 0.85 * glow));
       this.helicopter(world, dark, blend);
       this.flash(world, dt, glow);
@@ -332,18 +333,23 @@ export class NightLights {
     }
   }
 
-  /** Light falls out of its windows on both sides, and one lamp shines ahead. */
-  private tram(world: World, bodies: readonly Body[], inside: boolean, glow: number, blend: number, isNear: (x: number, y: number, margin: number) => boolean): void {
+  /** Light falls out of the windows of a tram or a train on both sides, one lamp shines ahead, and red ones at the end. */
+  private rails(world: World, { bodies, turned, shown }: OnRails, inside: boolean, glow: number, blend: number, isNear: (x: number, y: number, margin: number) => boolean): void {
+    const [first, last] = turned ? [bodies.length - 1, 0] : [0, bodies.length - 1];
     bodies.forEach((body, i) => {
-      if (!isNear(body.x, body.y, OTHERS_REACH) || (world.map.city?.ground.isInTube(body) ?? false) !== inside) return;
+      if (!isNear(body.x, body.y, OTHERS_REACH) || shown?.[i].length === 0 || (world.map.city?.ground.isInTube(body) ?? false) !== inside) return;
       const { x, y, angle } = between(body, blend);
       const view = this.pool.add(this.art.spot, x, y, 1, TRAM, 0.75 * glow);
       view.scale.set((body.halfLength * 2.7) / view.texture.width, (body.halfWidth * 2 + 130) / view.texture.height);
       view.rotation = angle;
-      if (i > 0) return;
-      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      const heading = turned ? angle + Math.PI : angle;
+      const [cos, sin] = [Math.cos(heading), Math.sin(heading)];
+      if (i === last) {
+        for (const side of [-0.6, 0.6]) this.pool.add(this.art.spot, x - cos * body.halfLength - sin * side * body.halfWidth, y - sin * body.halfLength + cos * side * body.halfWidth, 48, TAIL, 0.62 * glow);
+      }
+      if (i !== first) return;
       const [lx, ly] = [x + cos * (body.halfLength - 3), y + sin * (body.halfLength - 3)];
-      this.cone('other').shine(lx, ly, angle, OTHERS_REACH, 0.95 * glow, this.inTheWay(world, body, x + cos * 260, y + sin * 260, 320));
+      this.cone('other').shine(lx, ly, heading, OTHERS_REACH, 0.95 * glow, this.inTheWay(world, body, x + cos * 260, y + sin * 260, 320));
     });
   }
 

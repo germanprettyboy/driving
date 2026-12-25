@@ -32,6 +32,8 @@ export interface Body {
   under: boolean;
   /** Runs on rails, so that no wall stops it. */
   railed: boolean;
+  /** Nothing meets it and nobody finds it, as it is in a tunnel of its own. */
+  ghost: boolean;
   /** Corners seen from the middle of the body, x forward and y to the right. */
   outline: readonly Point[];
   /** The same corners where they are right now. */
@@ -81,6 +83,7 @@ export function createBody(options: BodyOptions): Body {
     span: false,
     under: false,
     railed: false,
+    ghost: false,
     outline,
     shape: createPolygon(outline),
   };

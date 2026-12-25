@@ -1,6 +1,6 @@
 import { clamp } from '../core/math.ts';
 import type { EngineVoice } from './engine-voice.ts';
-import type { TramVoice } from './street-sounds.ts';
+import type { TrainVoice, TramVoice } from './street-sounds.ts';
 import { SIREN_VOICES, type SirenVoice } from './sirens.ts';
 
 /** Distance between the ribs of an edge line, in px. */
@@ -35,6 +35,10 @@ export class Rig {
   private readonly squealTone: BiquadFilterNode;
   private readonly squealVolume: GainNode;
   private readonly tramSide: StereoPannerNode;
+  private readonly roarTone: BiquadFilterNode;
+  private readonly roarVolume: GainNode;
+  private readonly roarBeat: OscillatorNode;
+  private readonly roarSide: StereoPannerNode;
   private readonly murmurTone: BiquadFilterNode;
   private readonly murmurVolume: GainNode;
   private readonly rainVolume: GainNode;
@@ -100,6 +104,16 @@ export class Rig {
     this.squealTone = this.filter('bandpass', 26);
     this.squealTone.frequency.value = 2350;
     this.squealVolume = this.loopNoise(this.squealTone, this.tramSide);
+    // A train: the roar of its wheels, which swells with every joint of the rails.
+    this.roarSide = context.createStereoPanner();
+    this.roarSide.connect(this.master);
+    const swell = this.gain(0.72);
+    swell.connect(this.roarSide);
+    const thump = this.gain(0.28);
+    this.roarBeat = this.oscillator('sawtooth', thump);
+    thump.connect(swell.gain);
+    this.roarTone = this.filter('lowpass', 1.1);
+    this.roarVolume = this.loopNoise(this.roarTone, swell);
     this.murmurTone = this.filter('lowpass', 0.7);
     this.murmurVolume = this.loopNoise(this.murmurTone);
     const rain = this.filter('bandpass', 0.35);
@@ -134,7 +148,7 @@ export class Rig {
 
   silence(): void {
     const loops = [this.engineVolume, this.motorVolume, this.breathVolume, this.screechVolume, this.roadVolume, this.windVolume, this.rumbleVolume,
-      this.rotorVolume, this.humVolume, this.squealVolume, this.murmurVolume, this.rainVolume, ...this.sirens.map(({ volume }) => volume)];
+      this.rotorVolume, this.humVolume, this.squealVolume, this.roarVolume, this.murmurVolume, this.rainVolume, ...this.sirens.map(({ volume }) => volume)];
     for (const { gain } of loops) this.glide(gain, 0, 0.04);
   }
 
@@ -196,6 +210,14 @@ export class Rig {
     this.glide(this.tramSide.pan, voice.side, 0.1);
   }
 
+  setTrain(voice: TrainVoice | null): void {
+    this.glide(this.roarVolume.gain, voice?.volume ?? 0, 0.12);
+    if (!voice) return;
+    this.glide(this.roarTone.frequency, 170 + voice.pace * 1500 * (0.35 + voice.volume), 0.15);
+    this.glide(this.roarBeat.frequency, voice.beat, 0.2);
+    this.glide(this.roarSide.pan, voice.side, 0.15);
+  }
+
   /** Other people's cars. */
   setMurmur(volume: number, speed: number): void {
     this.glide(this.murmurVolume.gain, volume, 0.12);
@@ -230,6 +252,32 @@ export class Rig {
       reed.stop(now + length + 0.06);
     }
     tone.connect(volume).connect(pan).connect(this.master);
+  }
+
+  /** The horns on the roof of a train, the high one first. */
+  whistle(near: number, side: number): void {
+    const pan = this.context.createStereoPanner();
+    pan.pan.value = side;
+    const tone = this.filter('lowpass', 1);
+    tone.frequency.value = 700 + near * 2600;
+    tone.connect(pan).connect(this.master);
+    for (const [pitch, after, seconds] of [[660, 0, 0.62], [370, 0.6, 0.85]]) {
+      const now = this.context.currentTime + after;
+      const volume = this.context.createGain();
+      volume.gain.setValueAtTime(0.0001, now);
+      volume.gain.linearRampToValueAtTime(near * 0.17, now + 0.05);
+      volume.gain.setValueAtTime(near * 0.17, now + seconds - 0.08);
+      volume.gain.linearRampToValueAtTime(0.0001, now + seconds);
+      volume.connect(tone);
+      for (const overtone of [1, 2.01, 3.02]) {
+        const reed = this.context.createOscillator();
+        reed.type = overtone === 1 ? 'sawtooth' : 'triangle';
+        reed.frequency.value = pitch * overtone;
+        reed.connect(volume);
+        reed.start(now);
+        reed.stop(now + seconds);
+      }
+    }
   }
 
   /** The bell under a tram: two strokes on bronze. */

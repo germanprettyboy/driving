@@ -1,7 +1,7 @@
 import { angleDelta, clamp } from '../core/math.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { Motorist } from './motorist.ts';
-import type { Outlook } from './trams.ts';
+import type { Outlook } from './on-rails.ts';
 
 /** Room between a car and a tram that passes: beside each other, as trams swing out in bends, and where their ways cross. */
 const BESIDE = 0.3 * M;
@@ -99,7 +99,7 @@ export function waitForTram(motorist: Motorist, outlooks: readonly Outlook[]): n
       const queue = leader !== null && leader.speed < 2 && !along && leader.gap * M + nose < leave + body.halfLength * 2 + M;
       const needed = along ? seconds(enter - start + body.halfLength) + AHEAD : seconds(leave - start + body.halfLength + M) + EARLY;
       if (!follows && (queue || needed > soonest)) {
-        const stop = enter - CLEAR * M;
+        const stop = enter - (CLEAR + (outlook.clear ?? 0)) * M;
         const room = motorist.to(stop);
         // Too late to stop: across before the tram if that works out, otherwise the brakes do what they can.
         const stands = motorist.rail !== null && speed < 1.5;

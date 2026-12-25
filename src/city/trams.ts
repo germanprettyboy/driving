@@ -7,6 +7,7 @@ import type { Point } from '../physics/polygon.ts';
 import type { World } from '../sim/world.ts';
 import { FLAG } from './build.ts';
 import type { City } from './city.ts';
+import { sideOfPlatform, type OnRails, type Outlook } from './on-rails.ts';
 import { Line, TIGHT, type Single } from './rails.ts';
 import type { Timetable, Underway } from './timetable.ts';
 import type { TramKind } from './tram-kinds.ts';
@@ -52,22 +53,7 @@ const FARTHEST = 95;
 /** Seconds ahead for which a tram reckons with cars that are about to cross. */
 const CAUTION = 1.5;
 
-/** What platforms are made of. */
-const PLATFORM: ReadonlySet<string> = new Set(['pavement', 'paving', 'concrete']);
-
-/** Where a tram is and where it will be: `s` from its nose in px, `after` in seconds until the nose is there at the earliest. */
-export interface Outlook {
-  points: { x: number; y: number; s: number; after: number }[];
-  raised: boolean;
-  length: number;
-  width: number;
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-}
-
-export class Tram {
+export class Tram implements OnRails {
   readonly kind: TramKind;
   readonly bodies: Body[];
   readonly line: Line;
@@ -83,6 +69,8 @@ export class Tram {
   /** How far the doors are open, 0 to 1, and on which side: 1 is the right one. */
   doors = 0;
   side: 1 | -1 = 1;
+  /** Its first part is always in front: at the end of the line it becomes another tram. */
+  readonly turned = false;
   /** The driver has reached the other cab: from here it goes back. */
   turns = false;
   blocked = 0;
@@ -231,7 +219,8 @@ export class Tram {
           // Early ones wait, but only where a trip begins do they wait for long.
           this.pause = stop.rests ? left : isStop ? Math.max(DWELL + world.random() * 5, stop.first && !this.hurries ? left : Math.min(left, 40)) : CHANGE;
           this.speed = 0;
-          this.side = this.platformSide(world);
+          // Trams with two cabs have doors on both sides, all others on the right.
+          this.side = this.kind.cabs === 1 ? 1 : sideOfPlatform(world, this.bodies);
           // Whoever stands for long needs no way ahead.
           if (stop.rests || stop.first) this.granted = this.s;
         }
@@ -260,20 +249,6 @@ export class Tram {
     this.braking = next < this.speed - 1e-4;
     this.squeal = clamp(turn * 2.2 - 0.45, 0, 1) * clamp(this.speed / 5, 0, 1);
     this.push(next, dt);
-  }
-
-  /** Trams with two cabs have doors on both sides, all others on the right. */
-  private platformSide(world: World): 1 | -1 {
-    const ground = world.map.city?.ground;
-    if (this.kind.cabs === 1 || !ground) return 1;
-    let sum = 0;
-    for (const { x, y, angle } of this.bodies) {
-      for (const side of [1, -1]) {
-        const off = side * (this.kind.width / 2 + 1.2 * M);
-        if (PLATFORM.has(ground.at(x - Math.sin(angle) * off, y + Math.cos(angle) * off))) sum += side;
-      }
-    }
-    return sum < 0 ? -1 : 1;
   }
 
   /** What the solver left of the speed; then everything back onto the rails. */

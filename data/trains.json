@@ -1,5 +1,5 @@
 {
-  "about": "Trains of the two cities. Lengths over the couplings in m, widths in m, masses in t, from the data sheets of the real vehicles (see docs/real-cities.md); no names of theirs. `units` are what is never taken apart: `parts` from front to back; `shared` ones stand on the same bogie as their neighbour; `cabs` lie at both ends if not told otherwise; `arms` are the parts with a pantograph, `doors` those on each side of every part. `trains` couple units, for peak hours, the rest of the day and the night. Which train runs on a line is known in general only, not for every single trip.",
+  "about": "Trains of the two cities. Lengths over the couplings in m, widths in m, masses in t, from the data sheets of the real vehicles (see docs/real-cities.md); no names of theirs. `units` are what is never taken apart: `parts` from front to back; `shared` ones stand on the same bogie as their neighbour; `cabs` lie at both ends if not told otherwise; `arms` are the parts with a pantograph, `doors` those on each side of every part, `roof` what one sees from above. `trains` couple units, for peak hours, the rest of the day and the night. Which train runs on a line is known in general only, not for every single trip.",
   "units": {
     "suburban": { "livery": "red", "width": 3.02, "mass": 105, "nose": "round", "shared": true, "parts": [18.24, 15.46, 15.46, 18.24], "doors": 3, "arms": [1] },
     "suburban-slim": { "livery": "red", "width": 2.84, "mass": 114, "nose": "round", "shared": true, "parts": [18.3, 15.45, 15.45, 18.3], "doors": 2, "arms": [2] },
@@ -12,18 +12,18 @@
     "diesel-short": { "livery": "crimson", "width": 2.75, "mass": 68, "nose": "round", "shared": true, "parts": [20.9, 20.91], "doors": 1, "arms": [] },
     "engine": { "livery": "crimson", "width": 3.01, "mass": 87, "nose": "flat", "parts": [18.98], "doors": 0, "arms": [0] },
     "engine-dark": { "livery": "ruby", "width": 3.01, "mass": 88, "nose": "flat", "parts": [19.28], "doors": 0, "arms": [0] },
-    "deck": { "livery": "crimson", "width": 2.78, "mass": 50, "nose": "none", "cabs": "none", "parts": [26.8], "doors": 2, "arms": [] },
-    "deck-cab": { "livery": "crimson", "width": 2.78, "mass": 52, "nose": "flat", "cabs": "rear", "parts": [27.27], "doors": 2, "arms": [] },
-    "coach": { "livery": "pearl", "width": 2.83, "mass": 44, "nose": "none", "cabs": "none", "parts": [26.4], "doors": 2, "arms": [] },
-    "coach-cab": { "livery": "pearl", "width": 2.83, "mass": 46, "nose": "flat", "cabs": "rear", "parts": [26.4], "doors": 1, "arms": [] },
-    "coach-dark": { "livery": "ruby", "width": 2.83, "mass": 48, "nose": "none", "cabs": "none", "parts": [26.5], "doors": 2, "arms": [] },
-    "coach-dark-cab": { "livery": "ruby", "width": 2.83, "mass": 50, "nose": "flat", "cabs": "rear", "parts": [26.9], "doors": 1, "arms": [] },
-    "express": { "livery": "express", "width": 2.95, "mass": 409, "nose": "sharp", "parts": [25.84, 24.86, 24.86, 24.86, 24.86, 24.86, 24.86, 25.84], "doors": 2, "arms": [1, 6] },
-    "express-tilting": { "livery": "express", "width": 2.85, "mass": 368, "nose": "sharp", "parts": [27.45, 25.9, 25.9, 25.9, 25.9, 25.9, 27.45], "doors": 2, "arms": [2, 4] },
-    "express-long": { "livery": "express", "width": 2.85, "mass": 670, "nose": "sharp", "parts": [29.25, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 29.25], "doors": 2, "arms": [3, 8] },
-    "express-seven": { "livery": "express", "width": 2.85, "mass": 392, "nose": "sharp", "parts": [29.1, 28.76, 28.76, 28.76, 28.76, 28.76, 29.1], "doors": 2, "arms": [2, 4] },
-    "underground": { "livery": "blue", "width": 2.9, "mass": 164, "nose": "flat", "parts": [19.1, 18.98, 18.98, 18.98, 18.98, 18.98], "cabs": "both", "doors": 3, "arms": [] },
-    "underground-pair": { "livery": "blue", "width": 2.9, "mass": 53, "nose": "flat", "parts": [18.57, 18.58], "doors": 3, "arms": [] }
+    "deck": { "roof": "smooth", "livery": "crimson", "width": 2.78, "mass": 50, "nose": "none", "cabs": "none", "parts": [26.8], "doors": 2, "arms": [] },
+    "deck-cab": { "roof": "smooth", "livery": "crimson", "width": 2.78, "mass": 52, "nose": "flat", "cabs": "rear", "parts": [27.27], "doors": 2, "arms": [] },
+    "coach": { "roof": "ribbed", "livery": "pearl", "width": 2.83, "mass": 44, "nose": "none", "cabs": "none", "parts": [26.4], "doors": 2, "arms": [] },
+    "coach-cab": { "roof": "ribbed", "livery": "pearl", "width": 2.83, "mass": 46, "nose": "flat", "cabs": "rear", "parts": [26.4], "doors": 1, "arms": [] },
+    "coach-dark": { "roof": "ribbed", "livery": "ruby", "width": 2.83, "mass": 48, "nose": "none", "cabs": "none", "parts": [26.5], "doors": 2, "arms": [] },
+    "coach-dark-cab": { "roof": "ribbed", "livery": "ruby", "width": 2.83, "mass": 50, "nose": "flat", "cabs": "rear", "parts": [26.9], "doors": 1, "arms": [] },
+    "express": { "roof": "smooth", "livery": "express", "width": 2.95, "mass": 409, "nose": "sharp", "parts": [25.84, 24.86, 24.86, 24.86, 24.86, 24.86, 24.86, 25.84], "doors": 2, "arms": [1, 6] },
+    "express-tilting": { "roof": "smooth", "livery": "express", "width": 2.85, "mass": 368, "nose": "sharp", "parts": [27.45, 25.9, 25.9, 25.9, 25.9, 25.9, 27.45], "doors": 2, "arms": [2, 4] },
+    "express-long": { "roof": "smooth", "livery": "express", "width": 2.85, "mass": 670, "nose": "sharp", "parts": [29.25, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 28.75, 29.25], "doors": 2, "arms": [3, 8] },
+    "express-seven": { "roof": "smooth", "livery": "express", "width": 2.85, "mass": 392, "nose": "sharp", "parts": [29.1, 28.76, 28.76, 28.76, 28.76, 28.76, 29.1], "doors": 2, "arms": [2, 4] },
+    "underground": { "roof": "smooth", "livery": "blue", "width": 2.9, "mass": 164, "nose": "flat", "parts": [19.1, 18.98, 18.98, 18.98, 18.98, 18.98], "doors": 3, "arms": [] },
+    "underground-pair": { "roof": "smooth", "livery": "blue", "width": 2.9, "mass": 53, "nose": "flat", "parts": [18.57, 18.58], "doors": 3, "arms": [] }
   },
   "trains": {
     "suburban-1": ["suburban"], "suburban-2": ["suburban", "suburban"], "suburban-3": ["suburban", "suburban", "suburban"],
