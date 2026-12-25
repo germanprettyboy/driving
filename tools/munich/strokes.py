@@ -1,0 +1,266 @@
+"""White paint on the streets, read from the official aerial photos at 0.2 m to a pixel: first every stroke as a straight piece with its two ends, then the lines that strokes form, solid or broken.
+
+A stroke is a narrow place that is brighter than what lies on both sides of it. Light falls off to one side only at a kerb or at the edge of a shadow, so these do not count. What looks like a stroke but
+belongs to no line, a bicycle, a scratch, the frame of a windscreen, is left out later: paint on streets is regular."""
+import math
+import os
+import pickle
+import sys
+import time
+from multiprocessing import Pool
+
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+
+import numpy as np
+from scipy import ndimage
+from scipy.spatial import cKDTree
+
+import arrows
+import cycle
+import survey
+from area import CACHE
+
+CELL, AROUND, FINE, SIZE = arrows.CELL, arrows.AROUND, arrows.FINE, arrows.SIZE
+# Directions that are tried, and over how many pixels to both sides the light is averaged along a stroke.
+WAYS, REACH = 16, 3
+# How much brighter than its surroundings paint has to be: a share of their light, and at least so many of 256 steps. Worn paint is hardly brighter; judge.py tells it from everything else.
+SHARE, LEAST = 0.03, 4.0
+# So many pixels a line may be from straight.
+BENT = 0.55
+
+
+def shift(a, dx, dy):
+    """A picture moved by whole pixels."""
+    return np.roll(a, (dy, dx), axis=(0, 1)) if dx or dy else a
+
+
+def ridges(picture):
+    """For every pixel how much brighter it is than both sides of the best direction through it, that direction, and the light beside it."""
+    # The weakest colour: white stands out from red and green paint as well.
+    light = ndimage.gaussian_filter(picture.min(axis=-1).astype(np.float32), 0.5)
+    best = np.zeros(light.shape, dtype=np.float32)
+    way = np.zeros(light.shape, dtype=np.int8)
+    floor = np.full(light.shape, 255, dtype=np.float32)
+    for k in range(WAYS):
+        angle = math.pi * k / WAYS
+        c, s = math.cos(angle), math.sin(angle)
+        along = sum(shift(light, round(c * j), round(s * j)) for j in range(-REACH, REACH + 1)) / (2 * REACH + 1)
+        value = None
+        # Narrow lines and those of a quarter to half a metre.
+        for far in (2.3, 3.2):
+            dx, dy = round(-s * far), round(c * far)
+            beside = np.maximum(shift(along, dx, dy), shift(along, -dx, -dy))
+            rise = along - beside
+            if value is None:
+                value, ground = rise, beside
+            else:
+                more = rise > value + 2
+                value, ground = np.where(more, rise, value), np.where(more, beside, ground)
+        better = value > best
+        best[better], way[better], floor[better] = value[better], k, ground[better]
+    return best, way, floor
+
+
+def thin(best, way):
+    """Only the crest of every ridge."""
+    result = np.zeros(best.shape, dtype=bool)
+    for k in range(WAYS):
+        angle = math.pi * k / WAYS
+        dx, dy = round(-math.sin(angle) * 1.2), round(math.cos(angle) * 1.2)
+        result |= (way == k) & (best >= shift(best, dx, dy)) & (best > shift(best, -dx, -dy))
+    return result
+
+
+def fitted(own, count, x, y, weight, floor):
+    """Straight lines through groups of pixels: middle, direction, how far they reach to both sides, how far pixels are from them, how much brighter than the light beside, and how many pixels."""
+    n = np.bincount(own, minlength=count)
+    total = np.maximum(np.bincount(own, weight, count), 1e-6)
+    mx, my = np.bincount(own, weight * x, count) / total, np.bincount(own, weight * y, count) / total
+    dx, dy = x - mx[own], y - my[own]
+    xx, xy, yy = (np.bincount(own, weight * a * b, count) / total for a, b in ((dx, dx), (dx, dy), (dy, dy)))
+    angle = 0.5 * np.arctan2(2 * xy, xx - yy)
+    c, s = np.cos(angle), np.sin(angle)
+    t, off = dx * c[own] + dy * s[own], dy * c[own] - dx * s[own]
+    low, high = np.full(count, 1e9), np.full(count, -1e9)
+    np.minimum.at(low, own, t)
+    np.maximum.at(high, own, t)
+    bent = np.sqrt(np.bincount(own, weight * off * off, count) / total)
+    return mx, my, c, s, low, high, bent, total / np.maximum(np.bincount(own, floor, count), 1), n, t
+
+
+def pieces(picture, allowed):
+    """Straight strokes of a square: x0, y0, x1, y1 in pixels, how much brighter than what lies beside, as a share of its light, and how far they are from straight."""
+    best, way, floor = ridges(picture)
+    good = thin(best, way) & (best > np.maximum(SHARE * floor, LEAST)) & allowed
+    good[:6], good[-6:], good[:, :6], good[:, -6:] = False, False, False, False
+    found = []
+    eight = np.ones((3, 3), dtype=bool)
+    for k in range(0, WAYS, 2):
+        # Two neighbouring directions and one more to both sides, so that no stroke falls between two groups.
+        near = (way - k + WAYS // 2) % WAYS - WAYS // 2
+        labels, count = ndimage.label(good & (near >= -1) & (near <= 2), eight)
+        if not count:
+            continue
+        y, x = np.nonzero(labels)
+        own, weight, ground = labels[y, x] - 1, best[y, x], floor[y, x]
+        *_, low, high, bent, _, _, t = fitted(own, count, x, y, weight, ground)
+        # Bends become pieces of five metres.
+        parts = np.where((bent > BENT) & (high - low > 32), np.ceil((high - low) / 25), 1).astype(int)
+        if (parts > 1).any():
+            first = np.concatenate(([0], np.cumsum(parts)))
+            own = first[own] + np.minimum((t - low[own]) / np.maximum(high - low, 1e-6)[own] * parts[own], parts[own] - 1).astype(int)
+            count = first[-1]
+        mx, my, c, s, low, high, bent, share, n, _ = fitted(own, count, x, y, weight, ground)
+        use = (high - low >= 1.5) & (n >= 3)
+        found.append(np.stack((mx + c * low, my + s * low, mx + c * high, my + s * high, share, bent), axis=1)[use])
+    found = np.concatenate(found) if found else np.zeros((0, 6))
+    if len(found) < 2:
+        return found
+    # What two groups found, counts once: the longer one.
+    length = np.hypot(found[:, 2] - found[:, 0], found[:, 3] - found[:, 1])
+    order = np.argsort(-length)
+    found, length = found[order], length[order]
+    middle, angle = (found[:, :2] + found[:, 2:4]) / 2, np.arctan2(found[:, 3] - found[:, 1], found[:, 2] - found[:, 0])
+    keep = np.ones(len(found), dtype=bool)
+    tree = cKDTree(middle)
+    for k in range(len(found)):
+        if not keep[k]:
+            continue
+        for other in tree.query_ball_point(middle[k], max(length[k] / 2, 1.5) + 1.5):
+            if other > k and keep[other]:
+                turn = abs(math.remainder(angle[other] - angle[k], math.pi))
+                d = middle[other] - middle[k]
+                c, s = math.cos(angle[k]), math.sin(angle[k])
+                if turn < 0.45 and abs(d[1] * c - d[0] * s) < 1.6 and abs(d[0] * c + d[1] * s) < length[k] / 2 + 1:
+                    keep[other] = False
+    return found[keep]
+
+
+def of_square(picture, cell, allowed):
+    """Strokes of a square in metres of the game: x0, y0, x1, y1, share, bent (in m). Those of the margin belong to the neighbours."""
+    found = pieces(picture, allowed)
+    if not len(found):
+        return np.zeros((0, 6), dtype=np.float32)
+    middle = (found[:, :2] + found[:, 2:4]) / 2
+    own = ((middle >= AROUND * FINE) & (middle < (AROUND + CELL) * FINE)).all(axis=1)
+    found = found[own]
+    ends = survey.from_grid((found[:, :4].reshape(-1, 2) + 0.5) / FINE + np.array(cell) * CELL - AROUND).reshape(-1, 4)
+    return np.column_stack((ends, found[:, 4], found[:, 5] / FINE)).astype(np.float32)
+
+
+def linked(strokes):
+    """Which strokes go on as which: for both ends of each stroke the number of the next one, or -1."""
+    count = len(strokes)
+    ends = strokes[:, :4].reshape(count, 2, 2).astype(float)
+    length = np.hypot(*(ends[:, 1] - ends[:, 0]).T)
+    out = (ends[:, 1] - ends[:, 0]) / np.maximum(length, 1e-6)[:, None]
+    # Seen from each end, outwards.
+    place = np.concatenate((ends[:, 0], ends[:, 1]))
+    ahead = np.concatenate((-out, out))
+    own = np.concatenate((np.arange(count), np.arange(count)))
+    tree = cKDTree(place)
+    pairs = tree.query_pairs(13.2, output_type='ndarray')
+    a, b = pairs[:, 0], pairs[:, 1]
+    use = own[a] != own[b]
+    a, b = a[use], b[use]
+    way = place[b] - place[a]
+    gap = np.hypot(*way.T)
+    straight = way / np.maximum(gap, 1e-6)[:, None]
+    # Both strokes lead towards each other, or overlap by a hand's breadth.
+    la, lb = length[own[a]], length[own[b]]
+    fa, fb = (straight * ahead[a]).sum(1), -(straight * ahead[b]).sum(1)
+    away_a, away_b = np.abs(way[:, 0] * ahead[a][:, 1] - way[:, 1] * ahead[a][:, 0]), np.abs(way[:, 0] * ahead[b][:, 1] - way[:, 1] * ahead[b][:, 0])
+    turn = -(ahead[a] * ahead[b]).sum(1)
+    near = gap < 0.7
+    # A gap is at most twice as long as the strokes beside it.
+    most = 2.3 * np.minimum(np.maximum(np.minimum(la, lb), 0.4), 6.2) + 0.6
+    fits = (turn > np.where(near, 0.86, 0.95)) & (near & (np.maximum(away_a, away_b) < 0.35) | (gap <= most) & (fa > 0) & (fb > 0) & (np.maximum(away_a, away_b) < 0.18 + 0.075 * gap))
+    a, b = a[fits], b[fits]
+    score = gap[fits] + 14 * (away_a + away_b)[fits] + 2 * np.abs(np.log(np.maximum(la, 0.3) / np.maximum(lb, 0.3)))[fits]
+    # Whoever fits best on both sides goes together.
+    result = np.full(2 * count, -1)
+    for k in np.argsort(score):
+        if result[a[k]] < 0 and result[b[k]] < 0:
+            result[a[k]], result[b[k]] = b[k], a[k]
+    return result
+
+
+def chains(strokes):
+    """Strokes in the order in which they form lines: [[(number, whether it runs backwards), ...], ...]."""
+    count = len(strokes)
+    on = linked(strokes)
+    seen = np.zeros(count, dtype=bool)
+    result = []
+
+    def follow(at):
+        """All strokes beyond an end."""
+        found = []
+        while on[at] >= 0:
+            enter = on[at]
+            number = enter % count
+            if seen[number]:
+                break
+            seen[number] = True
+            # Entered at its first end it runs forwards.
+            found.append((number, enter >= count))
+            at = number + count if enter < count else number
+        return found
+    for k in range(count):
+        if seen[k]:
+            continue
+        seen[k] = True
+        after = follow(k + count)
+        before = follow(k)
+        result.append([(number, not back) for number, back in reversed(before)] + [(k, False)] + after)
+    return result
+
+
+def open_road(picture, road):
+    """Which square metres of a square show bare asphalt or paint: neither trees nor their shadows, neither houses nor cars. 200 x 200, from south to north."""
+    red, yellow, green, light = cycle.tint(picture)
+    lit = light[road & (light > 90)]
+    usual = float(np.median(lit)) if len(lit) > 400 else 175.0
+    good = road & (light > 0.7 * usual) & (np.abs(red) < 0.13) & (np.abs(yellow) < 0.17) & (green < 0.06) | road & (red > cycle.RED) & (yellow < cycle.BRICK) & (light > 0.5 * usual)
+    inner = good[AROUND * FINE:-AROUND * FINE, AROUND * FINE:-AROUND * FINE]
+    return np.packbits(inner.reshape(CELL, FINE, CELL, FINE).mean(axis=(1, 3)) > 0.6)
+
+
+def read(job):
+    """What the photo of a square shows: (square, strokes, open square metres, coloured surfaces)."""
+    cell, roads, zones, houses = job
+    picture = cycle.colours(cell)
+    if picture is None:
+        return cell, None, None, []
+    road, near = cycle.mask_of(roads, cell), cycle.mask_of(zones, cell)
+    if len(houses):
+        built = ndimage.binary_dilation(cycle.mask_of(houses, cell), iterations=2)
+        road, near = road & ~built, near & ~built
+    return cell, of_square(picture, cell, road | near), open_road(picture, road | near), cycle.surfaces(picture, cell, road, near)
+
+
+def main():
+    with open(os.path.join(CACHE, 'network.pickle'), 'rb') as file:
+        network = pickle.load(file)
+    with open(os.path.join(CACHE, 'houses.pickle'), 'rb') as file:
+        houses = pickle.load(file)['walls']
+    file = os.path.join(CACHE, 'strokes.pickle')
+    old = {}
+    if os.path.exists(file) and 'more' in sys.argv:
+        with open(file, 'rb') as source:
+            old = pickle.load(source)
+    started, found = time.time(), old
+    with Pool(int(os.environ.get('WORKERS', 4))) as pool:
+        for k, (cell, *seen) in enumerate(pool.imap_unordered(read, cycle.jobs_of(network, houses, old), chunksize=4), 1):
+            if seen[0] is not None:
+                found[cell] = tuple(seen)
+            if k % 500 == 0:
+                print(k, 'squares', sum(len(item[0]) for item in found.values()), 'strokes', round(time.time() - started), 's', flush=True)
+    with open(file + '.part', 'wb') as out:
+        pickle.dump(found, out)
+    os.rename(file + '.part', file)
+    area = lambda name: round(sum(shape.area for _, _, shapes in found.values() for what, shape in shapes if what == name))
+    print(len(found), 'squares', sum(len(item[0]) for item in found.values()), 'strokes, red', area('red'), 'm2, green', area('green'), 'm2', round(time.time() - started), 's', flush=True)
+
+
+if __name__ == '__main__':
+    main()

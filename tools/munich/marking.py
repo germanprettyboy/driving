@@ -1,0 +1,605 @@
+"""What is painted on the streets, line by line. strokes.py saw where white strokes lie on the photos; here they become lines with a pattern: solid, or broken with strokes and gaps of a certain length.
+
+Every street says which lines the rules want on it (streets.paint_lines). Where the photo shows the street, only what is really there gets painted, just where it lies. Where a tree, a shadow or a car hides it,
+the line goes on as before and after, and where nothing was seen at all, as the rules want it. Lines that no rule asks for, beside tram tracks, parked cars or hatched areas, are taken from the photo.
+
+`python3 marking.py` reads <cache>/network.pickle and <cache>/strokes.pickle and writes <cache>/markings.pickle for bake.py."""
+import math
+import os
+import pickle
+import time
+from collections import Counter, defaultdict
+from multiprocessing import Pool
+
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+
+import numpy as np
+import shapely
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+from shapely import STRtree
+
+import area
+import arrows
+import cycle
+import kerb
+import streets
+import strokes
+import survey
+from area import CACHE
+
+CELL = arrows.CELL
+# Names of patterns with the lengths of their strokes and gaps in metres, as the guidelines want them (RMS): lines between lanes in towns, on country roads and on motorways, warning lines, the lines beside
+# lanes that turn off, lanes for bicycles that cars may use, and where people or bicycles cross.
+PATTERNS = {'lane': (3, 6), 'rural_lane': (4, 8), 'motorway_lane': (6, 12), 'warn': (6, 3), 'rural_warn': (8, 4), 'block_line': (3, 3), 'cycle_line': (1, 1), 'guide': (1.5, 1.5)}
+# A stroke looks a little longer on the photo than it is.
+LONGER = 0.45
+# So far outside of its ends a street is thought to go on straight, to see lines that cross from one street into the next.
+MORE = 16.0
+
+
+class Photo:
+    """Which places the photos show."""
+
+    def __init__(self, found):
+        self.open = {cell: np.unpackbits(bits).reshape(CELL, CELL).astype(bool) for cell, (_, bits, _) in found.items()}
+
+    def at(self, points):
+        """1 where bare asphalt is to be seen, 0 where something hides it, not a number where there is no photo."""
+        place = survey.to_grid(points)
+        cells = np.floor(place / CELL).astype(int)
+        within = np.minimum((place - cells * CELL).astype(int), CELL - 1)
+        result = np.full(len(points), np.nan)
+        for cell in {tuple(c) for c in cells.tolist()}:
+            seen = self.open.get(cell)
+            if seen is not None:
+                mine = (cells == cell).all(axis=1)
+                result[mine] = seen[within[mine, 1], within[mine, 0]]
+        return result
+
+
+def extended(line):
+    """A line that goes on straight at both ends."""
+    c = shapely.get_coordinates(line)
+    first, last = c[0] - c[min(1, len(c) - 1)], c[-1] - c[max(len(c) - 2, 0)]
+    first, last = first / max(np.hypot(*first), 1e-6), last / max(np.hypot(*last), 1e-6)
+    return shapely.LineString(np.vstack((c[0] + first * MORE, c, c[-1] + last * MORE)))
+
+
+def beside(line, points):
+    """Points in the frame of a line: metres along it and to its right."""
+    s = shapely.line_locate_point(line, shapely.points(points))
+    foot, normal = kerb.frame(line, s)
+    return s, ((points - foot) * normal).sum(axis=1)
+
+
+TOWN = ('lane', 'warn', 'block_line', 'cycle_line', 'guide')
+COUNTRY = ('rural_lane', 'rural_warn', 'lane', 'warn', 'block_line', 'cycle_line')
+MOTORWAY = ('motorway_lane', 'block_line')
+# Names of lines without gaps.
+SOLID = ('centre_solid', 'lane_solid', 'edge', 'motorway_edge', 'motorway_left', 'rural_edge', 'cycle_solid')
+# From sample to sample along a line, in metres.
+FINE = 0.2
+
+
+def rhythm(starts, ends, names, seen=None):
+    """The pattern that explains best where paint lies along a line: (name or `solid`, how much of the line it explains, where its first stroke begins). `seen` tells which samples from the first start on
+    were to be seen."""
+    low, high = starts[0], ends[-1]
+    s = np.arange(low, high, FINE) + FINE / 2
+    k = np.searchsorted(starts, s, side='right') - 1
+    paint = s < ends[np.maximum(k, 0)]
+    use = np.ones(len(s), dtype=bool) if seen is None else seen[:len(s)] | paint
+    total = max(use.sum(), 1)
+    best = ('solid', float(paint[use].sum()) / total - 0.02, low)
+    for name in names:
+        stroke, gap = PATTERNS[name]
+        if high - low < 1.3 * stroke + gap:
+            continue
+        for stretch in (0.97, 0.985, 1, 1.015, 1.03):
+            period = (stroke + gap) * stretch
+            phases = np.arange(0, period, 0.25)
+            there = (s[None, :] - low - phases[:, None]) % period < stroke * stretch
+            fits = ((there == paint) & use).sum(axis=1) / total - 0.3 * abs(stretch - 1)
+            n = int(fits.argmax())
+            if fits[n] > best[1]:
+                first = low + phases[n]
+                best = (name, float(fits[n]), first - period if first - period > low - stroke / 2 else first)
+    return best
+
+
+class Line:
+    """Strokes that belong together, in the frame of a street: metres along it, metres to its right."""
+
+    def __init__(self, parts, share, names=TOWN, seen=None):
+        self.parts = parts  # Rows of start, end along the street, and the offsets there, in order.
+        # Strokes that touch are one.
+        begins = np.concatenate(([True], parts[1:, 0] - np.maximum.accumulate(parts[:-1, 1]) > 0.5))
+        first = np.flatnonzero(begins)
+        low, high = parts[first, 0], np.maximum.reduceat(parts[:, 1], first)
+        starts, ends = low + LONGER / 2, np.maximum(high - LONGER / 2, low + LONGER / 2 + 0.1)
+        self.runs, self.starts, self.ends = len(first), starts, ends
+        self.low, self.high = float(starts[0]), float(ends[-1])
+        lengths = ends - starts
+        self.span = self.high - self.low
+        self.paint = float(lengths.sum())
+        self.covered = self.paint / max(self.span, 0.1)
+        weight = parts[:, 1] - parts[:, 0] + 0.01
+        self.share = float((share * weight).sum() / weight.sum())
+        self.offset = float((parts[:, 2:].mean(axis=1) * weight).sum() / weight.sum())
+        name, fit, self.first = rhythm(starts, ends, names, None if seen is None else seen(self))
+        self.fit = fit
+        strokes_ = self.runs if name == 'solid' else self.span / sum(PATTERNS[name])
+        good = self.span > 3.2 and fit > 0.72 if name == 'solid' else fit > 0.8 and (strokes_ > 1.6 and fit > 0.9 or strokes_ > 2.3)
+        self.style = name if good else None
+
+    def course(self):
+        """The offset along the way as places and offsets, without the trembling of single strokes."""
+        s, o = self.parts[:, :2].ravel(), self.parts[:, 2:].ravel()
+        if len(s) == 2 or self.span < 6:
+            slope, base = np.polyfit(s, o, 1) if self.span > 2 else (0, o.mean())
+            return np.array([self.low, self.high]), np.array([base + slope * self.low, base + slope * self.high])
+        knots = np.linspace(self.low, self.high, max(round(self.span / 14), 1) + 1)
+        # Least squares over hats, with some stiffness.
+        k = np.clip(np.searchsorted(knots, s, side='right') - 1, 0, len(knots) - 2)
+        t = (s - knots[k]) / (knots[k + 1] - knots[k])
+        a = np.zeros((len(s), len(knots)))
+        a[np.arange(len(s)), k], a[np.arange(len(s)), k + 1] = 1 - t, t
+        rows = [a]
+        if len(knots) > 2:
+            rows.append(0.8 * (np.eye(len(knots) - 2, len(knots)) - 2 * np.eye(len(knots) - 2, len(knots), 1) + np.eye(len(knots) - 2, len(knots), 2)))
+        whole = np.vstack(rows)
+        value = np.linalg.lstsq(whole, np.concatenate((o, np.zeros(len(whole) - len(o)))), rcond=None)[0]
+        return knots, value
+
+
+def lines_of(edge, near, photo):
+    """The lines that lie along a street. `near` are the strokes around it (x0, y0, x1, y1, share, bent). Returns lines, which strokes they use, and which ones are parts of arrows."""
+    line = extended(edge['line'])
+    length = edge['line'].length
+    s, o = beside(line, near[:, :4].reshape(-1, 2).astype(float))
+    s, o = s.reshape(-1, 2) - MORE, o.reshape(-1, 2)
+    turned = s[:, 0] > s[:, 1]
+    s[turned], o[turned] = s[turned][:, ::-1], o[turned][:, ::-1]
+    real = np.hypot(near[:, 2] - near[:, 0], near[:, 3] - near[:, 1])
+    way = s[:, 1] - s[:, 0]
+    low, high = edge['off'] - edge['half'] - 0.2, edge['off'] + edge['half'] + 0.2
+    middle, aside = s.mean(axis=1), o.mean(axis=1)
+    arrow = np.zeros(len(near), dtype=bool)
+    for way_, foot, lane, _, size in edge['arrows']:
+        at, off = (foot + size / 2, edge['mid'] + (lane + 0.5) * edge['lane']) if way_ == 0 else (length - foot - size / 2, edge['mid'] - (lane + 0.5) * edge['lane'])
+        arrow |= (np.abs(middle - at) < size / 2 + 0.3) & (np.abs(aside - off) < 0.8) & (real < size + 1)
+    use = np.flatnonzero(~arrow & (way > 0.85 * real) & (np.abs(o[:, 1] - o[:, 0]) < 0.1 * way + 0.14) & (s[:, 1] > -6) & (s[:, 0] < length + 6) & (o.min(axis=1) > low) & (o.max(axis=1) < high))
+    arrow = np.flatnonzero(arrow)
+    if not len(use):
+        return [], [], arrow
+    frame = np.column_stack((s[use, 0], o[use, 0], s[use, 1], o[use, 1]))
+    names = MOTORWAY if edge['rank'] >= 8 else TOWN if edge['town'] else COUNTRY
+
+    def seen(item):
+        places = np.clip(np.arange(item.low, item.high, FINE) + FINE / 2, 0, length)
+        points, normals = kerb.frame(edge['line'], places)
+        return photo.at(points + normals * item.offset) == 1
+    found, used = [], []
+    for chain in strokes.chains(frame):
+        ids = np.array([number for number, _ in chain])
+        parts = frame[ids][:, [0, 2, 1, 3]]
+        order = np.argsort(parts[:, 0])
+        parts, ids = parts[order], ids[order]
+        if len(parts) > 1:
+            parts[1:, 0] = np.maximum(parts[1:, 0], np.maximum.accumulate(parts[:, 1])[:-1])
+            parts[:, 1] = np.maximum(parts[:, 1], parts[:, 0] + 0.01)
+        found.append(Line(parts, near[use[ids], 4], names, seen))
+        # What lies beyond the ends of this street belongs to the next one as well.
+        at = parts[:, :2].mean(axis=1)
+        used.append(use[ids[(at > 0) & (at < length)]])
+    return found, used, arrow
+
+
+# How far a line may lie from where the rules want it, and still be meant.
+NEAR = 0.75
+# Holes in a line that is to be seen are gaps in the paint only if they are longer than this.
+HOLE = 13.0
+# So far from the edge of the asphalt a bright line may be a kerb.
+KERB = 0.55
+
+
+def reach(edge):
+    """From where to where lines go where nobody sees them: up to the junctions, or to where drivers wait."""
+    length = edge['line'].length
+    limits = []
+    for end in (0, 1):
+        control = edge['control'][end]
+        if control in (1, 2, 4) and not (end == 0 and edge['oneway']):
+            limits.append(edge['stop'][end])
+        else:
+            limits.append(0 if control == 3 or edge['kind'] == 'motorway' or edge['clear'][end] < 1 else edge['clear'][end] + 0.8)
+    return limits[0], length - limits[1]
+
+
+def joined(lines, photo, edge, name, offset):
+    """What the photo says about one line that the rules want: [(start, end, style, places, offsets, start of the first stroke)] with style None where the asphalt is bare. What is missing in between was
+    not to be seen."""
+    line, length = edge['line'], edge['line'].length
+    result = []
+    lines = sorted(lines, key=lambda item: item.low)
+    own = {'solid': name if name in SOLID else 'edge'}
+    for item in lines:
+        style = own.get(item.style, item.style) or name
+        gap = PATTERNS[item.style][1] if item.style in PATTERNS else 0.5
+        low, high = max(item.low - gap, 0 if item.low - gap > 1 else -0.01), min(item.high + gap, length)
+        if result and low < result[-1][1]:
+            low = min(max(result[-1][1], item.low - 0.5), item.high - 0.5)
+        if high - max(low, 0) < 0.5:
+            continue
+        places, offsets = item.course()
+        result.append([max(low, 0), high, style, places, offsets, max(item.first, 0) if item.style in PATTERNS else max(item.low, 0)])
+    # What lies between them, before the first and behind the last.
+    whole = []
+    at = 0.0
+    first, last = reach(edge)
+    for k in range(len(result) + 1):
+        until = result[k][0] if k < len(result) else length
+        before, after = result[k - 1] if k else None, result[k] if k < len(result) else None
+        if until - at > 0.5:
+            s = np.arange(at + 0.5, until, 1.0)
+            aside = np.full(len(s), offset) if not result else np.interp(s, *map(np.concatenate, zip(*((item[3], item[4]) for item in result))))
+            points, normals = kerb.frame(line, s)
+            seen = photo.at(points + normals * aside[:, None])
+            share = float(np.nan_to_num(seen, nan=0.0).mean())
+            if share > 0.6 and until - at > HOLE:
+                whole.append([at, until, None, None, None, 0.0])
+            elif before and after and before[2] == after[2] and until - at < 60:
+                # It goes on behind a tree as it began.
+                before[1] = until
+                before[3], before[4] = np.concatenate((before[3], after[3][:1])), np.concatenate((before[4], after[4][:1]))
+            elif (before or after) and until - at < (22 if share > 0.6 else 45):
+                source = before or after
+                if source is before:
+                    before[1] = max(before[1], min(until, last))
+                else:
+                    until = min(after[0], max(at, first))
+                    period = sum(PATTERNS[after[2]]) if after[2] in PATTERNS else 1
+                    after[5] -= math.floor(max(after[5] - until, 0) / period) * period if after[2] in PATTERNS else after[5] - until
+                    after[0] = until
+        if after:
+            whole.append(after)
+            at = after[1]
+    return whole
+
+
+def street(edge, near, photo):
+    """The paint of one street: what is known about each line that the rules want, lines beyond them, and which strokes are explained by that."""
+    if edge['line'].length < 6:
+        return {}, [], []
+    lines, used, arrow = lines_of(edge, near, photo)
+    good = [k for k, item in enumerate(lines) if item.style or item.paint > 3]
+    rules = streets.wanted(edge)
+    known, taken = {}, set()
+    groups = defaultdict(list)
+    for k, (name, what, offset, sure) in enumerate(rules):
+        # The two lines in the middle of wide streets are one on the photo.
+        groups[what, 0 if what == 'mid' else k].append(k)
+    places = [(what, members, float(np.mean([rules[k][2] for k in members]))) for (what, _), members in groups.items()]
+    claims = defaultdict(list)
+    for k in good:
+        item = lines[k]
+        if not places:
+            break
+        far = [abs(item.offset - offset) for _, _, offset in places]
+        n = int(np.argmin(far))
+        free = 1.1 if places[n][0] == 'mid' and len(places) == 1 else NEAR
+        if far[n] < min(free, 0.36 * edge['lane'] + 0.2):
+            claims[n].append(k)
+    for n, (what, members, offset) in enumerate(places):
+        # Of lines side by side the longer one is meant.
+        chosen = []
+        for k in sorted(claims[n], key=lambda k: -lines[k].paint * (1.5 if lines[k].style else 1)):
+            if all(min(lines[k].high, lines[m].high) - max(lines[k].low, lines[m].low) < 1.5 for m in chosen):
+                chosen.append(k)
+        sure = rules[members[0]][3]
+        seen = sum(lines[k].paint for k in chosen)
+        if not sure and seen < max(6, 0.12 * edge['line'].length):
+            continue
+        found = joined([lines[k] for k in chosen], photo, edge, rules[members[0]][0], offset)
+        for k in members:
+            aside = rules[k][2] - offset
+            known[k] = [(low, high, style, at, None if off is None else off + aside, first) for low, high, style, at, off, first in found]
+        taken.update(chosen)
+    extra = []
+    low, high = edge['off'] - edge['half'] + KERB, edge['off'] + edge['half'] - KERB
+    for k in good:
+        item = lines[k]
+        if k in taken or item.style is None or not low < item.offset < high or item.high < 0 or item.low > edge['line'].length:
+            continue
+        total = item.paint
+        if item.style == 'solid' and (item.span < 8 or item.share < 0.1) or item.style != 'solid' and (item.runs < 3 or item.share < 0.08) or total < 4:
+            continue
+        # A line right beside another one is its shadow.
+        if any(abs(item.offset - lines[m].offset) < 0.5 and min(item.high, lines[m].high) - max(item.low, lines[m].low) > 0.5 * item.span for m in taken):
+            continue
+        extra.append(({'solid': 'edge'}.get(item.style, item.style), max(item.low, 0), min(item.high, edge['line'].length), *item.course(), max(item.first, 0) if item.style in PATTERNS else max(item.low, 0)))
+        taken.add(k)
+    return known, extra, [arrow, *(used[k] for k in taken)]
+
+
+def walked(chain, parts):
+    """The ends of strokes that go on as each other, in order, as points and as metres along the way."""
+    points, s = [], [0.0]
+    for number, back in chain:
+        x0, y0, x1, y1 = parts[number, :4].astype(float)
+        points += [(x1, y1), (x0, y0)] if back else [(x0, y0), (x1, y1)]
+    points = np.array(points)
+    s = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))))
+    return points, s
+
+
+def smooth(points):
+    """A line through the ends of strokes: straight if they allow it, otherwise in a soft bend."""
+    middle = points.mean(axis=0)
+    _, _, axes = np.linalg.svd(points - middle, full_matrices=False)
+    t, off = (points - middle) @ axes[0], (points - middle) @ axes[1]
+    if t[0] > t[-1]:
+        t, axes = -t, -axes
+        off = (points - middle) @ axes[1]
+    low, high = t.min(), t.max()
+    for degree in (1, 2, 3):
+        if len(points) <= degree + 1 and degree > 1:
+            break
+        course = np.polyfit(t, off, degree)
+        if np.abs(np.polyval(course, t) - off).max() < 0.22 or degree == 3:
+            at = np.array([low, high]) if degree == 1 else np.linspace(low, high, max(int((high - low) / 2), 3))
+            return middle + at[:, None] * axes[0] + np.polyval(course, at)[:, None] * axes[1]
+    return points[[0, -1]]
+
+
+def heading(points):
+    return math.atan2(points[-1, 1] - points[0, 1], points[-1, 0] - points[0, 0])
+
+
+class Street:
+    """The streets around a place, to ask which way they run and where their asphalt ends."""
+
+    def __init__(self, edges):
+        self.edges = edges
+        self.axes = [edge['axis'] for edge in edges]
+        self.tree = STRtree(self.axes)
+        self.ground = shapely.union_all([axis.buffer(edge['half'], quad_segs=3) for axis, edge in zip(self.axes, edges)], grid_size=0.01)
+        self.rim = self.ground.boundary
+
+    def across(self, points):
+        """How much a line runs across the most important street that it lies on, from 0 to 1."""
+        middle = shapely.Point(points.mean(axis=0))
+        on = [k for k in self.tree.query(middle, predicate='dwithin', distance=12) if self.axes[k].distance(middle) < self.edges[k]['half'] + 0.5]
+        if not on:
+            return None
+        k = max(on, key=lambda k: (self.edges[k]['rank'], self.edges[k]['line'].length))
+        at = self.axes[k].project(middle)
+        a, b = self.axes[k].interpolate(max(at - 1, 0)), self.axes[k].interpolate(at + 1)
+        return abs(math.sin(math.atan2(b.y - a.y, b.x - a.x) - heading(points)))
+
+
+def hatched(parts):
+    """Groups of at least three strokes side by side, as on areas that nobody may drive on: numbers of the strokes."""
+    ends = parts[:, :4].astype(float).reshape(-1, 2, 2)
+    way = ends[:, 1] - ends[:, 0]
+    length = np.hypot(*way.T)
+    use = np.flatnonzero((length > 1.5) & (length < 11) & (parts[:, 4] > 0.09) & (parts[:, 5] < 0.16))
+    if len(use) < 3:
+        return []
+    middle, unit = ends[use].mean(axis=1), way[use] / length[use, None]
+    pairs = cKDTree(middle).query_pairs(4.6, output_type='ndarray')
+    if not len(pairs):
+        return []
+    a, b = pairs.T
+    d = middle[b] - middle[a]
+    turn = np.abs(unit[a][:, 0] * unit[b][:, 1] - unit[a][:, 1] * unit[b][:, 0])
+    apart = np.abs(d[:, 0] * unit[a][:, 1] - d[:, 1] * unit[a][:, 0])
+    along = np.abs((d * unit[a]).sum(axis=1))
+    shorter, longer = np.minimum(length[use][a], length[use][b]), np.maximum(length[use][a], length[use][b])
+    good = (turn < 0.16) & (apart > 1.0) & (apart < 3.6) & (along < 0.75 * longer) & (shorter > 0.45 * longer)
+    count = len(use)
+    graph = csr_matrix((np.ones(good.sum()), (a[good], b[good])), shape=(count, count))
+    groups, label = connected_components(graph, directed=False)
+    size = np.bincount(label, minlength=groups)
+    return [use[label == k] for k in np.flatnonzero(size >= 3)]
+
+
+def loose(parts, ground, stops):
+    """Lines that belong to no street: where people and bicycles cross, broken lines that lead over a junction, hatched areas. [(style, points)]"""
+    result = []
+    if len(parts) < 2:
+        return result
+    left = np.ones(len(parts), dtype=bool)
+    lines = []
+    for chain in strokes.chains(parts):
+        ids = np.array([number for number, _ in chain])
+        points, s = walked(chain, parts)
+        item = Line(np.column_stack((s[::2], s[1::2], np.zeros(len(ids)), np.zeros(len(ids)))), parts[ids, 4])
+        # Whatever is covered for the most part is a line of short strokes, as beside a crossing.
+        item.whole = item.covered > 0.66
+        if item.span < 3 or item.share < 0.09 or not item.whole and (item.runs < 3 or item.covered < 0.2):
+            continue
+        lines.append((item, smooth(points), ids, s))
+    middles = [shapely.LineString(points) for _, points, _, _ in lines]
+    tree = STRtree(middles) if middles else None
+    for k, (item, points, ids, s) in enumerate(lines):
+        where = ground.across(points)
+        if where is None:
+            continue
+        # The edge of the pavement is bright as well.
+        rim = np.mean(shapely.distance(shapely.points(np.linspace(points[0], points[-1], 6)), ground.rim) < KERB) > 0.6
+        turn = heading(points)
+        partner = any(other != k and abs(math.sin(heading(lines[other][1]) - turn)) < 0.14 and 1.1 < shapely.distance(shapely.Point(points.mean(axis=0)), middles[other]) for other in tree.query(middles[k], predicate='dwithin', distance=5.5))
+        bar = any(shapely.LineString(stop).distance(shapely.Point(points.mean(axis=0))) < 1.3 and abs(math.sin(heading(stop) - turn)) < 0.25 for stop in stops)
+        if bar:
+            left[ids] = False
+            continue
+        if item.whole:
+            across = where > 0.55
+            if rim and not (across and partner) or item.span < (3.2 if partner and across else 5 if across else 6) or item.share < (0.09 if partner else 0.12):
+                continue
+            result.append(('furt' if across else 'edge', points))
+        elif not rim or item.share > 0.15:
+            # Broken lines that lead over a junction bend, so each stroke lies where it was seen.
+            way = shapely.LineString(points)
+            scale = way.length / max(s[-1], 0.1)
+            for a, b in zip(item.starts, item.ends):
+                if b - a > 0.6:
+                    result.append(('edge', shapely.get_coordinates(shapely.line_interpolate_point(way, np.array([a, b]) * scale))))
+        else:
+            continue
+        left[ids] = False
+    rest = np.flatnonzero(left)
+    for group in hatched(parts[rest]):
+        for number in rest[group]:
+            ends = parts[number, :4].astype(float).reshape(2, 2)
+            result.append(('bar', ends))
+    return result
+
+
+W = {}
+
+
+def short(parts, most=9.0):
+    """Long strokes as several ones that go on as each other."""
+    length = np.hypot(parts[:, 2] - parts[:, 0], parts[:, 3] - parts[:, 1])
+    count = np.maximum(np.ceil(length / most), 1).astype(int)
+    own = np.repeat(np.arange(len(parts)), count)
+    k = np.arange(len(own)) - np.concatenate(([0], np.cumsum(count)[:-1]))[own]
+    way = parts[own, 2:4] - parts[own, :2]
+    result = parts[own].copy()
+    result[:, :2] = parts[own, :2] + way * (k / count[own])[:, None]
+    result[:, 2:4] = parts[own, :2] + way * ((k + 1) / count[own])[:, None]
+    return result
+
+
+def ready(network, found):
+    """Puts everything that the processes share into W."""
+    edges = network['edges']
+    whole = [k for k, edge in enumerate(edges) if edge['level'] >= 0 and not edge['tunnel'] and edge['rank'] >= 1]
+    W['edges'], W['which'] = edges, np.array(whole)
+    W['tree'] = STRtree([edges[k]['axis'] for k in whole])
+    W['middle'] = shapely.get_coordinates(shapely.line_interpolate_point([edges[k]['line'] for k in whole], 0.5, normalized=True))
+    all_ = short(np.concatenate([part for part, _, _ in found.values()]))
+    # Rails shine as well.
+    tracks = [track['line'] for track in network['trams'] + network['rails'] if track['level'] == 0]
+    if tracks:
+        ends = shapely.points(all_[:, :4].reshape(-1, 2).astype(float))
+        close = np.zeros(len(ends), dtype=bool)
+        close[STRtree(tracks).query(ends, predicate='dwithin', distance=1.15)[0]] = True
+        all_ = all_[~(close.reshape(-1, 2).all(axis=1) & (all_[:, 4] < 0.2))]
+    W['strokes'] = all_
+    W['points'] = (all_[:, :2] + all_[:, 2:4]).astype(float) / 2
+    W['stroke_tree'] = cKDTree(W['points'])
+    W['photo'] = Photo(found)
+    decks = [edges[k]['axis'].buffer(edges[k]['half'] + 0.5, cap_style='flat') for k in whole if edges[k]['level'] > 0]
+    W['decks'] = STRtree(decks) if decks else None
+
+
+def pack(place):
+    """All paint of the streets whose middle lies in a square of 2 km."""
+    column, row = place
+    middle, which, edges = W['middle'], W['which'], W['edges']
+    corner = np.array((column, row)) * area.PACK
+    mine = which[((middle >= corner) & (middle < corner + area.PACK)).all(axis=1)]
+    near = np.array(W['stroke_tree'].query_ball_point(corner + area.PACK / 2, area.PACK * 0.75), dtype=int)
+    points = W['points'][near]
+    near = near[((points > corner - 60) & (points < corner + area.PACK + 60)).all(axis=1)]
+    if not len(near):
+        return place, {}, []
+    parts, points = W['strokes'][near], W['points'][near]
+    level = np.zeros(len(near), dtype=bool)
+    if W['decks'] is not None:
+        level[W['decks'].query(shapely.points(points), predicate='intersects')[0]] = True
+    tree = STRtree(shapely.points(points))
+    left = np.ones(len(near), dtype=bool)
+    lines = {}
+    for index in sorted(mine, key=lambda k: (-edges[k]['rank'], k)):
+        edge = edges[index]
+        own = tree.query(edge['line'], predicate='dwithin', distance=abs(edge['off']) + edge['half'] + 0.4)
+        own = own[left[own] & (level[own] == (edge['level'] > 0))]
+        known, extra, used = street(edge, parts[own], W['photo'])
+        for ids in used:
+            left[own[ids]] = False
+        if known or extra:
+            lines[int(index)] = (known, extra)
+    square = shapely.box(*(corner - 80), *(corner + area.PACK + 80))
+    around = [edges[which[k]] for k in W['tree'].query(square, predicate='intersects')]
+    around = [edge for edge in around if edge['level'] == 0]
+    if not around:
+        return place, lines, []
+    rest = np.flatnonzero(left & ~level & ((points >= corner) & (points < corner + area.PACK)).all(axis=1))
+    stops = [stop for edge in around for end in (0, 1) if (stop := streets.waiting(edge, end)) is not None]
+    return place, lines, loose(parts[rest], Street(around), stops)
+
+
+def verdicts(edges, which, free, photo):
+    """For every place where people cross on foot, if the photo tells: whether its lines were seen, so that they are drawn already, or whether the asphalt is bare. (street, metres) -> what."""
+    painted = [shapely.LineString(points) for style, points in free if style == 'furt']
+    tree = STRtree(painted) if painted else None
+    result = {}
+    for index in which:
+        edge = edges[index]
+        for s, *_ in edge['crossings']:
+            (x, y), angle = streets.spot(edge['line'], s, edge['off'])
+            across = shapely.LineString([(x - math.sin(angle) * side * (edge['half'] - 0.5), y + math.cos(angle) * side * (edge['half'] - 0.5)) for side in (-1, 1)])
+            seen = cycle.beside_line(across, painted, tree, 3.6) if tree else []
+            if any(share > 0.4 for _, _, share in seen):
+                result[int(index), round(float(s), 1)] = 'seen'
+                continue
+            points = shapely.get_coordinates(shapely.line_interpolate_point(across, np.linspace(0, across.length, 7)))
+            forward = np.array((math.cos(angle), math.sin(angle)))
+            if np.nan_to_num(photo.at(np.concatenate((points + 1.9 * forward, points - 1.9 * forward))), nan=0.0).mean() > 0.75:
+                result[int(index), round(float(s), 1)] = 'bare'
+    return result
+
+
+def main():
+    started = time.time()
+    with open(os.path.join(CACHE, 'network.pickle'), 'rb') as file:
+        network = pickle.load(file)
+    with open(os.path.join(CACHE, 'strokes.pickle'), 'rb') as file:
+        found = pickle.load(file)
+    ready(network, found)
+    edges, photo = W['edges'], W['photo']
+    print('ready', len(W['strokes']), 'strokes', round(time.time() - started), 's', flush=True)
+    places = sorted({tuple(place) for place in np.floor(W['points'] / area.PACK).astype(int).tolist()})
+    lines, free = {}, []
+    with Pool(int(os.environ.get('WORKERS', 4))) as pool:
+        for _, more, loose_ in pool.imap_unordered(pack, places, chunksize=1):
+            lines.update(more)
+            free += loose_
+    print('lines', round(time.time() - started), 's', flush=True)
+    ground = [edges[k]['axis'].buffer(edges[k]['half'], quad_segs=3) for k in W['which'] if edges[k]['level'] == 0 and edges[k]['rank'] >= 2]
+    coloured = {name: [shape for _, _, shapes in found.values() for what, shape in shapes if what == name] for name in ('red', 'green')}
+    red = cycle.tidy(coloured['red'], 3)
+    paint = cycle.Paint(red)
+    more, hidden, tally = cycle.crossings(network, free, photo, paint, ground)
+    free += [('furt', shapely.get_coordinates(line)) for line in more]
+    hidden += cycle.lanes(network, photo, paint)
+    steps = verdicts(edges, W['which'], free, photo)
+    tracks, gone = cycle.tracks(network)
+    result = dict(lines=lines, free=[(style, points.astype(np.float32)) for style, points in free], crossings=steps, red=red + hidden, green=cycle.tidy(coloured['green'], 14), tracks=tracks, gone=gone)
+    with open(os.path.join(CACHE, 'markings.pickle'), 'wb') as file:
+        pickle.dump(result, file)
+    report(edges, result, tally)
+    print(round(time.time() - started), 's', flush=True)
+
+
+def report(edges, result, tally):
+    length, extra = Counter(), Counter()
+    for index, (known, more) in result['lines'].items():
+        for spans in known.values():
+            for low, high, style, *_ in spans:
+                length[style or 'bare'] += high - low
+        for style, low, high, *_ in more:
+            extra[style] += high - low
+    print('km of lines seen', {name: round(value / 1000, 1) for name, value in length.most_common()}, 'and beyond the rules', {name: round(value / 1000, 1) for name, value in extra.most_common()})
+    print('loose lines', Counter(style for style, _ in result['free']), 'crossings on foot', Counter(result['crossings'].values()), 'by bicycle', dict(tally))
+    print('red', round(sum(shape.area for shape in result['red'])), 'm2 in', len(result['red']), 'green', round(sum(shape.area for shape in result['green'])), 'm2, tracks of the city', round(sum(line.length for line, _ in result['tracks']) / 1000), 'km for', len(result['gone']), 'paths')
+
+
+if __name__ == '__main__':
+    main()

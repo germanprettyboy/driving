@@ -19,6 +19,8 @@ from shapely import STRtree, box
 from shapely.ops import substring
 
 import bumps
+import city
+import flow
 import furnish
 import ground
 import hedges
@@ -40,11 +42,12 @@ SURFACES = ['grass', 'meadow', 'wheat', 'field', 'greens', 'gravel', 'dirt', 'sa
             'shallows', 'cycle', 'pitch', 'forest', 'track', 'court', 'deck', 'foam']
 STYLES = ['centre', 'centre_solid', 'lane', 'lane_solid', 'edge', 'motorway_lane', 'motorway_edge', 'stop', 'yield', 'furt', 'zebra', 'bay', 'chalk', 'rail', 'tram',
           'fence', 'wall', 'hedge', 'guard', 'parapet', 'tunnel_wall', 'portal', 'rail_fence', 'rural_edge', 'rural_centre', 'cycle_line', 'block_line',
-          'motorway_left', 'rural_lane', 'cycle_solid', 'rail_metre', 'tram_metre', 'wire', 'kerb', 'noise_wall', 'span', 'beam', 'cable', 'furrow', 'panels', 'truss', 'brace', 'vines', *hedges.STYLES]
+          'motorway_left', 'rural_lane', 'cycle_solid', 'rail_metre', 'tram_metre', 'wire', 'kerb', 'noise_wall', 'span', 'beam', 'cable', 'furrow', 'panels', 'truss', 'brace', 'vines', 'warn', 'rural_warn', 'guide', 'bar', *hedges.STYLES]
 ARROWS = ['straight', 'left', 'right', 'straight_left', 'straight_right', 'left_right', 'merge_left', 'merge_right']
 ARROWS += [name + '_long' for name in ARROWS]
 # Signs on gantries, one for each lane below.
 ARROWS += ['over_ahead', 'over_exit', 'over_both', 'over_light', 'over_ahead_yellow', 'over_exit_yellow', 'over_both_yellow']
+ARROWS += ['bicycle', 'wheelchair']
 MARGIN = 2
 # Ground is written with a number: 1 if it has a kerb, and this more if it is a street, which has no kerb towards other streets.
 STREET = 2
@@ -252,6 +255,19 @@ def load():
             if sure > 0.6 and all(math.dist((shape.x, shape.y), other) > 45 for other in G['points']['fuel']):
                 G['points']['fuel'].append((shape.x, shape.y))
     G['points'] = {name: np.array(list_) for name, list_ in G['points'].items() if len(list_)}
+    with open(os.path.join(CACHE, 'markings.pickle'), 'rb') as file:
+        marks = pickle.load(file)
+    G['blind'] = flow.blind(network['edges'])
+    G['seen'], G['verdicts'], G['gone'] = marks['lines'], marks['crossings'], set(marks['gone'])
+    G['loose'] = [(style, shapely.LineString(points)) for style, points in marks['free']]
+    G['loose_tree'] = STRtree([line for _, line in G['loose']])
+    for name in ('red', 'green'):
+        G[name], G[name + '_tree'] = marks[name], STRtree(marks[name])
+    G['cycle_tracks'] = marks['tracks']
+    G['cycle_tracks_tree'] = STRtree([line for line, _ in marks['tracks']])
+    G['bays'] = network.get('bays', [])
+    G['bays_tree'] = STRtree([bay['shape'] for bay in G['bays']])
+    city.load(G)
 
     with open(os.path.join(CACHE, 'land.pickle'), 'rb') as file:
         land_ = pickle.load(file)
@@ -264,6 +280,9 @@ def load():
         elif kind in REGISTER:
             use.append((shape, *REGISTER[kind]))
     G['use'] = toned(use)
+    # Lanes for bicycles of pale green asphalt.
+    pale = ground.measure(G['green'], 'green', 60, looks=['stone'] * len(G['green'])) if len(G['green']) > 20 else np.zeros((0, 3))
+    G['pale'] = tone_of(np.nanmedian(pale, axis=0), np.median(G['street_colours'], axis=0), 1) if len(pale) else tone_of((0.95, 1.08, 0.97), 1, 1)
     # The usual colour of pavements, a step beside the kerb.
     walks = [edge['axis'].offset_curve(edge['half'] + 1.1).buffer(0.3, cap_style='flat') for edge in G['edges'] if 2 <= edge['rank'] <= 6 and edge['town'] and edge['level'] == 0 and edge['walks'][1] in ('yes', 'separate') and edge['line'].length > 40][::6]
     colours = ground.measure(walks, 'pavement', 40, looks=['stone'] * len(walks))
@@ -1045,6 +1064,8 @@ def paths(pack):
             pack.crossings.append(path)
             if path['level'] == 0:
                 continue
+        if path['kind'] == 'cycleway' and index in G['gone']:
+            continue
         name = {'gravel': 'gravel', 'fine_gravel': 'gravel', 'compacted': 'gravel', 'pebblestone': 'gravel', 'dirt': 'dirt', 'ground': 'dirt', 'earth': 'dirt', 'unpaved': 'gravel', 'paving_stones': 'paving', 'sett': 'setts',
                 'cobblestone': 'cobble', 'asphalt': 'asphalt', 'paved': 'asphalt', 'concrete': 'concrete', 'metal': 'concrete', 'wood': 'dirt', 'grass': 'grass'}.get(path['surface'])
         if path['kind'] == 'steps':
@@ -1062,17 +1083,19 @@ def paths(pack):
         elif path['level'] == 0:
             name, tone = bare(pack, path['line'], name)
         groups[path['level'], name, path['kind'] == 'cycleway', tone].append(path['line'].buffer(path_width(path) / 2, **ROUND))
+    # Tracks that the city maintains lie where it says.
+    own = [G['cycle_tracks'][k] for k in pack.near(G['cycle_tracks_tree'])]
+    for line, wide in own:
+        groups[0, 'cycle' if streets.is_red(pack, G, line) else 'asphalt', True, 0].append(line.buffer(wide / 2, **ROUND))
     order = {'dirt': 0, 'gravel': 1, 'concrete': 2, 'setts': 3, 'cobble': 4, 'paving': 5, 'asphalt': 6, 'cycle': 7}
+    squares = union([pack.pavement, *(part.buffer(0) for zone in ('pedestrian', 'plaza') for part in pack.zones.get(zone, []))])
     for (lvl, name, cycle, tone), shapes in groups.items():
         shape = union(shapes).simplify(0.06)
         if lvl == 0:
             pack.footways[name, cycle, tone] = shape
             # On pavements and squares only cycle paths stand out.
-            covered = [] if cycle else [pack.pavement]
-            if name != 'gravel':
-                covered += [part.buffer(0) for zone in ('pedestrian', 'plaza') for part in pack.zones.get(zone, [])]
-            covered = [part for part in covered if not part.is_empty]
-            shape = shape.difference(union(covered)) if covered else shape
+            if not cycle:
+                shape = shape.difference(pack.pavement if name == 'gravel' else squares)
             if cycle:
                 shape = shape.difference(pack.roadway)
         elif lvl > 0 and not pack.bare.is_empty:
@@ -1081,6 +1104,7 @@ def paths(pack):
         pack.add((8.5 if cycle else 6.5 + order[name] * 0.01) if lvl == 0 else 21.5, name, shape, lvl, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else tone)
     # Cycle tracks that belong to a street and have no line of their own.
     lanes = defaultdict(list)
+    own = STRtree([line for line, _ in own]) if own else None
     for index in pack.near_edges:
         edge = G['edges'][index]
         if edge['level'] < 0 or edge['rank'] < 2:
@@ -1088,6 +1112,10 @@ def paths(pack):
         for side, (_, _, track) in enumerate(edge['bikes']):
             if track:
                 at = edge['off'] + (edge['half'] + 0.55 if side else -edge['half'] - 2.15)
+                if own and edge['level'] == 0:
+                    places, right = kerb.frame(edge['line'], (np.arange(6) + 0.5) / 6 * edge['line'].length)
+                    if len(np.unique(own.query(shapely.points(places + right * (at + 0.8)), predicate='dwithin', distance=4)[0])) > 2:
+                        continue
                 lanes[edge['level'], 'cycle' if streets.is_red(pack, G, edge['line'], at + 0.8) else 'asphalt'].append(streets.ribbon(edge['line'], at, at + 1.6, edge['clear'][0], edge['line'].length - edge['clear'][1]))
     for (lvl, name), list_ in lanes.items():
         where = union(list_).intersection(pack.deck_walks if lvl else pack.pavement)
@@ -1106,7 +1134,7 @@ def paths(pack):
 
 def side_by_side(pack):
     """Cycle tracks that share a path with people on foot but keep to their own side of it, which is that of the street."""
-    both = [path for path in (G['paths'][index] for index in pack.near(G['paths_tree'])) if path['shared'] and path['sub'] in ('', 'sidewalk') and path['kind'] != 'steps' and path['line'].length > 4]
+    both = [path for path in (G['paths'][index] for index in pack.near(G['paths_tree']) if index not in G['gone']) if path['shared'] and path['sub'] in ('', 'sidewalk') and path['kind'] != 'steps' and path['line'].length > 4]
     found = defaultdict(list)
     for level in (0, 1):
         roads_ = [G['edges'][index] for index in pack.near_edges if G['edges'][index]['rank'] >= 1 and min(G['edges'][index]['level'], 1) == level]
@@ -1151,8 +1179,9 @@ def lots(pack):
     edges = G['edges']
     near = pack.near_edges
     pack.strips = [G['strips'][index][0] for index in pack.near(G['strips_tree'])]
-    if pack.strips:
-        shape = union([strip if strip.is_valid else strip.buffer(0) for strip in pack.strips])
+    pack.bays = [G['bays'][index] for index in pack.near(G['bays_tree'])]
+    if pack.strips or pack.bays:
+        shape = union([strip if strip.is_valid else strip.buffer(0) for strip in [*pack.strips, *(bay['shape'] for bay in pack.bays)]])
         pack.add(8.7, 'setts', shape.difference(pack.roadway) if not pack.roadway.is_empty else shape)
     lots_ = [G['lots'][index] for index in pack.near(G['lots_tree'])]
     houses_ = STRtree(G['houses'][pack.houses]) if len(pack.houses) else None
@@ -1713,7 +1742,7 @@ def write(pack):
             out.put(len(lanes))
             for index in lanes:
                 edge = G['edges'][index]
-                flags = int(edge['oneway']) + 2 * int(edge['link']) + 4 * int(edge['round']) + 8 * int(any(deep > 0.9 for deep in edge['bays'])) + 16 * int(edge['town'])
+                flags = int(edge['oneway']) + 2 * int(edge['link']) + 4 * int(edge['round']) + 8 * int(any(deep > 0.9 for deep in edge['bays'])) + 16 * int(edge['town']) + 32 * int(G['blind'][index, 0]) + 64 * int(G['blind'][index, 1])
                 out.put(int(index), int(edge['a']), int(edge['b']), NAMES.index(edge['kind']), flags, edge['level'], edge['fore'], edge['back'], *(round(edge[name] * PIXELS) for name in ('lane', 'half', 'off', 'mid')),
                         int(edge['speed']), *edge['control'], *(round(v * PIXELS) for v in edge['stop']), *(round(v * PIXELS) for v in edge['clear']), *(v + 1 for v in edge['group']), *edge['phase'])
                 for turns in edge['turns']:

@@ -289,6 +289,51 @@ def paint_lines(edge):
     return result
 
 
+def wanted(edge):
+    """The lines that the rules want along a street: (name, what, offset, whether it is painted where nothing can be seen)."""
+    lines = [(*line, True) for line in paint_lines(edge)]
+    if not lines and edge['back'] and edge['rank'] in (2, 3, 4) and 2 * edge['half'] - sum(edge['bays']) > 5:
+        # Small streets have a line in the middle only here and there.
+        lines = [('centre' if edge['town'] else 'rural_centre', 'mid', edge['mid'], False)]
+    return lines
+
+
+def led(spans, course):
+    """The way of a line that the rules want between the parts of it that were seen: it leaves them where they end and is back where the rules want it 15 m further."""
+    seen = [(span[0], span[1], np.interp(span[:2], span[3], span[4])) for span in spans if span[2]]
+    if not seen:
+        return course
+    rule = course if callable(course) else lambda s: np.full(np.shape(s), float(course))
+    places, offsets = [], []
+    for k, (low, high, (first, last)) in enumerate(seen):
+        for at, there, other in ((low, first, seen[k - 1][1] if k else -math.inf), (high, last, seen[k + 1][0] if k + 1 < len(seen) else math.inf)):
+            knots = [(at, there)]
+            if abs(other - at) > 30:
+                away = at + math.copysign(15, other - at)
+                knots.append((away, float(rule(np.array([away]))[0])))
+            places += [knot[0] for knot in knots]
+            offsets += [knot[1] for knot in knots]
+    order = np.argsort(places, kind='stable')
+    return Course(np.array(places)[order], np.array(offsets)[order])
+
+
+class Course:
+    """Where a painted line was seen: offsets at places along the street."""
+
+    def __init__(self, places, offsets):
+        self.places, self.offsets, self.cuts = places, offsets, places[1:-1]
+
+    def __call__(self, s):
+        return np.interp(s, self.places, self.offsets)
+
+
+def without(pieces, spans):
+    """What is left of pieces (style, start, end) outside of the parts of a street where the photo shows what is painted."""
+    for low, high, *_ in spans:
+        pieces = [(style, a, b) for style, start, end in pieces for a, b in ((start, min(end, low)), (max(start, high), end)) if b - a > 0.4]
+    return pieces
+
+
 def matched(G, index, name, what, offset):
     """The offset of a painted line as a function of the way, led over to the same line of the neighbours."""
     edge = G['edges'][index]
@@ -371,7 +416,8 @@ def markings(pack, G, noise, ARROWS):
         edge = edges[index]
         line, length, level = edge['line'], edge['line'].length, edge['level']
         rank, half, off = edge['rank'], edge['half'], edge['off']
-        paints = paint_lines(edge)
+        paints = wanted(edge)
+        known, beyond = G['seen'].get(int(index), ({}, []))
         if rank < 1 or length < 1.5:
             continue
         inside = 6 in edge['control'] and length < 28
@@ -381,6 +427,11 @@ def markings(pack, G, noise, ARROWS):
         waits = [real[end] and edge['control'][end] in (1, 2, 4) and not (end == 0 and edge['oneway']) for end in (0, 1)]
         end = length if free[1] else length - (edge['stop'][1] if waits[1] else edge['clear'][1] + 0.8)
         first = edge['stop'][0] if waits[0] else start
+        # What the photo shows, lies where it was seen.
+        for low, high, style, places, offsets, begin in [span for spans in known.values() for span in spans if span[2]] + [(low, high, style, *rest) for style, low, high, *rest in beyond]:
+            drawn = beside(line, Course(places, offsets), max(begin, 0.0), high)
+            if drawn is not None:
+                pack.stroke(style, shapely.simplify(drawn, 0.03), level)
         if paints and not inside and end - start > 3:
             others = [k for k in tree.query(line, predicate='dwithin', distance=half + abs(off) + 9) if near[k] != index and edges[near[k]]['level'] == level]
             crossing = [edges[near[k]]['axis'].buffer(edges[near[k]]['half'] - 0.2, **FLAT) for k in others
@@ -389,7 +440,9 @@ def markings(pack, G, noise, ARROWS):
             slips = [k for k in others if rank == 9 and edges[near[k]]['rank'] == 8 or rank in (5, 6, 7) and edges[near[k]]['link'] and not edge['link']]
             hole = union(crossing) if crossing else None
             open_ = union([edges[near[k]]['axis'].buffer(edges[near[k]]['half'] + 0.3, **FLAT) for k in slips]) if slips else None
-            for name, what, offset in paints:
+            for number, (name, what, offset, sure) in enumerate(paints):
+                if not sure:
+                    continue
                 pieces = [(name, start, end)]
                 if what == 'mid' and name in ('centre', 'rural_centre') or what == 'lane' and rank < 8:
                     solid = 'centre_solid' if what == 'mid' else 'lane_solid'
@@ -406,8 +459,12 @@ def markings(pack, G, noise, ARROWS):
                     pieces.append((name, a, b))
                 course = matched(G, index, name, what, offset)
                 if what == 'cycle':
-                    painted(pack, G, edge, offset, course, start, end)
-                for style, low, high in pieces:
+                    if level > 0:
+                        painted(pack, G, edge, offset, course, start, end)
+                    riders(pack, edge, offset, start, end, real, ARROWS.index('bicycle'))
+                spans = known.get(number, [])
+                course = led(spans, course)
+                for style, low, high in without(pieces, spans):
                     drawn = beside(line, course, low, high)
                     if drawn is None:
                         continue
@@ -423,8 +480,8 @@ def markings(pack, G, noise, ARROWS):
             mid = edge['mid'] if way == 0 else -edge['mid']
             (x, y), angle = spot(line, foot if way == 0 else length - foot, mid + (lane + 0.5) * edge['lane'], backwards=way == 1)
             pack.symbols.append((ARROWS.index(MASKS[mask] + ('_long' if size > 5 else '')), level, x, y, angle))
-        crossings(pack, edge)
-    lanes_for_people(pack, G, noise)
+        crossings(pack, edge, int(index))
+    lanes_for_people(pack, G)
 
 
 def painted(pack, G, edge, offset, course, start, end):
@@ -437,6 +494,22 @@ def painted(pack, G, edge, offset, course, start, end):
     pack.add(23 if edge['level'] > 0 else 10.4, 'cycle', shape, edge['level'])
 
 
+def riders(pack, edge, offset, start, end, real, sign):
+    """The painted bicycle on a lane for cyclists: behind every junction, and again on long ways."""
+    right = offset > edge['mid']
+    middle = (offset + edge['off'] + (edge['half'] if right else -edge['half'])) / 2
+    if not 0.55 < abs(middle - offset) < 1.6:
+        return
+    length = edge['line'].length
+    # On the left they come from the other end.
+    first, last, fresh = (start, end, real[0]) if right else (length - end, length - start, real[1])
+    s = first + (4 if fresh else 35)
+    while s < last - 3:
+        (x, y), angle = spot(edge['line'], s if right else length - s, middle if right else -middle, backwards=not right)
+        pack.symbols.append((sign, edge['level'], x, y, angle))
+        s += 70
+
+
 def spot(line, s, right, forward=0.0, backwards=False):
     """A place on a street as its driver sees it, with its direction."""
     points, normal, _ = frame(line, [s])
@@ -447,41 +520,46 @@ def spot(line, s, right, forward=0.0, backwards=False):
     return (x + nx * right + fx * forward, y + ny * right + fy * forward), math.atan2(fy, fx)
 
 
+def waiting(edge, end):
+    """Where drivers wait at an end of a street, as the two ends of the line painted there; nothing where no line belongs."""
+    control = edge['control'][end]
+    if control not in (1, 2, 4) or edge['rank'] >= 9 or edge['rank'] == 0 or edge['link'] and control == 2 and edge['line'].length < 15:
+        return None
+    if edge['town'] and edge['rank'] <= 2 and control == 2:
+        return None
+    lanes = edge['fore'] if end else edge['back']
+    if not lanes:
+        return None
+    line = edge['line']
+    s = line.length - edge['stop'][1] if end else edge['stop'][0]
+    mid = edge['mid'] if end else -edge['mid']
+    a, _ = spot(line, s, mid + (0.12 if edge['back'] else 0.1), backwards=not end)
+    b, _ = spot(line, s, mid + lanes * edge['lane'] - 0.05, backwards=not end)
+    return None if math.dist(a, b) < 1.2 else (a, b)
+
+
 def bar(pack, edge, end):
     """The line where a driver waits."""
-    control = edge['control'][end]
-    if edge['rank'] >= 9 or edge['rank'] == 0 or edge['link'] and control == 2 and edge['line'].length < 15:
-        return
-    line, level = edge['line'], edge['level']
-    s = line.length - edge['stop'][1] if end else edge['stop'][0]
-    lanes = edge['fore'] if end else edge['back']
-    mid = edge['mid'] if end else -edge['mid']
-    inner = mid + (0.12 if edge['back'] else 0.1)
-    outer = mid + lanes * edge['lane'] - 0.05
-    if edge['town'] and edge['rank'] <= 2 and control == 2:
-        return
-    a, _ = spot(line, s, inner, backwards=not end)
-    b, _ = spot(line, s, outer, backwards=not end)
-    if math.dist(a, b) < 1.2:
-        return
-    pack.stroke('yield' if control == 2 else 'stop', shapely.LineString([a, b]), level)
+    ends = waiting(edge, end)
+    if ends:
+        pack.stroke('yield' if edge['control'][end] == 2 else 'stop', shapely.LineString(ends), edge['level'])
 
 
-def crossings(pack, edge):
+def crossings(pack, edge, index):
     """Collects where people cross, with the line of the path that was mapped for them."""
     for s, sort, paint, island, signals in edge['crossings']:
         point = edge['line'].interpolate(s)
         if not pack.region.contains(point):
             continue
-        pack.steps.append((point, edge, s, sort, paint, island, signals))
+        pack.steps.append((point, edge, s, sort, paint, island, signals, index))
 
 
-def lanes_for_people(pack, G, noise):
+def lanes_for_people(pack, G):
     """Zebra stripes, the broken lines beside a crossing with lights, islands. Whatever has no paint stays without."""
     paths = [path for path in pack.crossings if path['level'] == 0]
     tree = STRtree([path['line'] for path in paths]) if paths else None
     seen = set()
-    for point, edge, s, sort, paint, island, signals in pack.steps:
+    for point, edge, s, sort, paint, island, signals, index in pack.steps:
         key = (round(point.x, 1), round(point.y, 1))
         if key in seen or edge['rank'] == 0:
             continue
@@ -509,7 +587,8 @@ def lanes_for_people(pack, G, noise):
             for side in (1, -1):
                 (ix, iy), turn = spot(edge['line'], s, edge['mid'], side * 3.4)
                 pack.islands.append(shapely.LineString([(ix - math.cos(turn) * 0.9, iy - math.sin(turn) * 0.9), (ix + math.cos(turn) * 0.9, iy + math.sin(turn) * 0.9)]).buffer(0.85, quad_segs=3))
-        if painted is None:
+        if painted is None or painted == 'furt' and (index, round(float(s), 1)) in G['verdicts']:
+            # The photo shows its lines, which are drawn like all others, or that there are none.
             continue
         cut = shapely.LineString([(x + c * low, y + n * low), (x + c * high, y + n * high)]).intersection(pack.carriage)
         for part in shapely.get_parts(cut):
@@ -524,31 +603,55 @@ def lanes_for_people(pack, G, noise):
             else:
                 for side in (1, -1):
                     pack.stroke('furt', shapely.offset_curve(part, side * 1.9), edge['level'])
-    # Bicycles cross on red where the cycle path does.
-    red = []
-    main = pack.main
-    for path in paths:
-        if path['sub'] != 'cycle_crossing' and path['kind'] != 'cycleway':
-            continue
-        for part in shapely.get_parts(path['line'].intersection(main)):
-            if part.geom_type != 'LineString' or part.length < 4:
-                continue
-            c = part.centroid
-            if noise(round(c.x / 60), round(c.y / 60)) < 0.55:
-                red.append(part.buffer(1.0, **FLAT))
-            for side in (1, -1):
-                pack.stroke('furt', shapely.offset_curve(part, side * 1.1), path['level'])
-    if red:
-        pack.add(10.5, 'cycle', union(red).intersection(pack.carriage), 0)
+    # Everything that belongs to no single street: where people and bicycles cross, broken lines that lead over a junction, hatched areas.
+    for k in pack.near(G['loose_tree']):
+        style, line = G['loose'][k]
+        pack.stroke(style, line)
+    for name, surface, order, tone in (('green', 'asphalt', 10.35, G['pale']), ('red', 'cycle', 10.4, 0)):
+        shapes = [G[name][k] for k in pack.near(G[name + '_tree'])]
+        if shapes:
+            shape = union(shapes)
+            pack.add(order, surface, shape.intersection(pack.carriage), tone=tone)
+            pack.add(8.62, surface, shape.difference(pack.carriage), tone=tone)
     if pack.islands:
         pack.add(11, 'pavement', union(pack.islands), 0, True)
 
 
+# Metres of kerb for each car if nobody counted them, and which way cars turn from the street to stand there.
+EACH = {'parallel': 5.9, 'diagonal': 3.3, 'perpendicular': 2.55}
+SLANT = {'parallel': 0.0, 'diagonal': 0.9, 'perpendicular': math.pi / 2}
+
+
+def stand(pack, signs, line, kerb, inward, s, room, how, deep, on_kerb, onwards, disabled, marked):
+    """A place for a car beside a kerb that lies `kerb` metres to the right of a line, with its paint. `inward` is 1 where the street lies to the right of the kerb, `room` how many metres of
+    kerb belong to it. Returns x, y and the direction of the car."""
+    # Where there is little room, they stand on the pavement with two wheels.
+    away = deep / 2 if how != 'parallel' else 0.35 if on_kerb else min(max(deep - 1.0, 0.2), 1.0)
+    (x, y), angle = spot(line, s, kerb + inward * away)
+    turn = angle - inward * SLANT[how] if how != 'parallel' else angle if onwards else angle + math.pi
+    if disabled:
+        pack.symbols.append((signs.index('wheelchair'), 0, x - math.cos(turn) * 1.5, y - math.sin(turn) * 1.5, turn))
+    if marked:
+        lean = deep / 2 / math.tan(SLANT[how]) if how != 'parallel' else 0
+        for side in (-0.5, 0.5):
+            ends = [spot(line, s + side * room - way * lean, kerb + inward * (deep / 2 + way * (deep / 2 - 0.15)))[0] for way in (-1, 1)]
+            pack.stroke('bay', shapely.LineString(ends))
+    return x, y, turn
+
+
 def parked(pack, G, noise):
-    """Cars at the kerb: along, slanted or at right angles, as many as live there."""
-    edges = G['edges']
+    """Cars at the kerb: along, slanted or at right angles, as many as live there. Where the city counts its places, just there."""
+    edges, signs = G['edges'], G['signs']
     near = pack.near_edges
-    places = []
+    places, counted = [], []
+
+    def one(line, kerb, inward, a, b, count, how, deep, chance, index, on_kerb=False, onwards=True, disabled=False, marked=False):
+        room = (b - a) / count
+        for k in range(count):
+            s = a + (k + 0.5) * room
+            x, y, turn = stand(pack, signs, line, kerb, inward, s, room, how, deep, on_kerb, onwards, disabled, marked)
+            if noise(x * 1.7, y) < chance:
+                places.append((x, y, turn + (math.pi if how != 'parallel' and noise(y, x) < 0.25 else 0), index))
     for index in near:
         edge = edges[index]
         if edge['level'] != 0 or edge['rank'] < 1 or not any(edge['bays']):
@@ -558,22 +661,29 @@ def parked(pack, G, noise):
             if deep < 0.9:
                 continue
             sign = 1 if side else -1
-            step = {'parallel': 5.9, 'diagonal': 3.3, 'perpendicular': 2.55}[way]
-            # Where there is little room, they stand on the pavement with two wheels.
-            offset = edge['off'] + sign * edge['half'] - sign * (deep / 2 if way != 'parallel' else 0.35 if place == 'half_on_kerb' else min(max(deep - 1.0, 0.2), 1.0))
-            s, last = edge['clear'][0] + 5.5, length - edge['clear'][1] - 5.5
-            while s < last:
-                if noise(s + index % 977, side + edge['half']) < edge['fill']:
-                    (x, y), angle = spot(line, s, offset)
-                    turn = 0 if way == 'parallel' else sign * (math.pi / 2 if way == 'perpendicular' else 0.9)
-                    if way == 'parallel' and sign < 0 and not edge['oneway']:
-                        turn = math.pi
-                    elif way != 'parallel' and noise(x, y) < 0.25:
-                        turn += math.pi
-                    places.append((x, y, angle + turn, index))
-                s += step
+            known = (edge.get('stands') or (None, None))[side]
+            kerb, rest = edge['off'] + sign * edge['half'], dict(on_kerb=place == 'half_on_kerb', onwards=side == 1 or edge['oneway'])
+            if known is None:
+                a, b = edge['clear'][0] + 3, length - edge['clear'][1] - 3
+                if b - a > EACH[way]:
+                    one(line, kerb, -sign, a, b, int((b - a) / EACH[way]), way, deep, edge['fill'], index, **rest)
+                continue
+            for a, b, count, how, share, disabled in known:
+                if how != 'parallel' and deep < 3.6:
+                    # Nobody found room for them to stand across.
+                    how, count = 'parallel', max(int((b - a) / EACH['parallel']), 1)
+                one(line, kerb, -sign, a, b, count, how, deep, edge['fill'] * share, index, disabled=disabled, marked=how != 'parallel' or disabled, **rest)
+                counted.append(line.interpolate((a + b) / 2))
+    for bay in pack.bays:
+        street = edges[bay['street']]
+        one(bay['line'], 0, bay['side'], 0, bay['line'].length, bay['places'], bay['how'], bay['deep'], street['fill'] * bay['taken'], -1,
+            onwards=bay['side'] < 0 or street['oneway'], disabled=bay['disabled'], marked=bay['how'] != 'parallel' or bay['disabled'])
+        counted.append(bay['line'].interpolate(0.5, normalized=True))
+    counted = STRtree(counted)
     # Parking areas beside a street are long and narrow.
     for lot in pack.strips:
+        if len(counted.query(lot, predicate='dwithin', distance=25)):
+            continue
         rect = shapely.get_coordinates(shapely.minimum_rotated_rectangle(lot))
         if len(rect) < 5:
             continue
@@ -617,6 +727,10 @@ def parked(pack, G, noise):
     tracks = [G['trams'][k]['line'] for k in pack.near(G['trams_tree'])]
     if tracks:
         good[STRtree(tracks).query(points, predicate='dwithin', distance=2.3)[0]] = False
+    # Where the street is dug up or kept clear on this day.
+    for name in ('sites', 'closed'):
+        if len(G[name]):
+            good[G[name + '_tree'].query(points, predicate='dwithin', distance=1.5)[0]] = False
     order = np.flatnonzero(good)
     pairs = STRtree(points[order]).query(points[order], predicate='dwithin', distance=2.2)
     for i, j in zip(*pairs):
