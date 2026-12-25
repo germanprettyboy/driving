@@ -16,11 +16,10 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 from shapely import STRtree
 
-import arrows
 import survey
 from area import CACHE, CITY
+from sharp import AROUND, CELL, FINE, SIZE
 
-CELL, AROUND, FINE, SIZE = arrows.CELL, arrows.AROUND, arrows.FINE, arrows.SIZE
 SOURCE = 'https://opendata.muenchen.de/dataset/7ad3bc6c-4c1a-4a63-9cb2-0d613f5b69fa/resource/edcb7ad4-7ceb-42a5-b1ef-4762929d154d/download/shape_radwege_t2_opendata.zip'
 # What the city calls its tracks, and what they are here: a track of its own colour, one for both directions, a way for everybody, a crossing, a lane on the street.
 KINDS = {'Getrennter Rad- und Gehweg': 'track', 'Radweg': 'track', 'Getrennter Rad- und Gehweg (Zweirichtungsradweg)': 'wide', 'Radweg (Zweirichtungsradweg)': 'wide', 'Gemeinsamer Geh- und Radweg': 'shared',
@@ -44,22 +43,6 @@ def facilities():
     points = survey.from_grid(shapely.get_coordinates(lines))
     lines = shapely.linestrings(points, indices=np.repeat(np.arange(len(lines)), shapely.get_num_coordinates(lines)))
     return [(kind, line) for kind, line in zip(kinds, lines) if kind and line.length > 0.5]
-
-
-_open = {}
-
-
-def colours(cell):
-    """The photo of a square, rows from south to north, or nothing."""
-    if cell not in _open:
-        while len(_open) > 12:
-            _open.pop(next(iter(_open)))
-        file = os.path.join(arrows.FOLDER, '%d_%d.jpg' % cell)
-        _open[cell] = None
-        if os.path.exists(file):
-            with Image.open(file) as picture:
-                _open[cell] = np.asarray(picture.convert('RGB'))[::-1]
-    return _open[cell]
 
 
 # Pixels that are red like the paint of cycle tracks: how much more red than grey, and not as yellow as bricks nor as bright as the paint of cars.
@@ -169,16 +152,15 @@ def known_lines(network):
     return lines
 
 
-def jobs_of(network, houses, done=()):
-    """Everything that is needed to read the photos, square by square: (square, carriageways, zones beside known tracks, houses). All photos of streets are read but those of `done`."""
+def jobs_of(network, houses, cells):
+    """Everything that is needed to read the photos of some squares, one by one: (square, carriageways, zones beside known tracks, houses)."""
     edges = [edge for edge in network['edges'] if edge['level'] >= 0 and not edge['tunnel'] and edge['rank'] >= 1]
     # Beside a street there may be a red track that nobody wrote down.
     streets = [edge for edge in edges if edge['rank'] >= 2 and any(bike[0] or bike[2] for bike in edge['bikes'])]
-    cells = sorted(cell for cell in (tuple(int(v) for v in name[:-4].split('_')) for name in os.listdir(arrows.FOLDER) if name.endswith('.jpg')) if cell not in done)
     roads = np.array([carriageway(edge) for edge in edges], dtype=object)
     zones = np.array([line.buffer(2.6 if kind == 'beside' else 2.1, quad_segs=2) for kind, line, _ in known_lines(network)] + [edge['axis'].buffer(edge['half'] + 2.6, quad_segs=2) for edge in streets], dtype=object)
     trees = [STRtree(items) for items in (roads, zones, houses)]
-    for cell in cells:
+    for cell in sorted(cells):
         corner = np.array(cell, dtype=float) * CELL
         square = shapely.Polygon(survey.from_grid(corner + np.array([(-AROUND, -AROUND), (CELL + AROUND, -AROUND), (CELL + AROUND, CELL + AROUND), (-AROUND, CELL + AROUND)])))
         yield cell, *([items[k] for k in tree.query(square, predicate='intersects')] for tree, items in zip(trees, (roads, zones, houses)))

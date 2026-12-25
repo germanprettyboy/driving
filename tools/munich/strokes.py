@@ -1,7 +1,10 @@
 """White paint on the streets, read from the official aerial photos at 0.2 m to a pixel: first every stroke as a straight piece with its two ends, then the lines that strokes form, solid or broken.
 
-A stroke is a narrow place that is brighter than what lies on both sides of it. Light falls off to one side only at a kerb or at the edge of a shadow, so these do not count. What looks like a stroke but
-belongs to no line, a bicycle, a scratch, the frame of a windscreen, is left out later: paint on streets is regular."""
+A stroke is a narrow place that is brighter than what lies on both sides of it. Light falls off to one side only at a kerb or at the edge of a shadow, so these do not count. Every photo of a city (sharp.py) is
+read by itself. Then the strokes of all of them become one list, and a small neural network (judge.py) looks at each place on every photo and says how likely it is paint. What looks like a stroke but
+belongs to no line, a bicycle, a scratch, the frame of a windscreen, is left out later: paint on streets is regular.
+
+`python3 strokes.py` reads what has not been read yet, `python3 strokes.py judge` only repeats the second half."""
 import math
 import os
 import pickle
@@ -12,15 +15,16 @@ from multiprocessing import Pool
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
+import shapely
 from scipy import ndimage
 from scipy.spatial import cKDTree
+from shapely import STRtree
 
-import arrows
 import cycle
-import survey
+import judge
+import sharp
 from area import CACHE
-
-CELL, AROUND, FINE, SIZE = arrows.CELL, arrows.AROUND, arrows.FINE, arrows.SIZE
+from sharp import AROUND, CELL, FINE
 # Directions that are tried, and over how many pixels to both sides the light is averaged along a stroke.
 WAYS, REACH = 16, 3
 # How much brighter than its surroundings paint has to be: a share of their light, and at least so many of 256 steps. Worn paint is hardly brighter; judge.py tells it from everything else.
@@ -144,7 +148,7 @@ def of_square(picture, cell, allowed):
     middle = (found[:, :2] + found[:, 2:4]) / 2
     own = ((middle >= AROUND * FINE) & (middle < (AROUND + CELL) * FINE)).all(axis=1)
     found = found[own]
-    ends = survey.from_grid((found[:, :4].reshape(-1, 2) + 0.5) / FINE + np.array(cell) * CELL - AROUND).reshape(-1, 4)
+    ends = sharp.metres(found[:, :4].reshape(-1, 2), cell).reshape(-1, 4)
     return np.column_stack((ends, found[:, 4], found[:, 5] / FINE)).astype(np.float32)
 
 
@@ -226,40 +230,128 @@ def open_road(picture, road):
 
 
 def read(job):
-    """What the photo of a square shows: (square, strokes, open square metres, coloured surfaces)."""
-    cell, roads, zones, houses = job
-    picture = cycle.colours(cell)
+    """What one photo of a square shows: (square, strokes, open square metres, coloured surfaces)."""
+    cell, roads, zones, houses, source = job
+    picture = sharp.colours(cell, source)
     if picture is None:
         return cell, None, None, []
     road, near = cycle.mask_of(roads, cell), cycle.mask_of(zones, cell)
     if len(houses):
         built = ndimage.binary_dilation(cycle.mask_of(houses, cell), iterations=2)
         road, near = road & ~built, near & ~built
-    return cell, of_square(picture, cell, road | near), open_road(picture, road | near), cycle.surfaces(picture, cell, road, near)
+    # What counts as red or green is known for the first photo of each city.
+    return cell, of_square(picture, cell, road | near), open_road(picture, road | near), cycle.surfaces(picture, cell, road, near) if source == 0 else []
+
+
+def union(first, second):
+    """Strokes of two photos, in pixels, as one list: x0, y0, x1, y1, bent, and the contrast on each photo, 0 where it was not seen."""
+    both = np.concatenate((first, second)).astype(float)
+    source = np.repeat((0, 1), (len(first), len(second)))
+    way = both[:, 2:4] - both[:, :2]
+    length = np.maximum(np.hypot(*way.T), 1e-6)
+    way /= length[:, None]
+    middle = (both[:, :2] + both[:, 2:4]) / 2
+    lines = shapely.linestrings(both[:, :4].reshape(-1, 2, 2))
+    a, b = STRtree(lines).query(lines, predicate='dwithin', distance=1.5)
+    # The longer one of two takes in the other.
+    use = (source[a] != source[b]) & ((length[a] > length[b]) | (length[a] == length[b]) & (a < b))
+    a, b = a[use], b[use]
+    d = middle[b] - middle[a]
+    along, across = (d * way[a]).sum(1), d[:, 1] * way[a][:, 0] - d[:, 0] * way[a][:, 1]
+    use = (np.abs((way[a] * way[b]).sum(1)) > 0.97) & (np.abs(across) < 1.6) & (np.abs(along) < length[a] / 2 + 0.2 * length[b])
+    a, b = a[use], b[use]
+    seen = np.zeros((len(both), 2))
+    seen[np.arange(len(both)), source] = both[:, 4]
+    gone = np.zeros(len(both), dtype=bool)
+    order = np.argsort(-length[a], kind='stable')
+    share, covered = np.zeros(len(both)), np.zeros(len(both))
+    for i, k in zip(a[order], b[order]):
+        if not gone[i] and not gone[k]:
+            gone[k] = True
+            share[i] += both[k, 4] * length[k]
+            covered[i] += length[k]
+    more = covered > 0
+    seen[more, 1 - source[more]] = share[more] / covered[more] * np.minimum(covered[more] / length[more], 1)
+    keep = ~gone
+    return np.column_stack((both[keep, :4], both[keep, 5], seen[keep]))
+
+
+def judged(job):
+    """All strokes of a square, of all photos: x0, y0, x1, y1 in metres of the game, how much speaks for paint, bent, and the square metres that are open to view on at least one photo."""
+    cell, readings = job
+    parts = [sharp.pixels(strokes[:, :4].reshape(-1, 2), cell).reshape(-1, 4) if strokes is not None else np.zeros((0, 4)) for strokes, _ in readings]
+    parts = [np.column_stack((px, strokes[:, 4:6])) if strokes is not None else np.zeros((0, 6)) for px, (strokes, _) in zip(parts, readings)]
+    all_ = union(*parts) if len(parts) > 1 else np.column_stack((parts[0][:, :4], parts[0][:, 5], parts[0][:, 4]))
+    sources = [k for k, (strokes, _) in enumerate(readings) if strokes is not None]
+    views = [np.unpackbits(readings[k][1]).reshape(CELL, CELL).astype(bool) for k in sources]
+    open_ = np.packbits(np.logical_or.reduce(views))
+    if not len(all_):
+        return cell, np.zeros((0, 6), dtype=np.float32), open_
+    spots = (all_[:, None, :2] + (all_[:, None, 2:4] - all_[:, None, :2]) * np.array((0.1, 0.3, 0.5, 0.7, 0.9))[None, :, None]) / FINE - AROUND
+    column, row = np.clip(spots.astype(int), 0, CELL - 1).transpose(2, 0, 1)
+    clear = np.stack([view[row, column].mean(axis=1) for view in views], axis=1)
+    contrast = all_[:, 5:][:, sources]
+    odds = np.full(contrast.shape, np.nan)
+    for again in (False, True):
+        for n, k in enumerate(sources):
+            # First where a stroke was seen, then on the other photo, unless it is out of the question already.
+            here = (contrast[:, n] == 0) & (np.nan_to_num(odds, nan=-9).max(axis=1) > -2) if again else contrast[:, n] > 0
+            if here.any():
+                odds[here, n] = judge.odds(sharp.colours(cell, k), all_[here, :4])
+    value = judge.value(contrast, odds, clear)
+    good = value >= 0.03
+    ends = sharp.metres(all_[good, :4].reshape(-1, 2), cell).reshape(-1, 4)
+    return cell, np.column_stack((ends, value[good], all_[good, 4])).astype(np.float32), open_
+
+
+def load(name):
+    file = os.path.join(CACHE, name)
+    if not os.path.exists(file):
+        return {}
+    with open(file, 'rb') as source:
+        return pickle.load(source)
+
+
+def save(name, data):
+    file = os.path.join(CACHE, name)
+    with open(file + '.part', 'wb') as out:
+        pickle.dump(data, out)
+    os.rename(file + '.part', file)
 
 
 def main():
-    with open(os.path.join(CACHE, 'network.pickle'), 'rb') as file:
-        network = pickle.load(file)
-    with open(os.path.join(CACHE, 'houses.pickle'), 'rb') as file:
-        houses = pickle.load(file)['walls']
-    file = os.path.join(CACHE, 'strokes.pickle')
-    old = {}
-    if os.path.exists(file) and 'more' in sys.argv:
-        with open(file, 'rb') as source:
-            old = pickle.load(source)
-    started, found = time.time(), old
+    readings = []
+    network = houses = None
+    for source, (folder, *_) in enumerate(sharp.SOURCES):
+        name = f'seen-{folder}.pickle'
+        found = load(name)
+        missing = sharp.there(source) - set(found)
+        if missing and 'judge' not in sys.argv:
+            if network is None:
+                network, houses = load('network.pickle'), load('houses.pickle')['walls']
+            started = time.time()
+            jobs = ((*job, source) for job in cycle.jobs_of(network, houses, missing))
+            with Pool(int(os.environ.get('WORKERS', 4))) as pool:
+                for k, (cell, *seen) in enumerate(pool.imap_unordered(read, jobs, chunksize=4), 1):
+                    if seen[0] is not None:
+                        found[cell] = tuple(seen)
+                    if k % 500 == 0:
+                        print(folder, k, 'of', len(missing), 'squares', sum(len(item[0]) for item in found.values()), 'strokes', round(time.time() - started), 's', flush=True)
+            save(name, found)
+        readings.append(found)
+    del network, houses
+    started, result = time.time(), {}
+    cells = sorted(set().union(*readings))
+    jobs = ((cell, [found[cell][:2] if cell in found else (None, None) for found in readings]) for cell in cells)
     with Pool(int(os.environ.get('WORKERS', 4))) as pool:
-        for k, (cell, *seen) in enumerate(pool.imap_unordered(read, cycle.jobs_of(network, houses, old), chunksize=4), 1):
-            if seen[0] is not None:
-                found[cell] = tuple(seen)
+        for k, (cell, strokes, open_) in enumerate(pool.imap_unordered(judged, jobs, chunksize=4), 1):
+            result[cell] = strokes, open_, readings[0][cell][2] if cell in readings[0] else []
             if k % 500 == 0:
-                print(k, 'squares', sum(len(item[0]) for item in found.values()), 'strokes', round(time.time() - started), 's', flush=True)
-    with open(file + '.part', 'wb') as out:
-        pickle.dump(found, out)
-    os.rename(file + '.part', file)
-    area = lambda name: round(sum(shape.area for _, _, shapes in found.values() for what, shape in shapes if what == name))
-    print(len(found), 'squares', sum(len(item[0]) for item in found.values()), 'strokes, red', area('red'), 'm2, green', area('green'), 'm2', round(time.time() - started), 's', flush=True)
+                print('judged', k, 'of', len(cells), 'squares', sum(len(item[0]) for item in result.values()), 'strokes', round(time.time() - started), 's', flush=True)
+    save('strokes.pickle', result)
+    area = lambda name: round(sum(shape.area for _, _, shapes in result.values() for what, shape in shapes if what == name))
+    print(len(result), 'squares', sum(len(found[cell][0]) for found in readings for cell in found), 'strokes seen,', sum(len(item[0]) for item in result.values()), 'kept, red', area('red'), 'm2, green', area('green'), 'm2',
+          round(time.time() - started), 's', flush=True)
 
 
 if __name__ == '__main__':

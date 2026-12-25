@@ -1,22 +1,16 @@
-"""What is painted on the lanes: arrows and the lines where one stops, read from the official aerial photos at their full sharpness, 0.2 m to a pixel.
+"""What is painted on the lanes: arrows and the lines where one stops, read from the official aerial photos at their full sharpness (sharp.py).
 
-`python3 arrows.py` fetches the photos of all streets with several lanes, in squares of 200 m that lie on the pixels of the survey, so that nothing blurs them. network.py calls the rest: `search` reads
-the photos, `settle` moves lanes to where their lines and arrows are, `place` decides what is painted. No photo gets into the game, only which arrow lies where.
+network.py calls this: `search` reads the photos, `settle` moves lanes to where their lines and arrows are, `place` decides what is painted.
+No photo gets into the game, only which arrow lies where.
 
 Two readers look at every street. A stencil of every kind of arrow is pushed over it: where light and dark fit, an arrow lies. A small neural network (reader.py) knows worn and half hidden ones as well. All
 arrows of a lane show the same and lanes side by side have theirs in rows, so that they confirm each other. Where a tree, a car or a deep shadow hides the asphalt, the guidelines for markings say what lies
 there: the first tip 5 m in front of the line, then a row every 20 m."""
-import io
 import json
 import math
 import os
-import pickle
 import subprocess
-import sys
-import time
-import urllib.parse
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
 from multiprocessing import Pool
 
 # Every process works on its own, more threads than cores only wait for each other.
@@ -25,19 +19,13 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 import shapely
 from numpy.lib.stride_tricks import sliding_window_view
-from PIL import Image
 from scipy import ndimage
 
 import kerb
-import photo
 import reader
+import sharp
 import survey
-from area import CACHE
-
-FOLDER = os.path.join(CACHE, 'photo20')
-# Metres of a square, metres around it, pixels per metre.
-CELL, AROUND, FINE = 200, 4, 5
-SIZE = (CELL + 2 * AROUND) * FINE
+from sharp import AROUND, CELL, FINE
 
 
 def matters(edge):
@@ -45,52 +33,8 @@ def matters(edge):
     return edge['level'] >= 0 and not edge['tunnel'] and (max(edge['fore'], edge['back']) > 1 or any(edge['turns']) or edge['rank'] >= 3 and 1 in edge['control'])
 
 
-def cells(edges):
-    found = set()
-    for edge in edges:
-        if matters(edge):
-            points, _ = kerb.frame(edge['line'], np.append(np.arange(0, edge['line'].length, 15), edge['line'].length))
-            found.update(map(tuple, np.floor(survey.to_grid(points) / CELL).astype(int).tolist()))
-    return sorted(found)
-
-
-def fetch(cell):
-    file = os.path.join(FOLDER, '%d_%d.jpg' % cell)
-    if os.path.exists(file):
-        return 0
-    left, low = cell[0] * CELL - AROUND, cell[1] * CELL - AROUND
-    side = CELL + 2 * AROUND
-    data = survey.get(photo.SERVER + '?' + urllib.parse.urlencode(dict(SERVICE='WMS', VERSION='1.1.1', REQUEST='GetMap', LAYERS=photo.LAYER, STYLES='', SRS='EPSG:25832',
-                                                                      BBOX=f'{left},{low},{left + side},{low + side}', WIDTH=SIZE, HEIGHT=SIZE, FORMAT='image/jpeg')))
-    try:
-        assert Image.open(io.BytesIO(data)).size == (SIZE, SIZE)
-    except Exception:
-        print('no photo of', cell, file=sys.stderr, flush=True)
-        return None
-    with open(file + '.part', 'wb') as out:
-        out.write(data)
-    os.rename(file + '.part', file)
-    return len(data)
-
-
-_open = {}
-
-
-def light_of(cell):
-    """The light of a square, rows from south to north, or nothing where there is no photo."""
-    if cell not in _open:
-        while len(_open) > 40:
-            _open.pop(next(iter(_open)))
-        file = os.path.join(FOLDER, '%d_%d.jpg' % cell)
-        _open[cell] = None
-        if os.path.exists(file):
-            with Image.open(file) as picture:
-                _open[cell] = np.asarray(picture.convert('L'), dtype=np.float32)[::-1]
-    return _open[cell]
-
-
-def strip(line, s, steps):
-    """The light of the photo at distances `s` along a line and `steps` to its right. Not a number where there is no photo."""
+def strip(line, s, steps, source=0):
+    """The light of a photo at distances `s` along a line and `steps` to its right. Not a number where there is no photo."""
     points, normals = kerb.frame(line, s)
     centre = survey.to_grid(points)
     across = survey.to_grid(points + normals) - centre
@@ -100,7 +44,7 @@ def strip(line, s, steps):
     keys = owner[..., 0] * 100000 + owner[..., 1]
     for key in np.unique(keys):
         cell = (int(key // 100000), int(key % 100000))
-        light = light_of(cell)
+        light = sharp.light_of(cell, source)
         if light is None:
             continue
         mine = keys == key
@@ -308,6 +252,47 @@ def bars(light, hidden, steps, places):
     return result
 
 
+def worth(fit):
+    """How much speaks for an arrow, as the logarithm of the odds: 0.62 is as much as four to one."""
+    return (fit - 0.62) / 0.0687 + 1.386
+
+
+def agreed(readings, length, low):
+    """One list of arrows out of what several photos show: [(arrows, what is hidden)]. What two photos show is surer than what one shows, and what is missing on a photo that shows the place, is less sure."""
+    middle = lambda mark: mark[1] + mark[3] / 2 if mark[0] == 0 else length - mark[1] - mark[3] / 2
+    if len(readings) == 1:
+        return readings[0][0]
+    result, used = [], set()
+    first, second = readings
+    pairs = sorted((abs(middle(a) - middle(b)) + 2 * abs(a[2] - b[2]), i, k) for i, a in enumerate(first[0]) for k, b in enumerate(second[0]) if a[0] == b[0] and abs(middle(a) - middle(b)) < 1.5 and abs(a[2] - b[2]) < 0.6)
+    partner = {}
+    for _, i, k in pairs:
+        if i not in partner and k not in used:
+            partner[i] = k
+            used.add(k)
+    for i, a in enumerate(first[0]):
+        if i in partner:
+            b = second[0][partner[i]]
+            better, other = (a, b) if a[5] >= b[5] else (b, a)
+            if a[4] == b[4]:
+                fit = min(max(0.62 + (0.7 * (worth(a[5]) + worth(b[5])) - 1.386) * 0.0687, better[5] + 0.02), 0.99)
+                result.append((*better[:5], fit, max(a[6], b[6]) + 0.02, better[7]))
+            elif better[4] and other[4]:
+                result.append((*better[:6], min(better[6], 0.02 + better[5] - other[5]), better[7]))
+            else:
+                # An arrow on one, a piece of a broken line on the other.
+                result.append((*better[:5], better[5] - 0.05, *better[6:]))
+    for (marks, _), (_, hidden), own in ((first, second, partner), (second, first, used)):
+        for i, mark in enumerate(marks):
+            if i in own:
+                continue
+            row, column = int(middle(mark) / ALONG), int((mark[2] - low) / ACROSS)
+            part = hidden[max(row - 10, 0):row + 11, max(column - 5, 0):column + 6]
+            open_ = part.size and part.mean() < 0.3
+            result.append((*mark[:5], mark[5] - (0.05 if open_ and mark[4] and mark[5] < 0.92 else 0), *mark[6:]))
+    return result
+
+
 def look(job):
     """(number, line, numbers of the street, lengths) -> what is painted there."""
     number, line, edge, lengths = job
@@ -317,31 +302,42 @@ def look(job):
     steps = np.arange(low, edge['off'] + edge['half'] + 0.6, ACROSS) + ACROSS / 2
     if len(s) < 12 or len(steps) < 24:
         return number, None
-    light = strip(line, s, steps)
-    if np.isnan(light).mean() > 0.1:
-        return number, None
-    light = np.nan_to_num(light, nan=0.0)
-    usual = np.median(light[light > 60]) if (light > 60).any() else 0
-    # Trees, their shadows and cars hide what is painted.
-    hidden = ndimage.uniform_filter((light < 0.68 * usual).astype(np.float32), (9, 9)) > 0.25
-    # Wheel tracks, joints and lines go on for longer than an arrow.
-    z = np.clip(light - ndimage.median_filter(light, (61, 1), mode='nearest'), -30, 70).astype(np.float32)
-    marks = []
-    for way in (0, 1):
-        if not edge['back' if way else 'fore']:
+    readings, photos = [], []
+    for source in range(len(sharp.SOURCES)):
+        light = strip(line, s, steps, source)
+        if np.isnan(light).mean() > 0.1:
             continue
-        view = z if way == 0 else z[::-1, ::-1]
-        for foot, aside, size, mask, fit, better, bright in read(view, lengths):
-            marks.append((way, foot, low + (aside if way == 0 else z.shape[1] * ACROSS - aside), size, mask, fit, better, bright))
+        light = np.nan_to_num(light, nan=0.0)
+        usual = np.median(light[light > 60]) if (light > 60).any() else 0
+        # Trees, their shadows and cars hide what is painted.
+        hidden = ndimage.uniform_filter((light < 0.68 * usual).astype(np.float32), (9, 9)) > 0.25
+        # Wheel tracks, joints and lines go on for longer than an arrow.
+        z = np.clip(light - ndimage.median_filter(light, (61, 1), mode='nearest'), -30, 70).astype(np.float32)
+        marks = []
+        for way in (0, 1):
+            if not edge['back' if way else 'fore']:
+                continue
+            view = z if way == 0 else z[::-1, ::-1]
+            for foot, aside, size, mask, fit, better, bright in read(view, lengths):
+                marks.append((way, foot, low + (aside if way == 0 else z.shape[1] * ACROSS - aside), size, mask, fit, better, bright))
+        readings.append((marks, hidden))
+        photos.append((light * (170 / max(usual, 60)), ~hidden))
+    if not readings:
+        return number, None
+    marks = agreed(readings, length, low)
     # The same paint may look like an arrow to both directions.
     centre = [foot + size / 2 if way == 0 else length - foot - size / 2 for way, foot, _, size, *_ in marks]
     marks = [mark for k, mark in enumerate(marks) if not any(abs(centre[k] - centre[n]) < 4 and abs(mark[2] - other[2]) < 1.2 and (other[5], -n) > (mark[5], -k) for n, other in enumerate(marks))]
+    # All photos together: where one is hidden, the other counts.
+    count = sum(clear.astype(np.float32) for _, clear in photos)
+    hidden = count == 0
+    light = np.where(hidden, sum(light for light, _ in photos) / len(photos), sum(light * clear for light, clear in photos) / np.maximum(count, 1)).astype(np.float32)
     # What is brighter than what lies beside it within a good metre: lines.
-    sharp = np.clip(light - ndimage.median_filter(light, (1, 17), mode='nearest'), -25, 45)
-    sharp[hidden] = 0
+    crisp = np.clip(light - ndimage.median_filter(light, (1, 17), mode='nearest'), -25, 45)
+    crisp[hidden] = 0
     open_ = (~hidden).mean(axis=0)
     # The edge of a shadow is no line, and what is seen on a few metres counts little.
-    profile = sharp.mean(axis=0) / np.maximum(open_, 0.35)
+    profile = crisp.mean(axis=0) / np.maximum(open_, 0.35)
     mid, width, value, better, gain, arrows = settled(edge, marks, steps, profile)
     if edge['unsure'] and arrows:
         # Three lanes, and nobody wrote down which way the one in the middle goes. An arrow on it does.
@@ -653,21 +649,3 @@ def exits(edges, nodes, last, end, votes):
             mask = RIGHT if spare > (LEFT in turns) or not mask else mask | RIGHT
         votes[lane][mask or AHEAD] += 0.12
     return spare
-
-
-def main():
-    os.makedirs(FOLDER, exist_ok=True)
-    with open(os.path.join(CACHE, 'network.pickle'), 'rb') as file:
-        places = cells(pickle.load(file)['edges'])
-    started, size, missing = time.time(), 0, 0
-    with ThreadPoolExecutor(int(os.environ.get('LINES', 4))) as pool:
-        for k, length in enumerate(pool.map(fetch, places), 1):
-            size += length or 0
-            missing += length is None
-            if k % 200 == 0:
-                print(k, 'of', len(places), round(size / 1e9, 2), 'GB', round(time.time() - started), 's', flush=True)
-    print('done,', missing, 'missing', flush=True)
-
-
-if __name__ == '__main__':
-    main()
