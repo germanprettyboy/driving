@@ -38,7 +38,7 @@ PERIODS = {'centre': (3, 6), 'lane': (3, 6), 'motorway_lane': (6, 12), 'rural_la
 # Half the depth of the ground that belongs to stripes on which people cross.
 STRIPES = 2.35
 # Zebra crossings: stripes and gaps of this width, so many stripes in a row that nobody can mistake them, or fewer where the map knows that people cross within some metres. Tried on 30 places judged by eye.
-STRIPE, ENOUGH_BARS, FEWER, NEARBY = 0.5, 4, 3, 6.0
+STRIPE, ENOUGH_BARS, FEWER, NEARBY, SPARSE = 0.5, 4, 3, 6.0, 0.35
 # How much brighter than the gaps beside it a stripe is at least, how much of the light of asphalt in the sun and how much green make a place where nobody can tell.
 BRIGHTER, HIDDEN, LEAVES = 1.05, 0.6, 0.08
 # How far stripes of one crossing may be turned against each other (sine), and from which slope on they stand like stairs, as people cross askew.
@@ -603,6 +603,9 @@ def zebras(network, marks):
             others = np.setdiff1d(near.query_ball_point(centre, 7.0), ids).astype(int)
             if len(off) < ENOUGH_BARS or (np.abs(unit[others] @ side) > TURNED).sum() >= ENOUGH_BARS:
                 continue
+            # Nor one across two lanes that lead the same way: there the bars are the broad lines beside a lane that ends.
+            if max(edges[index]['fore'], edges[index]['back']) > 1:
+                continue
         found.append((len(off), index, min(known)[1] if known else s, not known, centre, forward, side, ids))
     crossings, more, stripes, gone, tally = dict(marks['crossings']), list(marks['zebras']), {}, set(), Counter()
     for _, index, s, is_new, centre, forward, side, ids in sorted(found, key=lambda one: -one[0]):
@@ -626,19 +629,25 @@ def zebras(network, marks):
         gaps = np.diff(order)
         cuts = np.flatnonzero((gaps > 0.6) & ((np.abs(gaps - np.round(gaps)) > 0.28) | (gaps > 2.6)))
         borders = np.concatenate(([-99.0], (order[cuts] + order[cuts + 1]) / 2, [99.0]))
-        shapes, style = [], 'zebra'
+        shapes, style, told = [], 'zebra', Counter()
         for start, stop in zip(borders[:-1], borders[1:]):
             read = order[(order > start) & (order < stop)]
             if len(read) < 2:
                 continue
             shift, lean, places, there = stripes_at(centre, side, forward, read, min(max(kerbs.min(), start), read[0] - STRIPE / 2), max(min(kerbs.max(), stop), read[-1] + STRIPE / 2))
             there[(places < start + STRIPE / 2) | (places > stop - STRIPE / 2)] = 0
+            within = there[(places > max(kerbs.min(), start)) & (places < min(kerbs.max(), stop))]
+            told.update(seen=int((within == 1).sum()), none=int((within == 0).sum()), hidden=int(np.isnan(within).sum()))
             for low, high in rows_of(there):
                 if lean:
                     style = 'bar'
                 shapes.append((shift, lean, (places[low] + places[high]) / 2, high - low))
         if not shapes:
             tally['not to be seen'] += 1
+            continue
+        # One that the map does not know has to be seen almost from kerb to kerb.
+        if is_new and (told['seen'] < ENOUGH_BARS or told['seen'] <= told['hidden'] or told['none'] > SPARSE * (told['seen'] + told['none'])):
+            tally['something else'] += 1
             continue
         tally['in several rows'] += len(shapes) > 1
         tally['like stairs'] += style == 'bar'

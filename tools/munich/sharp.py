@@ -22,6 +22,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
+import fast
 import photo
 import survey
 from area import CACHE, CITY
@@ -120,7 +121,7 @@ def light_of(cell, source=0):
         _light[key] = None
         if os.path.exists(path(cell, source)):
             with Image.open(path(cell, source)) as picture:
-                _light[key] = np.asarray(picture.convert('L'), dtype=np.float32)[::-1]
+                _light[key] = np.ascontiguousarray(np.asarray(picture.convert('L'), dtype=np.float32)[::-1])
     return _light[key]
 
 
@@ -145,10 +146,17 @@ def light_and_yellow(cell, source=0):
         _both[key] = None
         if os.path.exists(path(cell, source)):
             with Image.open(path(cell, source)) as picture:
-                colour = np.asarray(picture.convert('RGB'), dtype=np.float32)[::-1]
-            light = colour @ np.array((0.299, 0.587, 0.114), dtype=np.float32)
-            light[blank(colour)] = np.nan
-            _both[key] = light, (colour[..., 0] + colour[..., 1]) / 2 - colour[..., 2]
+                photo_ = np.asarray(picture.convert('RGB'))
+            if fast.HERE:
+                light, yellow, white = fast.light(photo_)
+                if white:
+                    light[blank(photo_[::-1])] = np.nan
+            else:
+                colour = photo_[::-1].astype(np.float32)
+                light = colour @ np.array((0.299, 0.587, 0.114), dtype=np.float32)
+                light[blank(colour)] = np.nan
+                yellow = (colour[..., 0] + colour[..., 1]) / 2 - colour[..., 2]
+            _both[key] = light, yellow
     return _both[key]
 
 

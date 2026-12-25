@@ -37,7 +37,7 @@ from area import BOTTOM, CACHE, CITY, LEFT, OUT, PACK, PIXELS, RIGHT, TILE, TOP,
 from houses import CANOPY, HOME, SEAM, TILES
 from network import NAMES, number
 from stream import Stream, whole
-from streets import EMPTY, FLAT, ROUND, union
+from streets import EMPTY, FLAT, ROUND, gather, union
 
 SURFACES = ['grass', 'meadow', 'wheat', 'field', 'greens', 'gravel', 'dirt', 'sand', 'concrete', 'paving', 'setts', 'cobble', 'asphalt', 'pavement', 'water',
             'shallows', 'cycle', 'pitch', 'forest', 'track', 'court', 'deck', 'foam']
@@ -581,7 +581,7 @@ def bake(place):
     mapped.parks(pack, G)
     pack.trees = plant(pack)
     # Neither a forest nor a thicket grows this close to streets, paths and houses.
-    pack.clearing = shapely.union_all([pack.carriage.buffer(2.5), *(shape.buffer(1.2) for shape in pack.footways.values()), *(shape.buffer(1.5) for shape in G['houses'][pack.houses])], grid_size=0.01)
+    pack.clearing = gather([pack.carriage.buffer(2.5), *(shape.buffer(1.2) for shape in pack.footways.values()), *(shape.buffer(1.5) for shape in G['houses'][pack.houses])], 0.01)
     scrub(pack)
     low(pack)
     furnish.furnish(pack, G, noise)
@@ -717,7 +717,7 @@ def yards(pack):
     found = ground.yards(pack.look, where, hidden)
     rail = union([shape for shape in pack.register['rail']]).intersection(pack.region) if pack.register['rail'] else EMPTY
     homes = union([shape for shape in pack.register['homes']]).intersection(pack.region) if pack.register['homes'] else EMPTY
-    covered = union([pack.carriage, pack.pavement])
+    covered = gather([pack.carriage, pack.pavement])
     # Beside a motorway everything between the barrier and the fence is green, whatever a shadow looks like.
     beside = pack.fast.buffer(7) if not pack.fast.is_empty else EMPTY
     for kind, shape in found.items():
@@ -914,7 +914,7 @@ def strolls(pack, near, surface, shade):
     mine = [k for k, index in enumerate(near) if edges[index]['kind'] == 'pedestrian' and edges[index]['level'] == 0 and edges[index]['town'] and surface[k] in SHADED and edges[index]['line'].length > 4]
     if not mine or not walls:
         return
-    walls = union(walls)
+    walls = gather(walls)
     shapely.prepare(walls)
     found = defaultdict(list)
     for k in mine:
@@ -1372,7 +1372,7 @@ def rails(pack):
 
 def walls(pack):
     open_ = [pack.carriage.buffer(0.4)] + [shape.buffer(0.2) for shape in pack.footways.values()]
-    gaps = union([shape for shape in open_ if not shape.is_empty])
+    gaps = gather(open_)
     shapely.prepare(gaps)
     for index in pack.near(G['walls_tree']):
         line, style = G['walls'][index]
@@ -1414,7 +1414,7 @@ def low(pack):
     lots_ = [G['lots'][index] for index in pack.near(G['lots_tree'])] + [G['spaces'][index] for index in pack.near(G['spaces_tree'])]
     hedges.grow(pack, G, neutral(), [shape for shape in shut if not shape.is_empty], lots_)
     if not pack.scrub.is_empty:
-        pack.scrub = union(polygons(pack.scrub.difference(union([pack.woods, pack.clearing]))))
+        pack.scrub = union(polygons(pack.scrub.difference(gather([pack.woods, pack.clearing]))))
 
 
 def tunnels(edges, arms):
@@ -1695,7 +1695,7 @@ def scrub(pack):
     where = union([part if part.is_valid else part.buffer(0) for part in where]).intersection(pack.region)
     taken = [shape for shape in (pack.woods, pack.carriage.buffer(1.5), pack.pavement, pack.clearing) if not shape.is_empty]
     if taken:
-        where = where.difference(union(taken))
+        where = where.difference(gather(taken))
     if where.is_empty:
         return
     look = pack.look

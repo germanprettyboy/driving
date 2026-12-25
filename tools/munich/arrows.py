@@ -22,6 +22,7 @@ import shapely
 from numpy.lib.stride_tricks import sliding_window_view
 from scipy import ndimage
 
+import fast
 import kerb
 import reader
 import sharp
@@ -44,6 +45,8 @@ def beside(points, normals, steps, maps):
     """What photos show `steps` metres to the right of points: one table for each of the pictures that `maps` has of a square."""
     centre = survey.to_grid(points)
     across = survey.to_grid(points + normals) - centre
+    if fast.HERE and (result := fast.blend(centre, across, steps, CELL, AROUND, FINE, maps)) is not None:
+        return result
     place = centre[:, None] + across[:, None] * steps[None, :, None]
     result = []
     owner = np.floor(place / CELL).astype(np.int32)

@@ -28,6 +28,13 @@ def union(shapes, grid=0.005):
         return shapely.union_all([shapely.make_valid(shape).buffer(0) for shape in shapes], grid_size=0.02)
 
 
+def gather(shapes, grid=0.005):
+    """The same four times as fast, for shapes that do not touch along nearly equal edges as the pieces of a street do: they are summed up freely, each heap on its own, and only the sum goes on the grid."""
+    shapes = [shape for shape in shapes if shape is not None and not shape.is_empty]
+    # A shape that remembers its grid makes every later step on it slow, so it is made to forget.
+    return shapely.set_precision(shapely.set_precision(shapely.disjoint_subset_union_all(shapes), grid), 0, mode='pointwise') if shapes else EMPTY
+
+
 def frame(line, s):
     """Points on a line and the direction to its right there; at a bend halfway between both sides and longer, so that a strip keeps its width."""
     c = shapely.get_coordinates(line)
@@ -867,11 +874,11 @@ def pavements(pack, G):
         whole = union(fallback)
         if narrow:
             whole = whole.difference(union(narrow))
-        paved.append(whole.difference(union([G['houses'][index] for index in pack.houses if G['house'][index][0] != CANOPY])) if len(pack.houses) else whole)
+        paved.append(whole.difference(gather([G['houses'][index] for index in pack.houses if G['house'][index][0] != CANOPY])) if len(pack.houses) else whole)
     walks = union(paved).difference(streets) if paved else EMPTY
     # Slivers between the asphalt and a border that was drawn a little differently.
     walks = walks.buffer(-0.12).buffer(0.17, join_style='mitre')
-    verge = space.difference(shapely.union_all([streets, walks], grid_size=0.01)) if not space.is_empty else EMPTY
+    verge = space.difference(gather([streets, walks], 0.01)) if not space.is_empty else EMPTY
     thin = verge.difference(verge.buffer(-0.45).buffer(0.6, join_style='mitre'))
     walks = union([walks, thin.intersection(union(rings))]) if rings else walks
     return walks.simplify(0.05), verge

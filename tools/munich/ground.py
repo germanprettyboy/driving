@@ -159,7 +159,7 @@ class Look:
         if not parts:
             return shapely.Polygon()
         shapes = shapely.simplify(np.array(parts, dtype=object), 0.45)
-        return shapely.union_all(shapely.make_valid(shapes), grid_size=0.02)
+        return shapely.set_precision(shapely.set_precision(shapely.disjoint_subset_union_all(shapely.make_valid(shapes)), 0.02), 0, mode='pointwise')
 
 
 def _area(ring):
