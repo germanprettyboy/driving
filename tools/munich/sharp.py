@@ -129,7 +129,11 @@ _both = {}
 
 def blank(picture):
     """Where a photo shows nothing at all: beyond the border of a state it is white."""
-    return ndimage.maximum_filter(ndimage.minimum_filter(picture.min(axis=2), 11) >= 253, 11)
+    white = (picture[..., 0] >= 253) & (picture[..., 1] >= 253) & (picture[..., 2] >= 253)
+    # Whatever is as large as that holds one of these places. Most photos have none, and looking closer takes ten times as long as reading them.
+    if not white[::5, ::5].any():
+        return np.zeros(white.shape, dtype=bool)
+    return ndimage.maximum_filter(ndimage.minimum_filter(white, 11), 11)
 
 
 def light_and_yellow(cell, source=0):

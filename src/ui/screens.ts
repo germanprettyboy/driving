@@ -1,5 +1,5 @@
 import { Container, Graphics } from 'pixi.js';
-import { TITLE } from '../config.ts';
+import { CITIES, TITLE } from '../config.ts';
 import type { Action } from '../input/input.ts';
 import { PixelText } from '../render/pixel-text.ts';
 import { GLYPH_WIDTH, type SpriteLibrary } from '../render/sprites.ts';
@@ -12,7 +12,7 @@ const HELP: readonly [string, string][] = [
   ['M', 'map, pick where to start'],
   ['R', 'back to start'],
   ['G / X', 'god mode / random start'],
-  ['L', 'another city'],
+  ...(Object.keys(CITIES).length > 1 ? [['L', 'another city'] as [string, string]] : []),
   ['+ / -', 'wanted level'],
   ['H / J', 'time of day / weather'],
   ['B / V', 'look of the picture / small map'],
