@@ -1,6 +1,7 @@
 """A small neural network that reads arrows on lanes: four layers of filters and two of sums, 82,000 numbers in arrow-net.npz.
 
-It learned from 9,000 arrows that stencils had found beyond doubt on the photos of Munich, made fainter, half hidden and shaded on purpose, and from bare road. It never saw a quarter of the city. There it
+It learned from 5,000 arrows that stencils had found beyond doubt on the photos of Munich, 1,400 fainter ones that the map knows as well, all made fainter, half hidden and shaded on purpose, and from bare
+road. It never saw a quarter of the squares. There it
 finds 70 % more single arrows than the stencils do, and agrees with the map just as often; both together, with the rules around them, paint a fifth more arrows. It only tells what lies where, the photos
 themselves go nowhere."""
 import os

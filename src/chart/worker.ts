@@ -1,7 +1,7 @@
 import { fetchBytes, inflate } from '../city/bundle.ts';
 import { readFromPack, type CityIndex, type Tile } from '../city/tile.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
-import { isClose, readAtlas, spanOf, type Feature, type Piece } from './atlas.ts';
+import { isClose, readAtlas, spanOf, type Atlas, type Piece } from './atlas.ts';
 import { crownsOf, paintFar, paintNear, type Pen } from './paint.ts';
 
 export interface ChartSetup {
@@ -22,7 +22,7 @@ const TILES = 40;
 const CROWN = 9 * M;
 
 let setup: ChartSetup;
-let atlas: Promise<Feature[][]> | undefined;
+let atlas: Promise<Atlas> | undefined;
 let radius: number[];
 const packs = new Map<string, Promise<Uint8Array>>();
 

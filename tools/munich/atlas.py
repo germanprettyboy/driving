@@ -18,6 +18,7 @@ import shapely
 from shapely.geometry import box
 
 import bake
+import hills
 from area import BOTTOM, LEFT, OUT, PACK, PIXELS, RIGHT, TOP
 from stream import Stream
 
@@ -40,6 +41,8 @@ FARMS = {'wheat': 'wheat', 'field': 'field', 'greens': 'crop', 'meadow': 'meadow
 ROADS = {'motorway': 'motorway', 'motorway_link': 'motorway', 'trunk': 'trunk', 'primary': 'main', 'secondary': 'collector', 'tertiary': 'collector',
          'unclassified': 'street', 'residential': 'street', 'living_street': 'minor', 'pedestrian': 'minor', 'track': 'track'}
 UNIT = 0.5  # metres per step
+# Metres between two heights of the ground, and metres per step of one, as in src/chart/atlas.ts.
+CELL, RISE = 50, 0.5
 LEAST = {'sport': 700, 'plaza': 400, 'sand': 300, 'water': 150, 'park': 500}
 G = bake.G
 
@@ -167,6 +170,9 @@ def main():
                 coords = shapely.get_coordinates(ring)
                 stream.line(((coords[:-1] if filled else coords) - corner) / UNIT)
         print(name, len(clipped), flush=True)
+    columns, rows = (RIGHT - LEFT) // CELL, (BOTTOM - TOP) // CELL
+    stream.put(columns, rows, CELL)
+    stream.raw(hills.packed(np.rint(hills.heights(LEFT + CELL / 2, TOP + CELL / 2, columns, rows, CELL) / RISE).astype(np.int64)))
     data = gzip.compress(stream.bytes(), 9, mtime=0)
     with open(os.path.join(OUT, 'map.bin'), 'wb') as file:
         file.write(data)

@@ -71,6 +71,8 @@ export interface BuiltTile extends TileLights {
   edges: LaneEdge[];
   tracks: Track[];
   underpasses: Underpass[];
+  /** See `Hills`. */
+  heights: Int16Array;
 }
 
 export function transferables(tile: BuiltTile): ArrayBuffer[] {
@@ -300,7 +302,7 @@ export function buildTile(tile: Tile, index: CityIndex, { surfaces: specs, props
     corners, ends, levels: Int8Array.from(shapes, ({ level }) => level),
     loose: Float32Array.from(loose.flat()), cars: Float32Array.from(parked.flat()),
     shapeStarts: starts(shapes.map(({ chunk }) => chunk)), looseStarts: starts(loose.map(([, x, y]) => chunkAt(x, y))), carStarts: starts(parked.map(([x, y]) => chunkAt(x, y))),
-    edges: tile.edges, tracks: tile.tracks, underpasses: tile.underpasses, ...lightsOfTile(tile, index, props, size),
+    edges: tile.edges, tracks: tile.tracks, underpasses: tile.underpasses, heights: tile.heights.slice(), ...lightsOfTile(tile, index, props, size),
   };
 }
 

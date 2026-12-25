@@ -1,9 +1,10 @@
 import { noise } from '../city/canvas.ts';
+import { hillLight } from '../city/hills.ts';
 import { HOUSE, type CityIndex, type GroundPatch, type House, type Rings, type Tile } from '../city/tile.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import { RoadPath } from '../map/road-path.ts';
 import type { GameMap } from '../map/types.ts';
-import { LAYERS, type Feature, type Layer } from './atlas.ts';
+import { LAYERS, type Atlas, type Feature, type Layer, type Relief } from './atlas.ts';
 
 export type Pen = OffscreenCanvasRenderingContext2D;
 
@@ -84,13 +85,30 @@ const TEXTURE: Partial<Record<Layer, (pen: Pen) => CanvasPattern>> = {
   }),
 };
 
+/** Light and shade as something to lay over a map. */
+function veil(light: Float32Array, columns: number): OffscreenCanvas {
+  const canvas = new OffscreenCanvas(columns, light.length / columns);
+  const pixels = new ImageData(canvas.width, canvas.height);
+  light.forEach((value, i) => pixels.data.set(value > 1 ? [255, 252, 236, (value - 1) * 400] : [74, 62, 74, (1 - value) * 300], i * 4));
+  (canvas.getContext('2d') as Pen).putImageData(pixels, 0, 0);
+  return canvas;
+}
+
+const veils = new WeakMap<Relief, OffscreenCanvas>();
+
+function shaded(relief: Relief): OffscreenCanvas {
+  let canvas = veils.get(relief);
+  if (!canvas) veils.set(relief, canvas = veil(relief.light, relief.columns));
+  return canvas;
+}
+
 /** Draws a piece of the whole area. The pen has been moved so that (0, 0) is the corner of the area and one step a unit of the atlas. */
-export function paintFar(pen: Pen, atlas: readonly Feature[][], unit: number, scale: number, left: number, top: number, size: number): void {
+export function paintFar(pen: Pen, { layers, relief }: Atlas, unit: number, scale: number, left: number, top: number, size: number): void {
   const step = scale / unit;
   const [x0, y0] = [left / unit, top / unit];
   const margin = 26 * step;
   const [minX, minY, maxX, maxY] = [x0 - margin, y0 - margin, x0 + size * step + margin, y0 + size * step + margin];
-  const seen = (layer: Layer, least: number): Feature[] => atlas[LAYERS.indexOf(layer)].filter((feature) =>
+  const seen = (layer: Layer, least: number): Feature[] => layers[LAYERS.indexOf(layer)].filter((feature) =>
     feature.maxX > minX && feature.minX < maxX && feature.maxY > minY && feature.minY < maxY && Math.max(feature.maxX - feature.minX, feature.maxY - feature.minY) > least * step);
   const plain = (): void => pen.setTransform(1, 0, 0, 1, 0, 0);
   const world = (): void => pen.setTransform(1 / step, 0, 0, 1 / step, -x0 / step, -y0 / step);
@@ -136,6 +154,8 @@ export function paintFar(pen: Pen, atlas: readonly Feature[][], unit: number, sc
       pen.stroke();
     }
   }
+  const [across, down] = [(relief.columns * relief.cell) / scale, (relief.rows * relief.cell) / scale];
+  pen.drawImage(shaded(relief), -left / scale, -top / scale, across, down);
   if (scale <= 16) {
     path(seen('stream', 0), false);
     pen.strokeStyle = '#7bb7d1';
@@ -339,6 +359,12 @@ export function paintNear(pen: Pen, tile: Tile, index: CityIndex, trees: readonl
     }
     pen.fill();
   }
+  const light = hillLight(tile.heights);
+  if (!light) return;
+  // Its pixels lie around the places that were measured, the first of them in the corner of the tile.
+  const nodes = Math.sqrt(light.length);
+  const cell = size / (nodes - 1);
+  pen.drawImage(veil(light, nodes), -cell / 2, -cell / 2, nodes * cell, nodes * cell);
 }
 
 /** Draws a small map from maps/ as a whole. The pen maps px of the world to pixels. */

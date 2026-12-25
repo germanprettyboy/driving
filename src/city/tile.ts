@@ -1,4 +1,5 @@
 import type { Point } from '../physics/polygon.ts';
+import { readHeights } from './hills.ts';
 
 /** What public/munich/index.json tells about the packs: names behind the numbers in them, and where the city lies in metres. */
 export interface CityIndex {
@@ -146,6 +147,8 @@ export interface LaneEdge {
   /** Traffic lights that belong together, -1 for none, and which of the two phases they give green in. */
   group: [number, number];
   phase: [number, number];
+  /** Of the ground at even steps from its beginning to its end, see `riseAt`. */
+  heights: number[];
   points: Point[];
 }
 
@@ -194,6 +197,8 @@ export interface Tile {
   edges: LaneEdge[];
   tracks: Track[];
   underpasses: Underpass[];
+  /** Heights of the ground, see `Hills`. */
+  heights: Int16Array;
 }
 
 export class Reader {
@@ -228,6 +233,12 @@ export class Reader {
 
   list<T>(read: () => T): T[] {
     return Array.from({ length: this.number() }, read);
+  }
+
+  /** Numbers of which each is written as the difference to the one before. */
+  steps(): number[] {
+    let value = 0;
+    return this.list(() => (value += this.number()));
   }
 
   rings(): Rings {
@@ -314,19 +325,20 @@ function readTile(bytes: Uint8Array, index: CityIndex, column: number, row: numb
   const cars = from.list(() => ({ x: from.number(), y: from.number(), angle: from.number() * TURN }));
   const [decks, ups, tubes, downs, woods, scrub] = [from.rings(), from.rings(), from.rings(), from.rings(), from.rings(), from.rings()];
   const needles = from.number() / 10;
+  const heights = readHeights(() => from.number());
   const edges = from.list((): LaneEdge => {
     const [id, a, b, kind, flags, level] = [from.number(), from.number(), from.number(), index.roads[from.number()], from.number(), from.number()];
     return {
       id, a, b, kind, level, oneway: (flags & 1) > 0, link: (flags & 2) > 0, roundabout: (flags & 4) > 0, parking: (flags & 8) > 0, town: (flags & 16) > 0, blind: [(flags & 32) > 0, (flags & 64) > 0],
       lanes: pair(), laneWidth: from.number(), half: from.number(), off: from.number(), middle: from.number(), speed: from.number(), control: pair(), stop: pair(), clear: pair(),
-      group: pair().map((group) => group - 1) as [number, number], phase: pair(), turns: [from.list(() => from.number()), from.list(() => from.number())], points: from.points(left, top),
+      group: pair().map((group) => group - 1) as [number, number], phase: pair(), turns: [from.list(() => from.number()), from.list(() => from.number())], heights: from.steps(), points: from.points(left, top),
     };
   });
   const tracks = from.list((): Track => ({ id: from.number(), a: from.number(), b: from.number(), heading: from.number(), level: from.number(), points: from.points(left, top) }));
   const underpasses = from.list((): Underpass => ({
     ax: from.number() + left, ay: from.number() + top, bx: from.number() + left, by: from.number() + top, length: from.number(), half: from.number(),
   }));
-  return { column, row, ground, strokes, symbols, houses, trees, props, cars, decks, ups, tubes, downs, woods, scrub, needles, edges, tracks, underpasses };
+  return { column, row, ground, strokes, symbols, houses, trees, props, cars, decks, ups, tubes, downs, woods, scrub, needles, heights, edges, tracks, underpasses };
 }
 
 function readHouse(from: Reader, palette: readonly number[]): House {
@@ -344,11 +356,7 @@ function readHouse(from: Reader, palette: readonly number[]): House {
   });
   const faces = from.list((): RoofFace => {
     const [what, tint] = [from.number(), from.number() + 96];
-    const outline = (): number[] => {
-      let corner = 0;
-      return from.list(() => (corner += from.number()));
-    };
-    return { cover: what & 7, colour: palette[tint], rings: what >= 8 ? from.list(outline) : [outline()] };
+    return { cover: what & 7, colour: palette[tint], rings: what >= 8 ? from.list(() => from.steps()) : [from.steps()] };
   });
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   for (let i = 0; i < corners.length; i += 3) {

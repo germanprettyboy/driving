@@ -14,7 +14,7 @@ function motorway(a: number, b: number, line: Place[], lanes: number, more: Part
   const wide = 3.75 * M;
   return {
     id: id++, a, b, kind: 'motorway', oneway: true, link: false, roundabout: false, town: false, level: 0, lanes: [lanes, 0], laneWidth: wide, half: (lanes * wide) / 2, off: 0, middle: (-lanes * wide) / 2,
-    turns: [[], []], parking: false, blind: [false, false], speed: 120, control: [CONTROL.none, CONTROL.none], stop: [0, 0], clear: [0, 0], group: [-1, -1], phase: [0, 0], points: line.map(([x, y]) => ({ x: x * M, y: y * M })), ...more,
+    turns: [[], []], parking: false, blind: [false, false], speed: 120, control: [CONTROL.none, CONTROL.none], stop: [0, 0], clear: [0, 0], group: [-1, -1], phase: [0, 0], heights: [], points: line.map(([x, y]) => ({ x: x * M, y: y * M })), ...more,
   };
 }
 

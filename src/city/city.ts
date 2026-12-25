@@ -7,6 +7,7 @@ import { CHUNK, type BuiltTile } from './build.ts';
 import { noise } from './canvas.ts';
 import { pickCar, pickPaint, type TrafficCar } from './fleet.ts';
 import { CityGround, CityTerrain } from './ground.ts';
+import { riseAt, SlopeSense } from './hills.ts';
 import type { CityIndex } from './tile.ts';
 import { Rails } from './rails.ts';
 import type { Timetable } from './timetable.ts';
@@ -56,6 +57,8 @@ export class City {
   readonly terrain: CityTerrain;
   readonly ways = new CityWays();
   readonly rails = new Rails();
+  /** The slope below whoever drives. */
+  readonly slopes = new SlopeSense((body) => this.slopeUnder(body));
   private readonly catalog: Catalog;
   readonly fleet: readonly TrafficCar[];
   readonly timetable: Timetable | null;
@@ -157,6 +160,16 @@ export class City {
       best = { ...road.path.beside(s, this.ways.lane({ road, s, direction: 1 })), angle: Math.atan2(dy, dx) };
     }
     return best;
+  }
+
+  /** Metres that the ground rises per metre to the right and downwards on the map. Streets are level across, whatever the hillside does. */
+  private slopeUnder({ x, y, vx, vy, up, under }: Body): Point {
+    const spot = this.ways.at(x, y, vx, vy, 0);
+    if (!spot) return up || under ? { x: 0, y: 0 } : this.ground.slopeAt(x, y);
+    const { edge, path } = spot.road;
+    const { dx, dy } = path.at(spot.s);
+    const rise = riseAt(edge, path.length, spot.s);
+    return { x: dx * rise, y: dy * rise };
   }
 
   private distanceTo(column: number, row: number, x: number, y: number): number {

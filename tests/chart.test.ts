@@ -13,15 +13,24 @@ const { unit, layers, labels, starts } = JSON.parse(readFileSync('public/munich/
 const [WIDTH, HEIGHT] = [INDEX.right - INDEX.left, INDEX.bottom - INDEX.top];
 
 describe('the map of the city', () => {
-  const atlas = readAtlas(gunzipSync(readFileSync('public/munich/map.bin')));
+  const { layers: shapes, relief } = readAtlas(gunzipSync(readFileSync('public/munich/map.bin')));
 
   it('holds every layer, all of it inside the area', () => {
     expect(layers).toEqual([...LAYERS]);
-    expect(atlas.length).toBe(LAYERS.length);
-    atlas.forEach((features, i) => {
+    expect(shapes.length).toBe(LAYERS.length);
+    shapes.forEach((features, i) => {
       expect(features.length, LAYERS[i]).toBeGreaterThan(20);
       expect(features.every(({ minX, minY, maxX, maxY }) => minX >= 0 && minY >= 0 && maxX * unit <= WIDTH && maxY * unit <= HEIGHT), LAYERS[i]).toBe(true);
     });
+  });
+
+  it('knows the hills of the whole area', () => {
+    const { columns, rows, cell, light } = relief;
+    expect([columns * cell, rows * cell]).toEqual([WIDTH, HEIGHT]);
+    const steep = light.filter((value) => Math.abs(value - 1) > 0.05).length / light.length;
+    // Most of Munich is flat, but not the banks of its river and the hills around.
+    expect(steep).toBeGreaterThan(0.01);
+    expect(steep).toBeLessThan(0.3);
   });
 
   it('names towns and districts, but neither streets nor squares', () => {

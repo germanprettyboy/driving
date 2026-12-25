@@ -1,5 +1,6 @@
-import type { Point } from '../physics/polygon.ts';
+import { brightness, readHeights } from '../city/hills.ts';
 import { Reader } from '../city/tile.ts';
+import type { Point } from '../physics/polygon.ts';
 
 /** Shapes of the whole area in map.bin, from below to above. */
 export const LAYERS = ['town', 'works', 'field', 'wheat', 'crop', 'meadow', 'park', 'garden', 'sport', 'graves', 'sand', 'plaza', 'forest', 'water', 'block', 'hall',
@@ -28,9 +29,43 @@ export interface Feature {
   maxY: number;
 }
 
-export function readAtlas(bytes: Uint8Array): Feature[][] {
+/** How bright the land is at even steps, so that hills show. */
+export interface Relief {
+  columns: number;
+  rows: number;
+  /** Metres between two places, the first of which lies half as far from the corner of the area. */
+  cell: number;
+  light: Float32Array;
+}
+
+export interface Atlas {
+  layers: Feature[][];
+  relief: Relief;
+}
+
+/** Metres per step of the heights in map.bin, and how much stronger than in the game hills show from afar. */
+const STEP = 0.5;
+const CONTRAST = 1.7;
+
+/** Slopes from heights, those at the edge of the area as beside it. */
+function readRelief(from: Reader): Relief {
+  const [columns, rows, cell] = [from.number(), from.number(), from.number()];
+  const heights = readHeights(() => from.number(), columns, rows);
+  const light = new Float32Array(columns * rows);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const [x, y] = [Math.min(Math.max(column, 1), columns - 2), Math.min(Math.max(row, 1), rows - 2)];
+      const at = y * columns + x;
+      const rise = (one: number, other: number): number => ((heights[other] - heights[one]) * STEP) / (2 * cell);
+      light[row * columns + column] = brightness(rise(at - 1, at + 1), rise(at - columns, at + columns), CONTRAST);
+    }
+  }
+  return { columns, rows, cell, light };
+}
+
+export function readAtlas(bytes: Uint8Array): Atlas {
   const from = new Reader(bytes);
-  return from.list(() => from.list((): Feature => {
+  const layers = from.list(() => from.list((): Feature => {
     const rings = from.rings();
     const feature: Feature = { rings, minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
     // Holes lie inside the first ring.
@@ -43,6 +78,7 @@ export function readAtlas(bytes: Uint8Array): Feature[][] {
     }
     return feature;
   }));
+  return { layers, relief: readRelief(from) };
 }
 
 /** A picture of a square piece of the map. */

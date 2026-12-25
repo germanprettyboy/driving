@@ -1,9 +1,10 @@
-import { arrow, type Arrow } from '../markings/symbols.ts';
+import { arrow, bicycle, wheelchair, type Arrow, type Shapes } from '../markings/symbols.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { CityArt } from './art.ts';
 import { blots, Canvas, colour, noise, shade, type Texture } from './canvas.ts';
 import { crownOf, reachOf } from './crowns.ts';
 import { drawHedge, hedgeOf, shadeHedge, type Hedge } from './hedges.ts';
+import { hillLight, shadeHills } from './hills.ts';
 import { drawOverhead, isBoard, isHung, shadeOverhead } from './overhead.ts';
 import { drawRoof } from './roofs.ts';
 import { HEIGHT, shadowOf, SUN } from './shadow.ts';
@@ -91,6 +92,11 @@ const LOOKS: Record<string, Look> = {
   furt: { width: 3, dash: [0.5 * M, 0.2 * M] },
   zebra: { width: 4 * M, dash: [0.5 * M, 0.5 * M] },
   bay: { width: 2 },
+  // As they are seen on photos beside what the rules ask for: warning lines, those that lead across a junction, and bars.
+  warn: { width: 3, dash: [6 * M, 3 * M] },
+  rural_warn: { width: 3, dash: [8 * M, 4 * M] },
+  guide: { width: 3, dash: [1.5 * M, 1.5 * M] },
+  bar: { width: 0.5 * M },
   chalk: { width: 2, wear: 0.02 },
 };
 
@@ -129,6 +135,15 @@ function outline(rings: readonly Int32Array[], edge: (ax: number, ay: number, bx
   }
 }
 
+/** What is painted on the street under a name of the index, in px to the right and ahead of the driver who reads it. */
+function painted(kind: string): Shapes {
+  if (kind === 'bicycle') return bicycle();
+  if (kind === 'wheelchair') return wheelchair();
+  // Arrows for fast roads are half as long again.
+  const long = kind.endsWith('_long');
+  return arrow((long ? kind.slice(0, -5) : kind) as Arrow, long ? 7.5 : 5);
+}
+
 function darken(canvas: Canvas, at: number, from: number, to: number, strength: number): void {
   for (const end = at + to - from; at < end; at++) canvas.pixels[at] = shade(canvas.pixels[at], strength);
 }
@@ -146,10 +161,12 @@ export class CityDrawer {
   private x: number;
   private y: number;
   private lastDark: { left: number; top: number; dark: Uint8Array | null } | null = null;
+  private readonly light: Float32Array | null;
 
-  constructor(tile: Tile, size: number, art: CityArt) {
+  constructor(tile: Tile, size: number, art: CityArt, light = hillLight(tile.heights)) {
     this.tile = tile;
     this.art = art;
+    this.light = light;
     this.x = tile.column * size;
     this.y = tile.row * size;
   }
@@ -161,7 +178,7 @@ export class CityDrawer {
       list.filter(({ x, y }) => x + dx > left - REACH && y + dy > top - REACH && x + dx < left + BLOCK + REACH && y + dy < top + BLOCK + REACH).map((one) => ({ ...one, x: one.x + dx, y: one.y + dy }));
     const [props, trees]: [TileProp[], TileTree[]] = [guests(from.tile.props), guests(from.tile.trees)];
     if (props.length + trees.length === 0) return this;
-    const both = new CityDrawer({ ...this.tile, props: [...this.tile.props, ...props], trees: [...this.tile.trees, ...trees] }, 0, this.art);
+    const both = new CityDrawer({ ...this.tile, props: [...this.tile.props, ...props], trees: [...this.tile.trees, ...trees] }, 0, this.art, this.light);
     [both.x, both.y] = [this.x, this.y];
     return both;
   }
@@ -181,6 +198,7 @@ export class CityDrawer {
     this.lines(canvas, 0);
     this.eaves(canvas);
     this.things(canvas);
+    if (this.light) shadeHills(canvas.pixels, BLOCK, left, top, this.light, (alpha) => alpha !== WATER);
     if (this.tile.decks.length > 0) {
       // Its own ramp carries on at the same height, no shadow falls there.
       const ramps = new Uint8Array(BLOCK * BLOCK);
@@ -315,9 +333,7 @@ export class CityDrawer {
     for (const { kind, level: own, x, y, angle } of this.tile.symbols) {
       if (own !== level || isBoard(kind) || !canvas.touches({ minX: x, minY: y, maxX: x, maxY: y }, 110)) continue;
       const [fx, fy] = [Math.cos(angle), Math.sin(angle)];
-      // Arrows for fast roads are half as long again.
-      const long = kind.endsWith('_long');
-      for (const shape of arrow((long ? kind.slice(0, -5) : kind) as Arrow, long ? 7.5 : 5)) {
+      for (const shape of painted(kind)) {
         canvas.fill([shape.flatMap(({ x: right, y: forward }) => [x + fx * forward - fy * right, y + fy * forward + fx * right])], plain(WHITE));
       }
     }
@@ -444,6 +460,7 @@ export class CityDrawer {
       canvas.stamp(crown, x, y, 0, (value) => made(value, LEAVES));
       drawn = true;
     }
+    if (drawn && this.light) shadeHills(pixels, BLOCK, left, top, this.light, (alpha) => alpha === LEAVES);
     drawn = drawOverhead(canvas, this.tile, true) || drawn;
     return drawn ? pixels : null;
   }

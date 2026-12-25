@@ -256,7 +256,7 @@ export class World {
     const own = this.driver.dead ? NO_INPUT : input;
     for (const vehicle of this.vehicles) {
       const controls = vehicle === this.player ? own : this.police?.controls.get(vehicle) ?? this.traffic?.controls.get(vehicle);
-      if (controls) driveVehicle(vehicle, controls, this.groundUnder(vehicle.body), dt);
+      if (controls) driveVehicle(vehicle, controls, this.groundUnder(vehicle.body, dt), dt);
       else this.coast(vehicle, dt);
     }
     for (const { body } of this.props) applyGroundDrag(body, dt);
@@ -288,11 +288,11 @@ export class World {
   }
 
   /** Each axle feels the ground under both of its wheels. */
-  private groundUnder(body: Body): Ground {
+  private groundUnder(body: Body, dt: number): Ground {
     const below = this.levels.below(body);
     const [frontLeft, frontRight, rearLeft, rearRight] = this.wheelsOf(body).map(({ x, y }) => (below ? this.catalog.surfaces[below] : this.surfaceAt(x, y)));
     const mean = (a: SurfaceSpec, b: SurfaceSpec): Ground['front'] => ({ grip: (a.grip + b.grip) / 2, soft: (a.soft + b.soft) / 2 });
-    return { front: mean(frontRight, frontLeft), rear: mean(rearRight, rearLeft) };
+    return { front: mean(frontRight, frontLeft), rear: mean(rearRight, rearLeft), slope: this.map.city?.slopes.under(body, dt) };
   }
 
   /** Front left, front right, rear left, rear right. */

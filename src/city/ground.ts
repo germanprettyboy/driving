@@ -5,11 +5,13 @@ import type { Point } from '../physics/polygon.ts';
 import type { Levels } from '../sim/levels.ts';
 import { distanceToSegment } from '../map/shape.ts';
 import { FLAG, type BuiltTile } from './build.ts';
+import { Hills } from './hills.ts';
 
 /** Tiles by their place, and what lies where on them. */
 export class CityGround implements Levels {
   readonly names: readonly string[];
   readonly tiles = new Map<number, BuiltTile>();
+  private readonly hills = new Map<number, Hills>();
   private readonly size: number;
   private last: BuiltTile | undefined;
 
@@ -24,6 +26,7 @@ export class CityGround implements Levels {
 
   add(tile: BuiltTile): void {
     this.tiles.set(CityGround.key(tile.column, tile.row), tile);
+    this.hills.set(CityGround.key(tile.column, tile.row), new Hills(tile.heights));
   }
 
   find(column: number, row: number): BuiltTile | undefined {
@@ -32,7 +35,14 @@ export class CityGround implements Levels {
 
   remove(tile: BuiltTile): void {
     this.tiles.delete(CityGround.key(tile.column, tile.row));
+    this.hills.delete(CityGround.key(tile.column, tile.row));
     this.last = undefined;
+  }
+
+  /** Metres that the land rises per metre to the right and downwards on the map. */
+  slopeAt(x: number, y: number): Point {
+    const [column, row] = [Math.floor(x / this.size), Math.floor(y / this.size)];
+    return this.hills.get(CityGround.key(column, row))?.slope(x - column * this.size, y - row * this.size) ?? { x: 0, y: 0 };
   }
 
   /** What one sees from above: bridges before the ground below them. */

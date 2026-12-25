@@ -3,6 +3,7 @@ import type { CityArt } from '../src/city/art.ts';
 import { buildTile, settleTile } from '../src/city/build.ts';
 import { Canvas, colour, type Texture } from '../src/city/canvas.ts';
 import { BLOCK, CityDrawer } from '../src/city/draw.ts';
+import { readHeights } from '../src/city/hills.ts';
 import { drawOverhead } from '../src/city/overhead.ts';
 import { boundsOfRings, COVER, HOUSE, toneOf, TREE, wayOf, type CityIndex, type House, type Stroke, type Tile, type TileTree } from '../src/city/tile.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
@@ -17,7 +18,7 @@ const index = {
 
 function tile(more: Partial<Tile> = {}): Tile {
   return {
-    column: 0, row: 0, ground: [], strokes: [], symbols: [], houses: [], trees: [], props: [], cars: [], decks: [], ups: [], tubes: [], downs: [], woods: [], scrub: [], needles: 0.5, edges: [], tracks: [], underpasses: [], ...more,
+    column: 0, row: 0, ground: [], strokes: [], symbols: [], houses: [], trees: [], props: [], cars: [], decks: [], ups: [], tubes: [], downs: [], woods: [], scrub: [], needles: 0.5, edges: [], tracks: [], underpasses: [], heights: readHeights(() => 0), ...more,
   };
 }
 

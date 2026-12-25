@@ -4,6 +4,7 @@ import { createBody, type Body } from './body.ts';
 import { createDamage, type Damage } from './damage.ts';
 import { engineDrag, enginePush, gearFor, GRAVITY, IDLE_REVS, ROLLING, turningMass, wantedGear } from './drivetrain.ts';
 import { WHEELBASE } from './handling.ts';
+import type { Point } from './polygon.ts';
 import { slipFor, touch, type Contact } from './tyre.ts';
 import type { VehicleSpec } from './vehicle-spec.ts';
 
@@ -29,6 +30,8 @@ export interface GroundFeel {
 export interface Ground {
   front: GroundFeel;
   rear: GroundFeel;
+  /** Metres that it rises per metre to the right and downwards on the map. Level without. */
+  slope?: Readonly<Point>;
 }
 
 export interface Axle {
@@ -88,6 +91,9 @@ const GEAR_SWITCH_SPEED = 1;
 const REVERSE_SPEED = 11;
 /** Slower than this, in m/s and radians per second, a car with the handbrake on does not move at all. */
 const STICKS = 0.25;
+/** Below this many m/s a car without gas does not roll down a hill. */
+const HILL_HOLD = 0.4;
+const LEVEL: Readonly<Point> = { x: 0, y: 0 };
 /** How fast the suspension follows, per second. */
 const LEAN_RATE = 9;
 const HANDBRAKE_MEMORY = 0.7;
@@ -276,6 +282,11 @@ export function driveVehicle(vehicle: Vehicle, input: DriveInput, ground: Ground
   // Pulling the handbrake opens the clutch.
   const coupled = vehicle.shifting > 0 || input.handbrake ? 0 : 1;
 
+  // Gravity pulls the whole car downhill, but nobody feels it on board. Below walking pace it holds itself until it gets gas.
+  const slope = vehicle.throttle > 0.01 || Math.hypot(ahead, side) > HILL_HOLD ? ground.slope ?? LEVEL : LEVEL;
+  const climb = GRAVITY * force * (slope.x * startCos + slope.y * startSin);
+  const lean = GRAVITY * force * (slope.y * startCos - slope.x * startSin);
+
   const h = dt / PIECES;
   let turned = 0;
   let frontContact!: Contact;
@@ -319,13 +330,15 @@ export function driveVehicle(vehicle: Vehicle, input: DriveInput, ground: Ground
     const rescue = -loose * spec.stability * aids * 0.4 * weight * spec.grip * Math.min(ground.rear.grip, 1);
     const surge = along / mass;
     const sway = across / mass;
-    ahead += h * (surge + spin * side);
-    side += h * (sway - spin * ahead);
+    ahead += h * (surge - climb + spin * side);
+    side += h * (sway - lean - spin * ahead);
     spin += (h * (toFront * steered - toRear * rearContact.hold + rescue)) / inertia;
     vehicle.surge += (surge - vehicle.surge) * easeShare(LEAN_RATE, h);
     vehicle.sway += (sway - vehicle.sway) * easeShare(LEAN_RATE, h);
     turned += spin * h;
   }
+  // It does not roll back either while the engine takes up the load.
+  if (climb * direction > 0 && ahead * direction < 0 && vehicle.forward * direction > -HILL_HOLD * PIXELS_PER_METRE) ahead = 0;
   // Rubber that stands still on the ground sticks to it.
   if (input.handbrake && vehicle.throttle < 0.01 && Math.hypot(ahead, side) < STICKS && Math.abs(spin) < STICKS) {
     ahead = side = spin = turned = 0;

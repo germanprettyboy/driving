@@ -24,6 +24,7 @@ import flow
 import furnish
 import ground
 import hedges
+import hills
 import kerb
 import mapped
 import overhead
@@ -257,7 +258,7 @@ def load():
     G['points'] = {name: np.array(list_) for name, list_ in G['points'].items() if len(list_)}
     with open(os.path.join(CACHE, 'markings.pickle'), 'rb') as file:
         marks = pickle.load(file)
-    G['blind'] = flow.blind(network['edges'])
+    G['blind'], G['rise'] = flow.blind(network['edges']), hills.along(network['edges'])
     G['seen'], G['verdicts'], G['gone'] = marks['lines'], marks['crossings'], set(marks['gone'])
     G['loose'] = [(style, shapely.LineString(points)) for style, points in marks['free']]
     G['loose_tree'] = STRtree([line for _, line in G['loose']])
@@ -1657,7 +1658,7 @@ def write(pack):
     downs = union(pack.downs).difference(tube) if pack.downs else EMPTY
     under = links(pack, deck)
     roof_tree = STRtree(G['houses'][pack.houses])
-    solids = open_houses(pack)
+    solids, land_ = open_houses(pack), hills.of_pack(pack.x, pack.y)
     reaches = [0 if not (spec.get('fixed') or spec.get('flat')) else math.hypot(spec['length'], spec['width']) / 2 / PIXELS + (6 if spec.get('canopy') else 0) for spec in furnish.PROPS.values()]
     for row in range(PACK // TILE):
         for column in range(PACK // TILE):
@@ -1737,6 +1738,7 @@ def write(pack):
             rings(woods.simplify(0.5))
             rings(clip(pack.scrub, rect) if pack.scrub.intersects(rect) else EMPTY)
             out.put(needles(woods, pack, x, y))
+            out.raw(hills.packed(land_[row, column]))
 
             lanes = [index for index in pack.near_edges if G['rank'][index] >= 1 and inside(*G['middle'][index])]
             out.put(len(lanes))
@@ -1747,6 +1749,9 @@ def write(pack):
                         int(edge['speed']), *edge['control'], *(round(v * PIXELS) for v in edge['stop']), *(round(v * PIXELS) for v in edge['clear']), *(v + 1 for v in edge['group']), *edge['phase'])
                 for turns in edge['turns']:
                     out.put(len(turns), *turns)
+                rise = np.rint(G['rise'][index] / hills.STEP).astype(np.int64)
+                out.put(len(rise))
+                out.raw(np.diff(rise, prepend=0))
                 out.line((shapely.get_coordinates(edge['line']) - origin) * PIXELS)
             tracks = [index for index in pack.near(G['tracks_tree']) if inside(*G['tracks'][index]['middle'])] if G['tracks'] else []
             out.put(len(tracks))
