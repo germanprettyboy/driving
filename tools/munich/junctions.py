@@ -1033,10 +1033,10 @@ def junctions(network, marks):
     ends_at = [*zones, *told, *(ground for level, ground in wedges if level == 0)]
     kept = loose.onward(network, kept, [(style, shapely.get_coordinates(line)) for style, line in lines], ends_at)
     fixed = [shapely.LineString(points) for style, level, points in kept if level == 0 and style != 'bar'] + [line for _, line in lines]
-    free = loose.clean(network, loose.whole(network, free) + seen, fixed, ends_at)
+    told_by = Origin()
+    free = loose.clean(network, loose.whole(network, free) + seen, fixed, ends_at, told_by.shares)
     free += [(style, shapely.get_coordinates(line).astype(np.float32)) for style, line in lines]
 
-    told_by = Origin()
     origin = dict(rows=told_by.of([(style, points) for style, _, points in kept]), free=told_by.of(free))
     print('lines by origin', {name: dict(Counter(list_)) for name, list_ in origin.items()}, flush=True)
     return dict(rows=kept, free=free, origin=origin, crossings=verdicts, red=shapes, zones=zones, stops=stops, zebras=marks['zebras'], stripes=stripes, lines=marks['lines'], wedges=wedges, open=list(loose.OPEN))

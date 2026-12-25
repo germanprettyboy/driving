@@ -30,8 +30,8 @@ class Origin:
         ends = np.concatenate([strokes[:, :4] for strokes, *_ in found.values() if len(strokes)])
         self.strokes, self.photo = STRtree(shapely.linestrings(ends.reshape(-1, 2, 2))), marking.Photo(found)
 
-    def of(self, lines):
-        """The origin of each of [(style, points)]."""
+    def shares(self, lines):
+        """How much of each of [(style, points)] is to be seen, lies on bare asphalt or is hidden: three numbers that add up to 1."""
         places, which = [], []
         for k, (style, points) in enumerate(lines):
             line = shapely.LineString(np.asarray(points, float))
@@ -43,12 +43,13 @@ class Origin:
             places.append(shapely.line_interpolate_point(line, at))
             which.append(np.full(len(at), k))
         if not places:
-            return []
+            return np.zeros((0, 3))
         places, which = np.concatenate(places), np.concatenate(which)
         seen = np.zeros(len(places), dtype=bool)
         seen[self.strokes.query(places, predicate='dwithin', distance=CLOSE)[0]] = True
-        bare = self.photo.at(shapely.get_coordinates(places)) == 1
-        count = np.bincount(which, minlength=len(lines))
-        share = np.bincount(which, weights=seen, minlength=len(lines)) / count
-        hidden = np.bincount(which, weights=~seen & ~bare, minlength=len(lines)) / np.maximum(count - np.bincount(which, weights=seen, minlength=len(lines)), 1)
-        return [PHOTO if a >= SHARE else UNSEEN if b > 0.5 else RULE for a, b in zip(share, hidden)]
+        bare = ~seen & (self.photo.at(shapely.get_coordinates(places)) == 1)
+        return np.column_stack([np.bincount(which, weights=what, minlength=len(lines)) for what in (seen, bare, ~seen & ~bare)]) / np.bincount(which, minlength=len(lines))[:, None]
+
+    def of(self, lines):
+        """The origin of each of [(style, points)]."""
+        return [PHOTO if seen >= SHARE else UNSEEN if hidden > bare else RULE for seen, bare, hidden in self.shares(lines)]

@@ -49,6 +49,12 @@ ACROSS, NEXT, FEW = 0.35, 4.0, 3
 CROSSING, APART = 5.0, (1.5, 6.0)
 # Lines that end in the middle of a street go on beside its axis up to the next junction, at most so far, in steps of so many metres.
 ON, PACE = 150.0, 1.0
+# How far away the next marking of the same street is at most.
+COMPANY = 6.0
+# Small streets are those up to this rank.
+LITTLE = 3
+# A loose line that would lie on bare asphalt for more than this share of its length is not led on.
+BARELY = 0.35
 # Lines of the rules are led on over so many metres, and those shorter than a crumb left out if nothing is near.
 REACH, CRUMB = 40.0, 10.0
 # What one line does changes what the next one can end at, so all of them are looked at so many times at most.
@@ -483,10 +489,29 @@ def longer(style, line, ways):
     return shapely.LineString(c), more
 
 
-def clean(network, free, fixed, grounds):
+def forlorn(lines, fixed, roads, little):
+    """The numbers of lines without gaps in small streets of towns that have no other marking at all: no broken line beside them, nothing painted at their ends. Nobody paints that, it is a gutter or a kerb."""
+    others = STRtree([*fixed, *[line for style, line in lines if style in comb.PATTERNS]])
+    result = set()
+    for k, (style, line) in enumerate(lines):
+        if style not in WITHOUT_GAPS or not little[roads.nearest(line.interpolate(0.5, normalized=True))]:
+            continue
+        near = others.geometries[others.query(line, predicate='dwithin', distance=COMPANY)]
+        places = shapely.line_interpolate_point(line, np.arange(0.5, max(line.length, 0.6), 2.0))
+        ends = shapely.points([line.coords[0], line.coords[-1]])
+        if len(near):
+            near = shapely.union_all(near)
+            if (shapely.distance(near, places) < COMPANY).mean() >= 0.5 or shapely.distance(near, ends).min() <= TOUCHES + 1:
+                continue
+        result.add(k)
+    return result
+
+
+def clean(network, free, fixed, grounds, shares):
     """
     Loose lines without those that are painted twice, cut down to a crumb or that begin and end nowhere. `fixed` are all lines that the rules paint and `grounds` whatever a line may end at. Lines without gaps are
-    led on to what lies straight ahead of them. Returns the lines and tells how many of their ends are still in the open.
+    led on to what lies straight ahead of them. `shares` tells for [(style, points)] how much of each is seen, bare and hidden: a line is not led on over bare asphalt.
+    Returns the lines and tells how many of their ends are still in the open.
     """
     edges = [edge for edge in network['edges'] if edge['level'] == 0 and edge['rank'] >= 1 and not edge['tunnel']]
     roads, half = STRtree([edge['axis'] for edge in edges]), np.array([edge['half'] for edge in edges])
@@ -523,25 +548,44 @@ def clean(network, free, fixed, grounds):
         kept += [(style, part) for part in left_of(style, line, [parts[n][1] for n in own.query(line, predicate='dwithin', distance=TWICE) if n < k])]
     tally['beside each other'] = len(parts) - len(kept)
     shapely.prepare(grounds)
-    ground_tree, course, gone = STRtree(grounds), Course(edges), Counter()
-    for turn in range(TURNS):
-        met, led = anchored(kept, fixed, course, grounds, ground_tree)
-        result, changed = [], False
-        for k, (style, line) in enumerate(kept):
-            ways = [way if way is None else shapely.LineString(way) for way in led[2 * k:2 * k + 2]]
-            lost = sum(not met[2 * k + end] and ways[end] is None for end in (0, 1))
-            if lost == 2 and line.length < FLOATS or lost and line.length < (HANGS if style in comb.PATTERNS else EDGES):
-                tally['begin and end nowhere'] += 1
-                gone[style] += line.length
-                changed = True
-                continue
-            line, more = longer(style, line, ways)
-            tally['led on'] += more
-            changed |= more > 0
-            result.append((style, line))
-        kept = result
-        if not changed:
+    ground_tree, course = STRtree(grounds), Course(edges)
+    begun, held = kept, set()
+    for attempt in range(TURNS):
+        kept, gone, tally['led on'], tally['begin and end nowhere'] = [(n, *one) for n, one in enumerate(begun)], Counter(), 0, 0
+        for turn in range(TURNS):
+            met, led = anchored([(style, line) for _, style, line in kept], fixed, course, grounds, ground_tree)
+            result, changed = [], False
+            for k, (n, style, line) in enumerate(kept):
+                ways = [None if way is None or n in held else shapely.LineString(way) for way in led[2 * k:2 * k + 2]]
+                lost = sum(not met[2 * k + end] and ways[end] is None for end in (0, 1))
+                if lost == 2 and line.length < FLOATS or lost and line.length < (HANGS if style in comb.PATTERNS else EDGES):
+                    tally['begin and end nowhere'] += 1
+                    gone[style] += line.length
+                    changed = True
+                    continue
+                line, more = longer(style, line, ways)
+                tally['led on'] += more
+                changed |= more > 0
+                result.append((n, style, line))
+            kept = result
+            if not changed:
+                break
+        # What was there before counts as seen; of what was added, enough has to be seen or hidden.
+        long = [(n, style, part, line.length) for n, style, line in kept if line.length > begun[n][1].length + 3 for part in shapely.get_parts(line.difference(begun[n][1].buffer(0.3))) if part.length > 1]
+        bare = Counter()
+        for (n, _, part, whole_), (_, much, _) in zip(long, shares([(style, shapely.get_coordinates(part)) for _, style, part, _ in long])):
+            bare[n] += much * part.length / whole_
+        fresh = {n for n, much in bare.items() if much > BARELY} - held
+        if not fresh:
             break
+        held |= fresh
+    tally['not led on over bare asphalt'] = len(held)
+    kept = [(style, line) for _, style, line in kept]
+    lonely = forlorn(kept, fixed, roads, np.array([edge['town'] and edge['rank'] <= LITTLE for edge in edges]))
+    for k in lonely:
+        gone[kept[k][0]] += kept[k][1].length
+    tally['alone in a street'] = len(lonely)
+    kept = [one for k, one in enumerate(kept) if k not in lonely]
     met, _ = anchored(kept, fixed, course, grounds, ground_tree, leading=False)
     print('metres of loose lines left out', {name: round(float(value)) for name, value in gone.most_common()}, flush=True)
     # Thick bars lie across a lane, where drivers wait, or side by side in a hatched area.
