@@ -61,9 +61,10 @@ export function groundArt(files: ReadonlyMap<string, Texture>, measured: Readonl
   made.set('cycle', changed(get('pavement'), (value) => mix(value, colour(0xa8503f), 0.6)));
   // Mown in stripes.
   made.set('pitch', changed(recoloured(get('grass'), colours.pitch ?? [96, 124, 66]), (value, x, y) => shade(value, ((x + y) % 160) < 80 ? 1.05 : 0.96)));
+  // Hardly any sun gets down there, so that the gaps between the crowns are dark.
   made.set('forest', changed(get('grass'), (value, x, y) => {
     const leaf = noise(x >> 1, y >> 1);
-    return leaf > 0.86 ? colour(leaf > 0.93 ? 0x7a5a34 : 0x59452b) : shade(mix(value, colour(0x3c4a2c), 0.55), 0.9);
+    return shade(leaf > 0.86 ? colour(leaf > 0.93 ? 0x7a5a34 : 0x59452b) : mix(value, colour(0x3c4a2c), 0.55), 0.6);
   }));
   made.set('track', changed(recoloured(get('asphalt'), colours.track ?? [172, 88, 74]), (value, x, y) => shade(value, 0.95 + noise(x, y) * 0.1)));
   made.set('court', recoloured(get('sand'), colours.court ?? [190, 122, 84]));

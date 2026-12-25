@@ -39,6 +39,9 @@ const TREES = 116;
 const SHRUBS = 66;
 /** No crown is wider, in px. */
 const WIDEST = 20 * M;
+/** Crowns of a wood are measured too narrow where they meet, for nobody sees from the air where one ends. They reach as far as the nearest trees let them, but not farther than this, in px. */
+const NEAREST = 3;
+const BROADEST = 11 * M;
 /** Up to this width of its crown a tree gets one of the pictures there are. */
 const SMALL = 5.3 * M;
 
@@ -99,9 +102,29 @@ function plantWild(tile: Tile, size: number): void {
     return true;
   };
   const [left, top] = [tile.column * size, tile.row * size];
-  const grow = (rings: Rings, step: number, plant: (column: number, row: number) => Omit<TileTree, 'x' | 'y'>): void => {
+  const maskOf = (rings: Rings): Uint8Array => {
     const mask = new Uint8Array((size / M) ** 2);
     fillCells(rings, M, size / M, (from, to) => mask.fill(1, from, to));
+    return mask;
+  };
+  const spread = (mask: Uint8Array): void => {
+    const near: number[] = [];
+    for (const tree of tile.trees) {
+      if (tree.x < 0 || tree.y < 0 || tree.x >= size || tree.y >= size || mask[Math.floor(tree.y / M) * (size / M) + Math.floor(tree.x / M)] === 0) continue;
+      near.length = 0;
+      for (const dy of [-WIDEST, 0, WIDEST]) {
+        for (const dx of [-WIDEST, 0, WIDEST]) {
+          for (const other of known.get(cellAt(tree.x + dx, tree.y + dy)) ?? []) if (other !== tree) near.push(Math.hypot(other.x - tree.x, other.y - tree.y));
+        }
+      }
+      if (near.length < NEAREST) continue;
+      near.sort((a, b) => a - b);
+      const room = near.slice(0, NEAREST).reduce((sum, away) => sum + away, 0) / NEAREST;
+      tree.crown = Math.max(tree.crown, Math.min(room * 1.08, tree.crown * 1.9, BROADEST));
+    }
+  };
+  const grow = (rings: Rings, step: number, plant: (column: number, row: number) => Omit<TileTree, 'x' | 'y'>): void => {
+    const mask = maskOf(rings);
     for (let row = Math.floor(top / step); row * step < top + size; row++) {
       for (let column = Math.floor(left / step); column * step < left + size; column++) {
         if (noise(column, row) > 0.9) continue;
@@ -114,6 +137,7 @@ function plantWild(tile: Tile, size: number): void {
     }
   };
   if (tile.woods.length > 0) {
+    spread(maskOf(tile.woods));
     grow(tile.woods, TREES, (column, row) => {
       // Kinds of trees grow in groups, and so do young ones.
       const isConifer = noise(column >> 3, row >> 3) * 0.6 + noise(row >> 1, column >> 1) * 0.4 < 0.5 + (tile.needles - 0.5) * 0.8;
