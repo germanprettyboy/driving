@@ -17,10 +17,12 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 import shapely
 import shapely.ops
+from scipy.spatial import cKDTree
 from shapely import STRtree
 
 import across
 import cycle
+import marking
 import rows
 import sharp
 import streets
@@ -34,6 +36,9 @@ PERIODS = {'centre': (3, 6), 'lane': (3, 6), 'motorway_lane': (6, 12), 'rural_la
 STRIPES = 2.35
 # What the lines of a crossing explain: strokes that lie in it or so close beside it.
 CLOSE = 0.7
+# Broken lines across a street are believed so close to where people cross or streets meet. So many strokes side by side are bars in any case, fewer if they lean along the street by this (cosine).
+FARTHEST, BARS, ASKEW = 14.0, 5, 0.34
+SLANTED = 0.42, 0.93
 # Red paint on a lane: places every so many metres, how much of the width has to be red, holes that signs and cars leave, and pieces too short to be painted.
 STEP, SHARE, HOLE, LEAST, FULL = 0.5, 0.4, 4.0, 2.0, 0.6
 # Whatever is red and shorter than this may be a car.
@@ -41,8 +46,8 @@ CAR = 7.0
 # The usual colour of streets on the photos, and what tells red paint from bricks and earth once these are grey: more red than green and hardly more green than blue. Tried on 24 places judged by eye.
 ASPHALT = {'heidelberg': [(159, 156, 152)], 'munich': [(188, 187, 172), (133, 132, 128)]}
 PAINT = 0.17, 0.036
-# From here on a line beside red asphalt is thought to be seen, and longer strips than this are lanes along a street that the map does not know.
-WHITE, CROSSING = 0.05, 40.0
+# Longer strips than this are lanes along a street that the map does not know.
+CROSSING = 40.0
 # Narrower and broader than this no strip for bicycles is painted.
 THIN, BROAD = 1.0, 3.4
 # From this share of its length on a whole lane is red, and the mouth of a street.
@@ -170,20 +175,6 @@ def is_paint(shape):
     return any(more >= PAINT[0] and brown <= PAINT[1] for more, brown in hues(shape))
 
 
-def shining(line):
-    """How much brighter a line is than the ground on both sides of it, in parts of that, on the photo that shows it best."""
-    s = np.arange(0.1, line.length, 0.2)
-    if len(s) < 5:
-        return 0.0
-    points, right, _ = streets.frame(line, s)
-    best = 0.0
-    for source in range(len(sharp.SOURCES)):
-        light = [np.nanmean(colours(points + right * by, source)) if len(points) else np.nan for by in (-0.8, -0.65, -0.1, 0.1, 0.65, 0.8)]
-        if np.isfinite(light).all():
-            best = max(best, (light[2] + light[3]) / 2 / (sum(light[:2] + light[4:]) / 4) - 1)
-    return best
-
-
 class Strip:
     """A piece of red asphalt as somebody painted it: with straight borders and the same width all along."""
 
@@ -238,6 +229,151 @@ def straightened(shape, near):
         if off < 0.6 and (best is None or off < best[0]):
             best = off, strip_
     return best and best[1]
+
+
+def above(network):
+    """What hides the streets below it and has bright lines of its own: bridges for trains, trams and people, gantries with signs, and the ground below power lines with the way in which these run."""
+    decks = [path['line'].buffer(2.2, cap_style='flat') for path in network['paths'] if path['level'] > 0]
+    decks += [track['line'].buffer(2.6, cap_style='flat') for track in network['rails'] + network['trams'] if track['level'] > 0]
+    with open(os.path.join(CACHE, 'osm.pickle'), 'rb') as file:
+        lines = pickle.load(file)['lines']
+    wires = []
+    for _, _, coords, tags in lines:
+        if len(coords) < 2 or tags.get('location') == 'underground' or tags.get('tunnel') == 'yes':
+            continue
+        if tags.get('man_made') == 'gantry':
+            decks.append(shapely.LineString(coords).buffer(2.0))
+        elif tags.get('power') in ('line', 'minor_line'):
+            wires.append((shapely.LineString(coords), 16.0 if tags['power'] == 'line' else 4.0))
+    return STRtree(decks), wires
+
+
+def sensible(network, free):
+    """
+    Loose strokes that make sense where they lie. The rules know broken lines across a street only where people or bicycles cross and over junctions. Everywhere else the photo shows something above the street,
+    light between leaves, or one bar of an area that nobody may drive on: there are many of these side by side, and they never reach from kerb to kerb.
+    """
+    lines = [shapely.LineString(np.asarray(points, float)) for _, points in free]
+    middles = shapely.line_interpolate_point(lines, 0.5, normalized=True)
+    ends = np.array([(line.coords[0], line.coords[-1]) for line in lines])
+    ways = ends[:, 1] - ends[:, 0]
+    long = np.maximum(np.hypot(*ways.T), 1e-6)
+    ways /= long[:, None]
+    gone, tally = np.zeros(len(free), dtype=bool), Counter()
+    decks, wires = above(network)
+    for k, number in zip(*decks.query(middles, predicate='intersects')):
+        gone[k] = True
+    tally['on something above the street'] = int(gone.sum())
+    if wires:
+        tree = STRtree(middles)
+        for line, reach in wires:
+            near = tree.query(line, predicate='dwithin', distance=reach)
+            if len(near):
+                at = shapely.line_locate_point(line, middles[near])
+                along = shapely.get_coordinates(shapely.line_interpolate_point(line, at + 1)) - shapely.get_coordinates(shapely.line_interpolate_point(line, np.maximum(at - 1, 0)))
+                along /= np.maximum(np.hypot(*along.T), 1e-6)[:, None]
+                gone[near[np.abs(along[:, 0] * ways[near, 1] - along[:, 1] * ways[near, 0]) < 0.12]] = True
+        tally['wires'] = int(gone.sum()) - tally['on something above the street']
+
+    edges = [edge for edge in network['edges'] if edge['level'] == 0 and edge['rank'] >= 1 and not edge['tunnel']]
+    roads = STRtree([edge['axis'] for edge in edges])
+    near = roads.nearest(middles)
+    away = shapely.distance(middles, roads.geometries[near])
+    half, rank = np.array([edge['half'] for edge in edges])[near], np.array([edge['rank'] for edge in edges])[near]
+    crossings = STRtree([edge['line'].interpolate(crossing[0]) for edge in edges for crossing in edge['crossings']])
+    arms, widest = Counter(), {}
+    for edge in edges:
+        for end, at in (('a', 0), ('b', -1)):
+            arms[edge[end]] += 1
+            widest[edge[end]] = max(widest.get(edge[end], (0,))[0], edge['half']), edge['line'].coords[at]
+    knots = STRtree([shapely.Point(widest[node][1]).buffer(widest[node][0] + FARTHEST) for node, count in arms.items() if count > 2])
+    crossed = np.zeros(len(free), dtype=bool)
+    crossed[crossings.query(middles, predicate='dwithin', distance=FARTHEST)[0]] = True
+    met = crossed.copy()
+    met[knots.query(middles, predicate='intersects')[0]] = True
+    met &= rank < 7
+
+    # Bars side by side: they lie askew to the street, lines for people who cross do not.
+    styles = np.array([style for style, _ in free])
+    at = shapely.line_locate_point(roads.geometries[near], middles)
+    along = shapely.get_coordinates(shapely.line_interpolate_point(roads.geometries[near], at + 1)) - shapely.get_coordinates(shapely.line_interpolate_point(roads.geometries[near], np.maximum(at - 1, 0)))
+    along /= np.maximum(np.hypot(*along.T), 1e-6)[:, None]
+    askew = np.abs((along * ways).sum(axis=1))
+    whole = np.flatnonzero(~gone & np.isin(styles, ('furt', 'bar')) & ((long < 1.3 * half) | (styles == 'bar')))
+    bars = np.zeros(len(free), dtype=bool)
+    if len(whole):
+        parts = np.column_stack((ends[whole].reshape(-1, 4), np.full(len(whole), 0.2), np.full(len(whole), 0.1)))
+        for group in marking.hatched(parts):
+            if len(group) >= BARS or np.median(askew[whole[group]]) > ASKEW:
+                bars[whole[group]] = True
+    # Far apart on fast roads, so that only their slant tells: a line for people who cross lies across the street, one for bicycles across or along it.
+    slanted = np.flatnonzero(~gone & (styles == 'furt') & ~bars & (askew > SLANTED[0]) & (askew < SLANTED[1]) & (away < half + 1))
+    a, b = cKDTree(ends.mean(axis=1)).query_pairs(6.5, output_type='ndarray').T
+    alike = np.isin(styles[a], ('furt', 'bar')) & np.isin(styles[b], ('furt', 'bar')) & ~gone[a] & ~gone[b] & (np.abs((ways[a] * ways[b]).sum(axis=1)) > 0.985)
+    group = np.zeros(len(free), dtype=bool)
+    group[a[alike]] = group[b[alike]] = True
+    bars[slanted[group[slanted] & (long[slanted] < 1.6 * half[slanted])]] = True
+    lonely = np.zeros(len(free), dtype=bool)
+    lonely[slanted] = True
+    result = []
+    for k, (style, points) in enumerate(free):
+        if gone[k]:
+            continue
+        if style == 'furt' and bars[k]:
+            tally['bars'] += 1
+            style = 'bar'
+        elif style == 'furt' and (lonely[k] or not crossed[k] and (away[k] > half[k] + 1 or not met[k]) or long[k] > 2 * half[k] + 4):
+            tally['nobody crosses there'] += 1
+            continue
+        result.append((style, points))
+    print('loose strokes', dict(Counter(styles.tolist())), 'of these', dict(tally), flush=True)
+    return result
+
+
+def paired(network, free, lines):
+    """
+    Broken lines across a street without those that have no other one beside them: people cross between two. A single one may only go on with the edge of a street over the mouth of another. Two lines closer than
+    a metre are the borders of a thick one, which the rules paint. `lines` are painted anyway.
+    """
+    own = [k for k, (style, _) in enumerate(free) if style == 'furt']
+    all_ = [shapely.LineString(np.asarray(free[k][1], float)) for k in own] + [line for style, line in lines if style in ('furt', 'cycle_furt')]
+    ends = np.array([(line.coords[0], line.coords[-1]) for line in all_])
+    ways = ends[:, 1] - ends[:, 0]
+    long = np.maximum(np.hypot(*ways.T), 1e-6)
+    ways, middles = ways / long[:, None], ends.mean(axis=1)
+    tree = STRtree(all_)
+    edges = [edge for edge in network['edges'] if edge['level'] == 0 and edge['rank'] >= 1 and not edge['tunnel']]
+    roads = STRtree([edge['axis'] for edge in edges])
+    lost, tally = set(), Counter()
+    for k, number in enumerate(own):
+        partner = twin = False
+        for other in tree.query(all_[k], predicate='dwithin', distance=9):
+            if other == k or abs(ways[k] @ ways[other]) < 0.985:
+                continue
+            gap = middles[other] - middles[k]
+            aside, ahead = abs(gap[0] * ways[k, 1] - gap[1] * ways[k, 0]), abs(gap @ ways[k])
+            if ahead < (long[k] + long[other]) / 2 - 0.4 * min(long[k], long[other]):
+                partner |= aside > 1.1
+                twin |= 0.25 < aside < 0.95
+        if partner and not twin:
+            continue
+        middle = shapely.Point(middles[k])
+        if not twin:
+            for m in roads.query(middle, predicate='dwithin', distance=14):
+                axis = roads.geometries[m]
+                at = axis.project(middle)
+                if 1 < at < axis.length - 1 and abs(axis.distance(middle) - edges[m]['half']) < 1.3:
+                    a, b = np.array(axis.interpolate(at - 1).coords[0]), np.array(axis.interpolate(at + 1).coords[0])
+                    if abs((b - a) @ ways[k]) > 0.97 * math.dist(a, b):
+                        break
+            else:
+                tally['alone'] += 1
+                lost.add(number)
+            continue
+        tally['borders of thick lines'] += 1
+        lost.add(number)
+    print('broken lines across streets', len(own), 'of these', dict(tally), flush=True)
+    return [item for k, item in enumerate(free) if k not in lost]
 
 
 def junctions(network, marks):
@@ -375,7 +511,7 @@ def junctions(network, marks):
     mouth_tree = STRtree([*mouths, *told])
     free, taken = [], shapely.STRtree([zone.buffer(CLOSE) for zone in zones])
     lost = Counter()
-    for style, points in marks['free']:
+    for style, points in sensible(network, marks['free']):
         line = shapely.LineString(np.asarray(points, float))
         middle = line.interpolate(0.5, normalized=True)
         if any(taken.geometries[k].intersection(line).length > 0.6 * line.length for k in taken.query(middle, predicate='intersects')) or len(mouth_tree.query(middle, predicate='dwithin', distance=0.4)) and style != 'bar':
@@ -384,6 +520,7 @@ def junctions(network, marks):
         holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')] if style != 'furt' else []
         free += [(name, shapely.get_coordinates(part).astype(np.float32)) for name, part in (cut(style, line, shapely.union_all(holes)) if holes else [(style, line)])]
     print('single strokes that crossings explain', dict(lost), flush=True)
+    free = paired(network, free, lines + crossed)
     for style, line in crossed:
         holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')]
         lines += [(style, part) for part in (shapely.get_parts(line.difference(shapely.union_all(holes))) if holes else [line]) if part.geom_type == 'LineString' and part.length > 0.8]
@@ -425,10 +562,6 @@ def coloured(network, raw, painted, gone):
                 continue
             result.append(strip_.shape)
             borders = strip_.low, strip_.high
-            # A path of its own beside the street needs none, unless the photo shows them.
-            if on < 0.3 and len(beside) and min(shining(border) for border in borders) < WHITE:
-                tally['beside the street'] += 1
-                continue
             told.append(strip_.shape)
             if strip_.low.length < CROSSING:
                 lines += [('cycle_furt', border) for border in borders]

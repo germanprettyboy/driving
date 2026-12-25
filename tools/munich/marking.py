@@ -10,7 +10,6 @@ import os
 import pickle
 import time
 from collections import Counter, defaultdict
-from multiprocessing import Pool
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
@@ -30,6 +29,7 @@ import rows
 import streets
 import strokes
 import survey
+import workers
 from area import CACHE
 from comb import PATTERNS
 
@@ -613,6 +613,8 @@ def crosswise(free, edges):
 
 
 W = {}
+# What the lines are read from, and by which programs.
+INPUTS = [os.path.join(CACHE, name) for name in ('network.pickle', 'strokes.pickle', 'arrows.pickle')] + [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for name in ('marking.py', 'rows.py', 'comb.py', 'cycle.py')]
 
 
 def short(parts, most=9.0):
@@ -739,12 +741,11 @@ def in_rows():
     # Those that need the same photos one after the other.
     where = lambda chain: tuple(np.floor(shapely.get_coordinates(edges[chain[0][0]]['line'])[0] / 400).astype(int).tolist())
     painted, known, tally = [], {}, Counter()
-    with Pool(int(os.environ.get('WORKERS', 4))) as pool:
-        for more, lines, notes in pool.imap_unordered(row, sorted(chains, key=where), chunksize=16):
-            painted += more
-            known.update(lines)
-            for what, length, there in notes:
-                tally[what, {True: 'found', False: 'bare asphalt', None: 'hidden'}[there]] += length / 1000
+    for more, lines, notes in workers.spread('rows', row, sorted(chains, key=where), INPUTS):
+        painted += more
+        known.update(lines)
+        for what, length, there in notes:
+            tally[what, {True: 'found', False: 'bare asphalt', None: 'hidden'}[there]] += length / 1000
     print('lines from end to end, km', {name: round(value, 1) for name, value in sorted(tally.items())}, 'in', len(chains), 'chains', flush=True)
     return painted, known
 
@@ -798,11 +799,10 @@ def main():
     print('read from end to end', round(time.time() - started), 's', flush=True)
     places = sorted({tuple(place) for place in np.floor(W['points'] / area.PACK).astype(int).tolist()})
     lines, free, zebras = {}, [], []
-    with Pool(int(os.environ.get('WORKERS', 4))) as pool:
-        for _, more, loose_, stripes in pool.imap_unordered(pack, places, chunksize=1):
-            lines.update(more)
-            free += loose_
-            zebras += stripes
+    for _, more, loose_, stripes in workers.spread('lines', pack, places, INPUTS, len(places)):
+        lines.update(more)
+        free += loose_
+        zebras += stripes
     for index, known in W['rows'].items():
         others, extra = lines.get(index, ({}, []))
         lines[index] = ({**others, **known}, extra)

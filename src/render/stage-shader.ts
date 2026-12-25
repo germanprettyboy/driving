@@ -52,7 +52,6 @@ export const FRAGMENT = `
   uniform vec4 uOpen;
   uniform vec2 uAhead;
   const int LOOKS = 8;
-  const float RANKS[16] = float[16](0.5, 8.5, 2.5, 10.5, 12.5, 4.5, 14.5, 6.5, 3.5, 11.5, 1.5, 9.5, 15.5, 7.5, 13.5, 5.5);
 
   float grey(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 
@@ -62,14 +61,20 @@ export const FRAGMENT = `
     return seam + clamp((texel - seam) * uSharpness, -0.5, 0.5);
   }
 
+  /** Which pixel of a square of 2 x 2 comes first, second, third, fourth, in quarters. Arrays with values do not exist in this version of the language. */
+  float rank(vec2 pixel) {
+    vec2 at = floor(pixel);
+    return fract(at.x / 2.0 + at.y * at.y * 0.75);
+  }
+
   /** Crowns and roofs open up around the car of the player and ahead of it, so that nobody drives blind. 1 where they stay, thinning out in whole art pixels. */
   float kept(vec2 still, vec2 world) {
     if (uOpen.z <= 0.0) return 1.0;
     vec2 away = floor(still) + 0.5 - uOpen.xy;
     vec2 along = vec2(dot(away, uAhead), dot(away, vec2(-uAhead.y, uAhead.x))) / uOpen.wz;
     float cover = smoothstep(0.58, 1.0, length(along));
-    ivec2 cell = ivec2(mod(world, 4.0));
-    return step(RANKS[cell.y * 4 + cell.x] / 16.0, cover);
+    vec2 cell = mod(world, 4.0);
+    return step(rank(cell * 0.5) / 4.0 + rank(cell) + 0.5 / 16.0, cover);
   }
 
   /** Everything without light, for outlines. */

@@ -8,7 +8,6 @@ import pickle
 import sys
 import time
 from collections import Counter, defaultdict
-from multiprocessing import Pool
 
 import numpy as np
 import pyarrow.parquet as pq
@@ -33,6 +32,7 @@ import sprites
 import streets
 import tracks
 import vines
+import workers
 from area import BOTTOM, CACHE, CITY, LEFT, OUT, PACK, PIXELS, RIGHT, TILE, TOP, flat
 from houses import CANOPY, HOME, SEAM, TILES
 from network import NAMES, number
@@ -1888,12 +1888,13 @@ def main():
         wanted = [tuple(int(v) * PACK for v in word.split(',')) for word in sys.argv[1:] if word != 'rest']
         places = [place for place in places if place in wanted or 'rest' in sys.argv and not os.path.exists(os.path.join(OUT, f'{place[0] // PACK}_{place[1] // PACK}.bin'))]
     index_file()
-    sizes = {}
-    with Pool(4) as pool:
-        for place, size in pool.imap_unordered(bake, places):
-            sizes[place] = size
-            print(len(sizes), place, size, round(time.time() - started), flush=True)
-    print('total', sum(sizes.values()) / 1e6, 'MB')
+    total = 0
+    for done, number in enumerate(workers.run([(bake, (place,)) for place in places]), 1):
+        x, y = places[number]
+        size = os.path.getsize(os.path.join(OUT, f'{x // PACK}_{y // PACK}.bin'))
+        total += size
+        print(done, places[number], size, round(time.time() - started), flush=True)
+    print('total', total / 1e6, 'MB')
 
 
 if __name__ == '__main__':
