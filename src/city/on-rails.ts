@@ -4,8 +4,7 @@ import type { World } from '../sim/world.ts';
 
 /** Where something on rails is and where it will be: `s` from its nose in px, `after` in seconds until the nose is there at the earliest. */
 export interface Outlook {
-  points: { x: number; y: number; s: number; after: number }[];
-  raised: boolean;
+  points: { x: number; y: number; s: number; after: number; level: number }[];
   length: number;
   width: number;
   /** So many m further away than usual people wait for it. */
@@ -32,7 +31,7 @@ export interface OnRails {
   readonly turned: boolean;
   /** What tunnels leave of each body; without it everything shows. */
   readonly shown?: readonly Shown[];
-  /** Null, or in several pieces where it runs on bridges and on the ground. */
+  /** Null, or in several pieces if it reaches far. */
   outlook(): Outlook | Outlook[] | null;
 }
 

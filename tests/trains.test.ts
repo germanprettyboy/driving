@@ -279,7 +279,7 @@ describe('level crossings', () => {
     const from = { x: 2000 * M, y: away * M };
     const motorist = {
       vehicle: { body: createBody({ id: 1, ...from, angle: -Math.PI / 2, length: 90, width: 36, mass: 1400 }) }, tail: 45, speed, s, leader: null, next: null, rail: null,
-      ahead: (reach: number) => Array.from({ length: Math.ceil(reach / 2) + 1 }, (_, i) => ({ x: from.x, y: from.y - i * 2 * M, s: i * 2 * M, raised: false })),
+      ahead: (reach: number) => Array.from({ length: Math.ceil(reach / 2) + 1 }, (_, i) => ({ x: from.x, y: from.y - i * 2 * M, s: i * 2 * M, level: 0 })),
       to: (at: number) => (at - 45) / M,
     } as unknown as Motorist;
     const line = waitForTram(motorist, outlooks);
@@ -313,12 +313,12 @@ describe('level crossings', () => {
     const yard = new Yard({}, [[0, 0, 5, -1]]);
     let raised = 0;
     yard.run(100, ([train]) => {
-      for (const { raised: isUp, points } of train?.outlook() ?? []) {
-        // Each piece may reach as far as the first place of the next one.
-        const inside = points.filter(({ x }) => x > 2609 * M && x < 2691 * M).length;
-        const outside = points.filter(({ x }) => (x > 1910 * M && x < 2591 * M) || x > 2709 * M).length;
-        if (isUp) raised++;
-        expect(isUp ? outside : inside).toBe(0);
+      for (const { points } of train?.outlook() ?? []) {
+        for (const { x, level } of points) {
+          if (x > 2609 * M && x < 2691 * M) expect(level).toBe(1);
+          else if ((x > 1910 * M && x < 2591 * M) || x > 2709 * M) expect(level).toBe(0);
+          if (level > 0) raised++;
+        }
       }
     });
     expect(raised).toBeGreaterThan(0);

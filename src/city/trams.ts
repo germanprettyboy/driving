@@ -142,16 +142,16 @@ export class Tram implements OnRails {
     const step = 3 * M;
     const [from, until] = [-length - 0.5 * M, reach * M + 0.8 * M];
     const count = Math.ceil((until - from) / step);
-    let level = 0;
+    let isAbove = false;
     for (let i = 0; i <= count; i++) {
       const away = from + ((until - from) * i) / count;
       const at = line.at(s + away);
       const metres = away / M;
-      points.push({ x: at.x, y: at.y, s: away, after: metres <= 0 ? 0 : pause + (Math.sqrt(speed * speed + 2 * PULL * metres) - speed) / PULL });
+      points.push({ x: at.x, y: at.y, s: away, level: at.level, after: metres <= 0 ? 0 : pause + (Math.sqrt(speed * speed + 2 * PULL * metres) - speed) / PULL });
       [minX, maxX, minY, maxY] = [Math.min(minX, at.x), Math.max(maxX, at.x), Math.min(minY, at.y), Math.max(maxY, at.y)];
-      if (away <= 0) level = at.level;
+      isAbove ||= at.level >= 0;
     }
-    return level < 0 ? null : { points, raised: level > 0, length, width, minX, maxX, minY, maxY };
+    return isAbove ? { points, length, width, minX, maxX, minY, maxY } : null;
   }
 
   /** How many seconds are left until the timetable lets it leave a stop. */
@@ -313,16 +313,19 @@ export class Tram implements OnRails {
     const [minX, maxX] = [Math.min(...ahead.map(({ x }) => x), own.x) - margin, Math.max(...ahead.map(({ x }) => x), own.x) + margin];
     const [minY, maxY] = [Math.min(...ahead.map(({ y }) => y), own.y) - margin, Math.max(...ahead.map(({ y }) => y), own.y) + margin];
     world.physics.queryBodies(minX, minY, maxX, maxY, (other) => {
-      if (this.bodies.includes(other) || other.mass < LIGHT || (other.railed && this.passes(other)) || (onOtherLevel(own, other) && Math.abs(Math.sin(own.angle - other.angle)) > 0.5)) return;
+      if (this.bodies.includes(other) || other.mass < LIGHT || (other.railed && this.passes(other))) return;
+      // Whoever crosses is only in the way on the same level.
+      const crosses = Math.abs(Math.sin(own.angle - other.angle)) > 0.5;
+      const rails = crosses ? ahead.map(({ level }) => world.map.city?.ground.blocks(other, level) !== false) : null;
       const fast = Math.hypot(other.vx, other.vy) > 1.5 * M && !other.railed && world.traffic?.waits(other) !== true;
       // Now, and where the speed of the other one will have taken it by then.
-      for (const later of fast ? [0, CAUTION / 2, CAUTION] : [0]) if (this.meets(ahead, other, later, world)) return;
+      for (const later of fast ? [0, CAUTION / 2, CAUTION] : [0]) if (this.meets(ahead, rails, other, later, world)) return;
     });
     if (this.room > 90 && this.speed > 1) this.blocked = 0;
   }
 
   /** Whether something is on the rails ahead, some seconds from now. */
-  private meets(ahead: readonly { x: number; y: number; s: number }[], other: Body, later: number, world: World): boolean {
+  private meets(ahead: readonly { x: number; y: number; s: number }[], rails: readonly boolean[] | null, other: Body, later: number, world: World): boolean {
     const { width } = this.kind;
     const [mx, my] = [other.vx * later, other.vy * later];
     const [cos, sin] = [Math.cos(other.angle), Math.sin(other.angle)];
@@ -334,6 +337,7 @@ export class Tram implements OnRails {
       for (const v of across) {
         const [x, y] = [other.x + mx + cos * u * other.halfLength - sin * v, other.y + my + sin * u * other.halfLength + cos * v];
         for (let i = 0; i + 1 < ahead.length; i++) {
+          if (rails?.[i] === false) continue;
           const [a, b] = [ahead[i], ahead[i + 1]];
           const length = b.s - a.s || 1;
           const [dx, dy] = [(b.x - a.x) / length, (b.y - a.y) / length];

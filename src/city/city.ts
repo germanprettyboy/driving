@@ -160,7 +160,7 @@ export class City {
     let best: { x: number; y: number; angle: number } | null = null;
     let least = Infinity;
     for (const { road, s, x: sx, y: sy } of this.ways.spots) {
-      if (road.edge.level !== 0 || road.edge.kind === 'track') continue;
+      if (road.edge.level !== 0 || road.edge.busway || road.edge.kind === 'track') continue;
       // Rather the street a little farther away than the entrance to a yard.
       const off = Math.hypot(sx - x, sy - y) + (road.edge.speed < 30 ? 25 * M : 0);
       if (off >= least) continue;

@@ -185,3 +185,26 @@ describe('lanes in front of a crossing', () => {
     }
   });
 });
+
+describe('streets that not everybody drives into', () => {
+  const town = { kind: 'residential', speed: 30, town: true, oneway: false, lanes: [1, 1] as [number, number], middle: 0 };
+  const arrive = motorway(1, 2, [[0, 0], [200, 0]], 2, town);
+  const north = (more: Partial<LaneEdge>): LaneEdge => motorway(2, 3, [[200, 0], [200, -200]], 2, { ...town, ...more });
+  const south = motorway(2, 4, [[200, 0], [200, 200]], 2, town);
+  const upwards = (more: Partial<LaneEdge>): number => drive([arrive, north(more), south], 0, 200).filter((route) => endOf(route).y < -100).length;
+
+  it('are chosen as often as others if they lead somewhere', () => {
+    expect(upwards({})).toBeGreaterThan(60);
+    expect(upwards({})).toBeLessThan(140);
+  });
+
+  it('are left alone if nobody gets out of them again', () => {
+    expect(upwards({ blind: [true, false] })).toBeLessThan(4);
+    // Only the way in matters: others may come out of there.
+    expect(upwards({ blind: [false, true] })).toBeGreaterThan(60);
+  });
+
+  it('are left to the buses if they belong to them', () => {
+    expect(upwards({ busway: true })).toBe(0);
+  });
+});

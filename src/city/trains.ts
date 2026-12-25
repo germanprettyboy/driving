@@ -352,7 +352,7 @@ export class Train implements OnRails {
         if (Math.hypot(start.x - ownX, start.y - ownY) > (TRAFFIC + STEP * PIECE) * M) continue;
         this.outlooks.push(...this.piece(line, from, Math.min(from + STEP * PIECE * M, until), nose).map((points): Outlook => {
           const [xs, ys] = [points.map((point) => point.x), points.map((point) => point.y)];
-          return { points, raised: points[0].level > 0, length, width, clear: BARRIER, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+          return { points, length, width, clear: BARRIER, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
         }));
       }
     }

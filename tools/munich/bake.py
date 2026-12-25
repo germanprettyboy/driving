@@ -172,6 +172,19 @@ def parts():
     return found
 
 
+def busways(edges):
+    """Streets without everyday traffic that buses take all the same: stations, loops, lanes across squares. Known once buses.py has run."""
+    found, file = np.zeros(len(edges), dtype=bool), os.path.join(OUT, 'buses.json')
+    if not os.path.exists(file):
+        print('no buses.json, so buses will not get through their stations')
+        return found
+    with open(file) as data:
+        found[np.cumsum(json.load(data)['streets'])] = True
+    found &= np.array([edge['rank'] < 1 for edge in edges])
+    print('ways for buses only', int(found.sum()), 'with', round(sum(edges[k]['line'].length for k in np.flatnonzero(found)) / 1000, 1), 'km')
+    return found
+
+
 def load():
     with open(os.path.join(CACHE, 'network.pickle'), 'rb') as file:
         network = pickle.load(file)
@@ -259,6 +272,7 @@ def load():
     with open(os.path.join(CACHE, 'markings.pickle'), 'rb') as file:
         marks = pickle.load(file)
     G['blind'], G['rise'] = flow.blind(network['edges']), hills.along(network['edges'])
+    G['busways'] = busways(network['edges'])
     G['seen'], G['verdicts'], G['gone'] = marks['lines'], marks['crossings'], set(marks['gone'])
     G['loose'] = [(style, shapely.LineString(points)) for style, points in marks['free']]
     G['loose_tree'] = STRtree([line for _, line in G['loose']])
@@ -1740,11 +1754,11 @@ def write(pack):
             out.put(needles(woods, pack, x, y))
             out.raw(hills.packed(land_[row, column]))
 
-            lanes = [index for index in pack.near_edges if G['rank'][index] >= 1 and inside(*G['middle'][index])]
+            lanes = [index for index in pack.near_edges if (G['rank'][index] >= 1 or G['busways'][index]) and inside(*G['middle'][index])]
             out.put(len(lanes))
             for index in lanes:
                 edge = G['edges'][index]
-                flags = int(edge['oneway']) + 2 * int(edge['link']) + 4 * int(edge['round']) + 8 * int(any(deep > 0.9 for deep in edge['bays'])) + 16 * int(edge['town']) + 32 * int(G['blind'][index, 0]) + 64 * int(G['blind'][index, 1]) + 128 * int(bool(edge['bus']))
+                flags = int(edge['oneway']) + 2 * int(edge['link']) + 4 * int(edge['round']) + 8 * int(any(deep > 0.9 for deep in edge['bays'])) + 16 * int(edge['town']) + 32 * int(G['blind'][index, 0]) + 64 * int(G['blind'][index, 1]) + 128 * int(edge['bus'] or G['busways'][index])
                 out.put(int(index), int(edge['a']), int(edge['b']), NAMES.index(edge['kind']), flags, edge['level'], edge['fore'], edge['back'], *(round(edge[name] * PIXELS) for name in ('lane', 'half', 'off', 'mid')),
                         int(edge['speed']), *edge['control'], *(round(v * PIXELS) for v in edge['stop']), *(round(v * PIXELS) for v in edge['clear']), *(v + 1 for v in edge['group']), *edge['phase'])
                 for turns in edge['turns']:
@@ -1757,7 +1771,7 @@ def write(pack):
             out.put(len(tracks))
             for index in tracks:
                 track = G['tracks'][index]
-                out.put(int(index), track['a'], track['b'], track['heading'], track['level'])
+                out.put(int(index), track['a'], track['b'], track['heading'], max(min(track['level'], 1), -1))
                 out.line((shapely.get_coordinates(track['line']) - origin) * PIXELS)
             own = [link for link in under if inside(link[0], link[1])]
             out.put(len(own))

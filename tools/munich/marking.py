@@ -531,7 +531,7 @@ def pack(place):
     if not around:
         return place, lines, []
     rest = np.flatnonzero(left & ~level & ((points >= corner) & (points < corner + area.PACK)).all(axis=1))
-    stops = [stop for edge in around for end in (0, 1) if (stop := streets.waiting(edge, end)) is not None]
+    stops = [np.array(stop) for edge in around for end in (0, 1) if (stop := streets.waiting(edge, end)) is not None]
     return place, lines, loose(parts[rest], Street(around), stops)
 
 

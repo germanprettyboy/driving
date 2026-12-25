@@ -1,7 +1,7 @@
 import { angleDelta, clamp } from '../core/math.ts';
 import { createRng, type Rng } from '../core/rng.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
-import { onOtherLevel, type Body } from '../physics/body.ts';
+import type { Body } from '../physics/body.ts';
 import type { Point } from '../physics/polygon.ts';
 import type { Impact } from '../physics/solver.ts';
 import { settleVehicle, type DriveInput, type Vehicle } from '../physics/vehicle.ts';
@@ -46,7 +46,7 @@ export interface RoadUser {
   body: Body;
   speed: number;
   /** Where the middle will be, with distances in px from now. */
-  path: readonly { x: number; y: number; s: number }[];
+  path: readonly { x: number; y: number; s: number; level: number }[];
   /** How far in front of and behind the middle it reaches along the path. */
   half: number;
   width: number;
@@ -278,10 +278,13 @@ export class Traffic {
       let path: RoadUser['path'];
       if (motorist) {
         const { s } = motorist;
-        path = motorist.ahead(clamp(speed * 5, 14, 60)).map((point) => ({ x: point.x, y: point.y, s: point.s - s }));
+        path = motorist.ahead(clamp(speed * 5, 14, 60)).map((point) => ({ x: point.x, y: point.y, s: point.s - s, level: point.level }));
       } else {
         const count = speed < 0.8 ? 1 : 12;
-        path = Array.from({ length: count }, (_, i) => ({ x: body.x + body.vx * i * 0.25, y: body.y + body.vy * i * 0.25, s: speed * M * i * 0.25 }));
+        path = Array.from({ length: count }, (_, i) => {
+          const [x, y] = [body.x + body.vx * i * 0.25, body.y + body.vy * i * 0.25];
+          return { x, y, s: speed * M * i * 0.25, level: body.under ? -1 : body.up && (this.city.ground.flagsAt(x, y) & FLAG.deck) !== 0 ? 1 : 0 };
+        });
       }
       this.known.set(body, user = { body, speed, path, half: body.halfLength, width: body.halfWidth, motorist });
     }
@@ -348,7 +351,7 @@ export class Traffic {
       return (Math.sqrt(speed * speed + 2 * AWAY * metres) - speed) / AWAY;
     };
     for (const other of this.users(middle.x, middle.y, 62 * M)) {
-      if (other.body === body || other.body.tow === body || onOtherLevel(other.body, body)) continue;
+      if (other.body === body || other.body.tow === body) continue;
       const them = other.motorist?.next ?? null;
       const inside = other.motorist ? !them || them.passed || other.motorist.to(them.line) < -0.5 : true;
       if (!inside && them && !this.yields(crossing, them, other.motorist as Motorist)) continue;
@@ -394,18 +397,18 @@ export class Traffic {
     const [minY, maxY] = [Math.min(body.y, last.y, line[line.length >> 1].y) - 6 * M, Math.max(body.y, last.y, line[line.length >> 1].y) + 6 * M];
     let siren = false;
     physics.queryBodies(minX, minY, maxX, maxY, (other) => {
-      if (other === body || other.tow === body || other.mass < LIGHT || (onOtherLevel(body, other) && crosses(body, other))) return;
+      if (other === body || other.tow === body || other.mass < LIGHT) return;
       const [dx, dy] = [other.x - body.x, other.y - body.y];
       const [cos, sin] = [Math.cos(body.angle), Math.sin(body.angle)];
       if (dx * cos + dy * sin < 0) return;
       const turned = angleDelta(body.angle, Math.atan2(other.vy, other.vx));
       const theirs = Math.hypot(other.vx, other.vy) / M;
       const similar = theirs > 1 && Math.abs(turned) < 0.9;
-      // Who comes to a bridge need not mind what crosses below it.
-      const below = !other.up && crosses(body, other) && (this.city.ground.flagsAt(other.x, other.y) & FLAG.deck) !== 0;
+      // Whoever comes to a bridge need not mind what crosses below it, but what crosses behind it.
+      const [below, level, above] = crosses(body, other) ? [-1, 0, 1].map((each) => this.city.ground.blocks(other, each)) : [true, true, true];
       for (let i = 0; i < line.length; i++) {
-        const { x, y, s, raised } = line[i];
-        if (raised && below) continue;
+        const { x, y, s } = line[i];
+        if (!(line[i].level < 0 ? below : line[i].level > 0 ? above : level)) continue;
         const gone = s - start;
         // The leader's gap can only get shorter along the line.
         if (motorist.leader && gone / M - body.halfLength / M > motorist.leader.gap + other.halfLength / M + 2) return;
@@ -581,8 +584,8 @@ function crosses(a: Body, b: Body): boolean {
   return Math.abs(Math.sin(a.angle - b.angle)) > 0.5;
 }
 
-/** Where two lines first come closer than `close` to each other, with the directions there. */
-function meet(own: readonly { x: number; y: number; s: number }[], their: RoadUser['path'], close: number): [{ s: number; angle: number }, { s: number; angle: number }] | null {
+/** Where two lines first come closer than `close` to each other on the same level, with the directions there. */
+function meet(own: RoadUser['path'], their: RoadUser['path'], close: number): [{ s: number; angle: number }, { s: number; angle: number }] | null {
   const near = close * close;
   const angleAt = (line: readonly Point[], i: number): number => {
     const [a, b] = [line[Math.max(i - 1, 0)], line[Math.min(i + 1, line.length - 1)]];
@@ -590,7 +593,7 @@ function meet(own: readonly { x: number; y: number; s: number }[], their: RoadUs
   };
   for (let i = 0; i < own.length; i++) {
     for (let j = 0; j < their.length; j++) {
-      if ((own[i].x - their[j].x) ** 2 + (own[i].y - their[j].y) ** 2 < near) return [{ s: own[i].s, angle: angleAt(own, i) }, { s: their[j].s, angle: angleAt(their, j) }];
+      if (own[i].level === their[j].level && (own[i].x - their[j].x) ** 2 + (own[i].y - their[j].y) ** 2 < near) return [{ s: own[i].s, angle: angleAt(own, i) }, { s: their[j].s, angle: angleAt(their, j) }];
     }
   }
   return null;

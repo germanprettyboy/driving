@@ -1,0 +1,125 @@
+# How real the two cities are
+
+Munich (34 x 30 km) and Heidelberg (20 x 20 km) are built from open data at their real size, 20 pixels per metre. This document says what comes from where, how exact it is, what is guessed and what differs on
+purpose. How to run the programs is written in [tools/munich/README.md](../tools/munich/README.md).
+
+Two rules held everywhere:
+
+- **Measured beats known, known beats guessed.** If a photo or a laser scan shows something, that counts. If not, the map counts, then the rules by which German roads are built, then what is usual for such a street.
+- **No picture of the real world is in the game.** Photos and heights are only measured: colours, edges, lines, heights. Everything on the screen is drawn by the game. Google Maps and Google Earth may be looked at but not
+  copied from, so nothing comes from there; the photos of the survey offices are open and sharper.
+
+## Sources
+
+| Source | Used for | Licence |
+| --- | --- | --- |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright), 14 December 2026 | streets, lanes, paths, rails, bridges, street furniture, land use, some houses | ODbL 1.0 |
+| [Overture Maps](https://overturemaps.org), 2026-12-16.0 | land use, water, petrol stations, names of districts for the map | ODbL, CDLA Permissive 2.0, Apache 2.0 |
+| [Bayerische Vermessungsverwaltung](https://geodaten.bayern.de/opengeodata/) | Munich: 3D buildings, laser scan (about 20 points per m²), terrain, aerial photo of 2024 (20 cm per pixel), single trees, land register | CC BY 4.0 |
+| [LGL Baden-Württemberg](https://opengeodata.lgl-bw.de) | Heidelberg: 3D buildings, highest laser point per m², terrain, aerial photo (20 cm per pixel), land register | dl-de/by-2-0 |
+| [Landeshauptstadt München](https://opendata.muenchen.de) | every parking place at the kerb, cycle tracks and lanes, building sites, containers, charging points, a second aerial photo taken while the trees are bare | dl-de/by-2-0 |
+| [GTFS.de](https://gtfs.de), 19 December 2026 | timetables of trams, underground, buses and trains | CC BY 4.0 |
+| [Deutscher Wetterdienst](https://opendata.dwd.de) | the weather of the past year, hour by hour | CC BY 4.0 |
+| Schmidt and Thomas 1996, quoted in the [manual of SUMO](https://sumo.dlr.de/docs/Demand/Importing_O/D_Matrices.html) | how traffic rises and falls over a working day | curve only |
+| German Wikipedia, articles on the vehicles and networks | sizes, weights, speeds and fleets of trams, trains and buses | facts only |
+| RAA, RAL, RASt 06, RMS, StVO | widths of roads and lanes, road markings | rules only |
+
+The licences ask for the names on the title screen and in the `README.md` files. They have to stay.
+
+## Streets
+
+**Lanes and widths.** The number of lanes comes from the map (known for all motorways, 95 of 100 km of main streets, 15 of 100 km of side streets) and is checked against the photo where the road is wide enough. On motorways,
+trunk roads and wide main streets `paint.py` finds the white lines themselves and moves the road onto them. Measured lanes are 3.65 to 3.80 m wide on motorways, as the rules say (3.50 to 3.75 m); a hard shoulder has 2.9 m
+beside two lanes and shrinks to 0.8 m beside five.
+
+**Kerbs.** A kerb is a step of about 12 cm. The height model with 1 m between its points cannot show the step, but it shows the gutter: the place where the ground stops falling and begins to rise. `gutter.py` takes cross sections every
+metre and puts them on top of each other along a street, until the step stands out from the noise. Checked against the raw laser points of 122 streets in Munich, half of the kerbs found lie within 0.2 m, three of four within 0.4 m,
+nine of ten within about 1 m. A second check does not depend on heights at all: the lines along which the City of Munich counts parking places lie 0.08 m (median) from our kerbs, half of them between -0.34 and +0.36 m.
+Country roads have no kerb. There `verge.py` looks for the edge between asphalt and grass on the photo.
+
+**Curves.** A map has a point every 10 to 30 m, a real curve has none. `curves.py` lays smooth curves through the points; between two of them the road swings out by 8 cm (median), 36 cm (nine of ten) and up to 1.5 m.
+
+**Arrows on lanes** are read from the photo, twice: with stencils of all nine kinds of arrows, and with a small neural network that has learned from the sure cases (see below). For Munich both photos are read, which finds
+one arrow in six more than one photo alone. What cars, trees or shade hide is filled in by the rules, and those were measured first: the first arrow has its tip 5.3 m in front of the stop line (half of all between 5.1 and 5.5 m), the next
+one follows after 20.0 m, and all lanes of an approach have theirs side by side within 0.2 m.
+
+**White lines.** `strokes.py` looks at every street for bright strokes of the right width. Most of them are no paint: edges of cars, kerbs, rails, shadows. A second small network says how much each one looks like paint, and its answer and the
+contrast count together. `marking.py` puts strokes in line into lines of a street and compares them with the patterns of the rules: 6 m dash and 12 m gap on motorways, 3 and 6 in town, 4 and 8 in the country, 6 and 3 for a warning line, half a metre for a
+crossing, and so on. The game draws what was seen where it was seen. Where the photo shows bare asphalt, nothing is painted. Where a tree or a bridge hides the street, the line goes on as it was before, or as the rules want it for a street of that kind.
+
+**Cycle tracks and lanes.** Munich publishes its own, about half a metre exact; they replace those of the map. Which lanes have a red or pale green surface is measured on the photo, but only on and beside streets, as roofs and tennis courts are red too. For
+Heidelberg the map and the photo have to do; the portal of the city was out of reach.
+
+**Parked cars** stand where the city counts places (Munich) or where the map says that parking is allowed, as many as the photo shows at that kerb, but none within 15 m of a bus stop, on crossings and in front of drives.
+
+**Does all this lead somewhere?** `flow.py` follows every street in both directions. Streets that lead nowhere in a direction are marked, and drivers leave them alone. Nearly all of them are ordinary dead ends; a few dozen
+one-way streets end in rest areas or car parks.
+
+## Buildings
+
+About 607,000 buildings in Munich and 228,000 in Heidelberg, nearly all from the 3D models of the survey offices: real outline, real height, real shape of the roof. The models are simple, so each roof is compared with the measured heights: where it does
+not fit, planes are fitted to the laser points. In Heidelberg nine of ten squares of 1 m² of a roof were off by up to 0.35 m (median house) in the model of the office and are off by up to 0.25 m now.
+
+Dormers, chimneys, stair heads, machines and solar panels are not in any model. `bumps.py` finds them as what stands out of the roof planes. Colours of roofs are measured on the photo, material follows from slope, colour and
+texture. Walls are not visible from above, so their colour does not matter.
+
+## Bridges, tunnels, hills
+
+Outlines of bridges come from the map, their railings, arches, trusses, pylons and cables are drawn by kind and measured where they can be seen from above. Cars drive over and under them.
+
+The ground has its real height: streets rise and fall, cars are slower uphill, and slopes are shaded. Streets with a speed limit of 80 km/h or more are capped at 8 %, others at 25 %, because
+the height model shows cuttings and bridge ramps as cliffs. In the far south-west corner of Munich (1.5 km²) the numbers for heights run full at 655.35 m; the ground is level there.
+
+## Trams, trains and buses
+
+The timetable is that of Tuesday, 12 January 2027. Each trip is laid onto the tracks or streets that lead past its stops, and as many vehicles as needed serve one trip after another. Trains run as numbers through the whole city and become real within 400 m of the
+player. They keep off each other at platforms, close level crossings, whistle and brake.
+
+- **Known:** lines, stops, times, tracks, streets, lengths, widths, weights and doors of the vehicles.
+- **Likely, not known:** which platform a train uses if the timetable does not say so, which tram, train or bus serves which trip, and which type runs on which line. Shares follow the size of the fleets and what is said about the lines
+  (`data/trams.json`, `data/trains.json`, `data/buses.json`).
+- **Left out:** buses against a one-way street take another way; replacement services; the funicular.
+
+## Green, water, ground
+
+About 4.4 million trees in Munich and 1.5 million in Heidelberg stand where the survey found a crown, with its height and width. Hedges are measured in height and width, bushes fill the scrub. Rows of vines follow the
+direction that the photo shows. Colours of meadows, fields, water, sports grounds, gravel and pavement are measured, field by field, and moved a little towards the palette of the game.
+
+## Weather, light, traffic
+
+The weather of the past year from the stations nearest to both cities: rain, snow, cloud, wind and fog, hour by hour. The game takes the day that lies one year back; the menu can change that. Traffic follows the curve of a working day: thin at night, thick at half past seven
+and at five. That curve comes from counts in German towns, not from Munich itself, whose counts are not open.
+
+## The two small neural networks
+
+Both run only while the cities are built, never in the game. They need nothing but numpy and are small enough to lie in the repository. The one for arrows has learned from the photo of Munich, the one for lines from those of both cities.
+
+| | Arrows (`arrow-net.npz`) | White lines (`line-net.npz`) |
+| --- | --- | --- |
+| Sees | 9.6 x 3.6 m of road, 48 x 36 points, brightness above the asphalt around it | 8 x 3.6 m along a stroke, 40 x 24 points, each colour against the asphalt around it, and how light it is there |
+| Learned numbers | 82,177 | 29,961 |
+| Learned from | 6,399 arrows that the stencils were sure of, 27,875 places without one | 89,675 strokes |
+| Tested on squares that it never saw | 97 of 100 sure arrows right, 0.8 of 100 bare places taken for an arrow | keeps 91 to 97 of 100 lines, 100 of 100 zebra crossings, 90 to 96 of 100 stop lines; lets 4 to 7 of 100 other strokes pass, and one kerb in four |
+
+Its weak spot are bright kerbs. The rules catch most of them, since a line of a street does not run where the kerb is.
+
+## What is guessed
+
+- Lanes and widths of small streets where neither map nor heights say anything.
+- Phases of traffic lights, and which of two equal streets has right of way when no sign is mapped.
+- Which vehicle serves which trip, see above.
+- What stands on squares, in yards and gardens: tables, stalls, playthings come from 292 arrangements that are fitted in by the use of the ground. Only what somebody has mapped stands in its true place: benches, lamps, hydrants,
+  bins, shelters, columns, post boxes, bicycle stands and so on.
+- Road works on motorways are missing: their interface names no licence.
+
+## What differs on purpose
+
+- Shadows are shorter than real ones, always from the north-west, as in most drawn maps.
+- Asphalt is darker than on the photo, so that lines and cars stand out.
+- Crowns, roofs and bridges open up around the car of the player.
+- Speeds are real, but tyres and brakes grip 2.2 times as hard (`force` in `data/vehicles.json`).
+- Names of streets, shops, stops and people are left out.
+
+## How to check it
+
+`node tools/munich-picture.ts out.png <x> <y> <w> <h>` draws any place, in metres east and south of the middle of the city. Put it beside the photo of the same place from the survey office. `tests/city-check.ts` counts what is in the packs, `npm test` drives through them.

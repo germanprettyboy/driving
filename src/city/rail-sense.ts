@@ -1,5 +1,6 @@
 import { angleDelta, clamp } from '../core/math.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
+import type { Point } from '../physics/polygon.ts';
 import type { Motorist } from './motorist.ts';
 import type { Outlook } from './on-rails.ts';
 
@@ -26,9 +27,11 @@ interface Touch {
 }
 
 /** Where along the way of a tram a car would be hit that stands at a place, null if nowhere. */
-function touch({ points, width }: Outlook, x: number, y: number, angle: number, halfWidth: number, spare = 1): Touch | null {
+function touch({ points, width }: Outlook, { x, y }: Point, level: number, angle: number, halfWidth: number, spare = 1): Touch | null {
   for (let i = 0; i + 1 < points.length; i++) {
     const [a, b] = [points[i], points[i + 1]];
+    // A bridge above or below does not matter.
+    if (a.level !== level && b.level !== level) continue;
     const [dx, dy] = [b.x - a.x, b.y - a.y];
     const length = dx * dx + dy * dy || 1;
     const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / length, 0, 1);
@@ -62,14 +65,13 @@ export function waitForTram(motorist: Motorist, outlooks: readonly Outlook[]): n
     if (outlook.minX > maxX + near || outlook.maxX < minX - near || outlook.minY > maxY + near || outlook.maxY < minY - near) continue;
     const found = (i: number): Touch | null => {
       const [a, b] = [way[Math.max(i - 1, 0)], way[Math.min(i + 1, way.length - 1)]];
-      if (way[i].raised !== outlook.raised) return null;
-      return touch(outlook, way[i].x, way[i].y, Math.atan2(b.y - a.y, b.x - a.x), body.halfWidth);
+      return touch(outlook, way[i], way[i].level, Math.atan2(b.y - a.y, b.x - a.x), body.halfWidth);
     };
     let i = 0;
     // The stretch that the car is on already.
     const nose = start + body.halfLength;
     const [cos, sin] = [Math.cos(body.angle) * body.halfLength, Math.sin(body.angle) * body.halfLength];
-    const isOn = [-0.6, 0, 0.6, 1].some((share) => touch(outlook, body.x + cos * share, body.y + sin * share, body.angle, body.halfWidth * 0.8, 0));
+    const isOn = [-0.6, 0, 0.6, 1].some((share) => touch(outlook, { x: body.x + cos * share, y: body.y + sin * share }, way[0].level, body.angle, body.halfWidth * 0.8, 0));
     if (isOn) {
       while (i < way.length && (way[i].s < nose || found(i))) i++;
     }

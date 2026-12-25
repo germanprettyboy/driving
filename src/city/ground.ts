@@ -79,6 +79,13 @@ export class CityGround implements Levels {
     return under && (this.flagsAt(x, y) & FLAG.tube) !== 0;
   }
 
+  /** Whether a body is in the way of those who come along its place on a level: -1 in a tunnel, 1 on a bridge, 0 on the ground. On a ramp it is in the way of both. */
+  blocks({ x, y, up, under }: Body, level: number): boolean {
+    const flags = this.flagsAt(x, y);
+    if (under || level < 0) return (flags & FLAG.down) !== 0 || under === level < 0;
+    return (flags & FLAG.deck) === 0 || (flags & FLAG.up) !== 0 || up === level > 0;
+  }
+
   below({ x, y, up, span, under }: Body): string | null {
     if (under) return 'asphalt';
     if (up || !span) return null;

@@ -720,7 +720,17 @@ def parked(pack, G, noise):
         good[STRtree(blocked).query(points, predicate='dwithin', distance=3.8)[0]] = False
     stops = [shapely.Point(p) for name in ('bus_stop',) if name in G['points'] for p in G['points'][name][pack.near(G['point_trees'][name])]]
     if stops:
-        good[STRtree(stops).query(points, predicate='dwithin', distance=11)[0]] = False
+        # 15 m before and behind the sign, on its side of the street.
+        for i, k in zip(*STRtree(stops).query(points, predicate='dwithin', distance=16)):
+            x, y, turn, index = places[i]
+            if index >= 0:
+                line = edges[index]['line']
+                s = line.project(points[i])
+                p, q = line.interpolate(max(s - 1, 0)), line.interpolate(s + 1)
+                turn = math.atan2(q.y - p.y, q.x - p.x)
+            dx, dy = x - stops[k].x, y - stops[k].y
+            if abs(dy * math.cos(turn) - dx * math.sin(turn)) < 4.5 or math.hypot(dx, dy) < 5:
+                good[i] = False
     walls = pack.near(G['house_tree'])
     if len(walls):
         good[STRtree(G['houses'][walls]).query(points, predicate='dwithin', distance=0.8)[0]] = False

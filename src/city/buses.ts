@@ -13,9 +13,15 @@ import type { Traffic } from './traffic.ts';
 /** A bus turns up where the timetable has it as soon as that is between these two distances from the player, in m. */
 const OUT_OF_VIEW = 118;
 const FARTHEST = 285;
+/** Whoever drives away from the player is not worth the trouble beyond this distance, in m. */
+const LEAVING = 190;
 const MOST = 14;
 /** Steps in which every bus of the city is looked at once. */
 const ROUND = 40;
+/** Seconds until a bus that has driven out of sight may turn up again: its timetable is slower than the road is at times. */
+const AWAY = 60;
+/** Nobody minds if a bus turns up this many seconds too early or too late, which gives it several places to choose from. */
+const SLACK = 15;
 /** Seconds at a stop: at least, and how much longer it takes with many people. */
 const DWELL = 9;
 const CROWD = 9;
@@ -61,6 +67,8 @@ export class Buses {
   /** How far into the hour the game began, in seconds. */
   private readonly offset: number;
   private due: { trip: number; start: number }[] = [];
+  /** When buses were seen last, by the first trip of their day. */
+  private readonly left = new Map<number, number>();
   private turn = 0;
 
   constructor(world: World, city: City, traffic: Traffic, { plan, choose }: BusService, seed: number) {
@@ -80,12 +88,15 @@ export class Buses {
 
   update(dt: number): void {
     const gone = this.buses.filter(({ motorist }) => !this.traffic.motorists.includes(motorist));
-    for (const bus of gone) this.buses.splice(this.buses.indexOf(bus), 1);
+    for (const bus of gone) {
+      this.buses.splice(this.buses.indexOf(bus), 1);
+      this.left.set(this.plan.rootOf(bus.first), this.world.time);
+    }
     for (const bus of this.buses) this.serve(bus, dt);
     const { second } = this;
     if (this.turn === 0) this.due = this.plan.underway(second).map(({ trip, clock }) => ({ trip, start: second - clock }));
     const { due } = this;
-    for (let i = Math.floor((due.length * this.turn) / ROUND); i < Math.floor((due.length * (this.turn + 1)) / ROUND) && this.buses.length < MOST; i++) this.send(due[i].trip, second - due[i].start);
+    for (let i = Math.floor((due.length * this.turn) / ROUND); i < Math.floor((due.length * (this.turn + 1)) / ROUND) && this.buses.length < MOST; i++) this.send(due[i].trip, second - due[i].start + (this.random() * 2 - 1) * SLACK);
     this.turn = (this.turn + 1) % ROUND;
   }
 
@@ -133,21 +144,23 @@ export class Buses {
     const { path, edge } = road;
     const line = plan.lineOf(trip);
     const root = plan.rootOf(trip);
+    if (world.time - (this.left.get(root) ?? -AWAY) < AWAY) return;
     const spec = world.specOf(this.choose(line, noise(root, 4711)));
     // The timetable speaks of the nose.
     const half = spec.length / 2;
     const middle = Math.min(at, path.length) - half;
     if (middle < 1 * M) return;
     const s = direction > 0 ? middle : path.length - middle;
-    const { x, y } = path.at(s);
+    const { x, y, dx, dy } = path.at(s);
     const { body } = world.player;
     const away = Math.hypot(x - body.x, y - body.y) / M;
-    if (away < OUT_OF_VIEW || away > FARTHEST || lanesOf(edge, direction) === 0) return;
+    const leaves = ((x - body.x) * dx + (y - body.y) * dy) * direction > 0;
+    if (away < OUT_OF_VIEW || away > (leaves ? LEAVING : FARTHEST) || lanesOf(edge, direction) === 0) return;
     if (((city.ground.flagsAt(x, y) & FLAG.deck) !== 0) !== edge.level > 0 || city.ways.toJunction(road, s) < half + 3 * M) return;
     for (const bus of this.buses) {
       if (plan.rootOf(bus.first) === root) return;
       const other = bus.motorist.vehicle.body;
-      if (bus.line === line && Math.hypot(other.x - x, other.y - y) < APART * M && Math.cos(other.angle - Math.atan2(path.at(s).dy * direction, path.at(s).dx * direction)) > 0) return;
+      if (bus.line === line && Math.hypot(other.x - x, other.y - y) < APART * M && (Math.cos(other.angle) * dx + Math.sin(other.angle) * dy) * direction > 0) return;
     }
     const itinerary = plan.itinerary(trip);
     itinerary.stops.forEach((stop, i) => {

@@ -94,7 +94,8 @@ function machines(pen: RoofPen, livery: Livery, from: number, to: number, half: 
   fill(first, last, inner, livery.panel);
   for (const [a, b] of [[first - 8, first - 1], [last + 1, last + 8]]) fill(a, b, inner, livery.strip);
   pen.box(first + 5, last - 5, inner * 0.56, livery.box, last);
-  for (let k = 0; k < 3; k++) pen.fan(centre + (k - 1) * size * 0.56, middle, 6);
+  const fans = size > 22 ? 3 : 2;
+  for (let k = 0; k < fans; k++) pen.fan(centre + (k - (fans - 1) / 2) * 15, middle, 6);
   for (const x of [from + room * 0.14, to - room * 0.12]) {
     fill(Math.round(x - 8), Math.round(x + 8), 6, 0xb9bbb6);
     fill(Math.round(x - 7), Math.round(x + 7), 5, HATCH);

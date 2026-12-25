@@ -12,8 +12,8 @@ import { turnInto, type Arm, type CityWay, type CityWays } from './ways.ts';
 export interface RoutePoint extends Point {
   s: number;
   pace: number;
-  /** Whether it lies on a bridge. */
-  raised: boolean;
+  /** 1 on a bridge, -1 in a tunnel. */
+  level: number;
 }
 
 /** Where a route enters a junction. */
@@ -136,7 +136,7 @@ export class Route {
     this.at = start.s;
     this.lane = lane;
     this.haste = haste;
-    if (from) this.points.push({ ...from, s: 0, pace: 6, raised: false });
+    if (from) this.points.push({ ...from, s: 0, pace: 6, level: 0 });
   }
 
   get length(): number {
@@ -355,7 +355,7 @@ export class Route {
     const place = beside(arm.way.path, this.at, lanes[target] ?? 0);
     const along = arm.way.path.at(this.at);
     const angle = before === old ? Math.atan2(heading.dy * direction, heading.dx * direction) : Math.atan2(before.y - old.y, before.x - old.x);
-    this.bend(before, angle, place, Math.atan2(along.dy * onward, along.dx * onward), Math.min(top, speedOn(arm.way.edge, target, lanes.length)), edge.level > 0 && arm.way.edge.level > 0);
+    this.bend(before, angle, place, Math.atan2(along.dy * onward, along.dx * onward), Math.min(top, speedOn(arm.way.edge, target, lanes.length)), edge.level === arm.way.edge.level ? edge.level : 0);
     if (matters) {
       this.crossings.push({ way, end, control, line, leave: this.length, heading: Math.atan2(heading.dy * direction, heading.dx * direction), turn, passed: false });
     } else if (others.length > 0) {
@@ -391,7 +391,7 @@ export class Route {
     for (let i = this.points.length === 0 ? 0 : 1; i <= count; i++) {
       const gone = (Math.max(room, 0) * i) / count;
       const share = steps === 0 || long < 1 ? 1 : clamp((gone - begin) / long, 0, 1);
-      this.push(beside(path, this.at + this.direction * gone, lerp(offsets[from], offsets[to], share * share * (3 - 2 * share))), top, edge.level > 0);
+      this.push(beside(path, this.at + this.direction * gone, lerp(offsets[from], offsets[to], share * share * (3 - 2 * share))), top, edge.level);
     }
     if (steps === 0) return;
     const s = base + begin + long * 0.75;
@@ -407,15 +407,15 @@ export class Route {
     this.joins.push({ x, y, start, end: s, side, angle: Math.atan2(y - points[i - 1].y, x - points[i - 1].x) });
   }
 
-  private push({ x, y }: Point, pace: number, raised: boolean): void {
+  private push({ x, y }: Point, pace: number, level: number): void {
     const last = this.points[this.points.length - 1];
     const step = last ? Math.hypot(x - last.x, y - last.y) : 0;
     if (last && step < 0.25 * M) return;
-    this.points.push({ x, y, s: last ? last.s + step : 0, pace, raised });
+    this.points.push({ x, y, s: last ? last.s + step : 0, pace, level });
   }
 
   /** An even curve through the junction. */
-  private bend(a: Point, from: number, b: Point, to: number, pace: number, raised: boolean): void {
+  private bend(a: Point, from: number, b: Point, to: number, pace: number, level: number): void {
     const away = Math.hypot(b.x - a.x, b.y - a.y);
     if (away < 0.25 * M) return;
     const reach = away * (0.34 + 0.06 * Math.min(Math.abs(angleDelta(from, to)), 1.6));
@@ -425,7 +425,7 @@ export class Route {
       const t = i / count;
       const u = 1 - t;
       const [c0, c1, c2, c3] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
-      this.push({ x: c0 * a.x + c1 * p.x + c2 * q.x + c3 * b.x, y: c0 * a.y + c1 * p.y + c2 * q.y + c3 * b.y }, pace, raised);
+      this.push({ x: c0 * a.x + c1 * p.x + c2 * q.x + c3 * b.x, y: c0 * a.y + c1 * p.y + c2 * q.y + c3 * b.y }, pace, level);
     }
   }
 

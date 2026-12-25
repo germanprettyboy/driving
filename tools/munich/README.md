@@ -24,18 +24,26 @@ python3 laser.py            # Munich: heights from the laser scan; 110 GB pass b
 python3 measured.py         # Heidelberg: its height models
 python3 trees.py            # every single tree
 python3 houses.py           # houses with roofs, checked against the heights, and their materials and colours
-python3 network.py          # streets, junctions, tracks
+python3 city.py             # Munich: what the city itself publishes (parking, building sites, containers)
+python3 network.py          # streets, junctions, tracks; stops for the sharp photos if they are missing
+python3 sharp.py            # photos with 20 cm per pixel along every street, to read the paint on the road
+python3 network.py paint    # only the second half: arrows, turn lanes and what follows from them
+python3 strokes.py          # every white line that the photos show, "judge" repeats only the judging
+python3 marking.py          # which of them are lines of a street, which are crossings, islands, cycle lanes
 python3 timetable.py        # every tram of a working day, public/<city>/trams.json
+python3 trains.py           # every train, trains.json
+python3 buses.py            # every bus, buses.json
 python3 bake.py             # all packs, about an hour on four cores
 python3 bake.py 0,-1 3,2    # only these packs, counted in steps of 2 km from the middle of the city
 python3 atlas.py            # map.bin and map.json: what the player sees after pressing M, and spots to start from
+python3 weather.py          # the weather of the past year, weather.json
 npm run ways                # the streets for the way to the marker
 python3 gallery.py out --page   # a page with all arrangements
 node ../munich-picture.ts out.png 500 -1000 150 150 1   # draws 150 x 150 m, 500 m east and 1000 m north of the middle
 ```
 
-To try something out, set `PACKS=/some/folder`: `bake.py` and `timetable.py` write there, `munich-picture.ts` and `tests/city-lab.ts` read from there. Packs, `index.json` and
-`trams.json` belong together: after a change of `network.py` all of them have to be made again.
+To try something out, set `PACKS=/some/folder`: all programs that make files for the game write there, `munich-picture.ts` and `tests/city-lab.ts` read from there. Packs, `index.json`, `trams.json`,
+`trains.json` and `buses.json` belong together: they speak of streets and tracks by their number, so after a change of `network.py` everything from `strokes.py` on has to be made again.
 
 A third city needs a line in `area.py`, one in `CITIES` in `src/config.ts`, a `README.md` like the others in its folder, and a survey that publishes what `survey.py`, `roofs.py`, `photo.py`, `land.py` and
 `measured.py` read.
@@ -49,8 +57,18 @@ A third city needs a line in `area.py`, one in `CITIES` in `src/config.ts`, a `R
 | `bumps.py`, `rooftops.py` | what stands on roofs: dormers, chimneys, stair heads, machines, solar panels |
 | `network.py` | streets: lanes, width, level, who has right of way, phases of traffic lights; uses the next three |
 | `curves.py`, `paint.py`, `kerb.py` | true curves between mapped points; where the white lines of fast roads lie on the photo; how full a kerb is with parked cars |
+| `gutter.py`, `verge.py` | kerbs, found in the height model as the gutter that runs along them; edges of country roads, where asphalt ends on the photo |
+| `city.py` | what the City of Munich publishes: every parking place, building sites, containers, charging points |
+| `sharp.py` | photos with 20 cm per pixel, as squares of 200 m along the streets; for Munich two flights, one of them without leaves |
+| `arrows.py`, `reader.py` | arrows on lanes: read with stencils and with a small neural network (`arrow-net.npz`), gaps filled by the rules of road marking |
+| `strokes.py`, `judge.py` | every white stroke on the photos; a second network (`line-net.npz`) says how much each looks like paint |
+| `marking.py`, `cycle.py` | puts strokes together to lines of a street; cycle tracks and lanes, red and green surfaces |
+| `flow.py` | which streets lead nowhere, so that no driver is sent into them |
+| `hills.py` | heights of the ground for slopes and shading |
 | `streets.py` | draws the streets of a pack: asphalt, pavements, paint, crossings, parked cars |
 | `tracks.py`, `timetable.py` | tram tracks between switches, and which tram runs over them when |
+| `trains.py`, `buses.py` | the same for trains on their tracks and platforms and for buses in the streets |
+| `weather.py` | hour by hour from the weather service |
 | `overhead.py` | wires, masts, gantries with signs, power lines |
 | `ground.py`, `vines.py`, `hedges.py` | colours of the ground, rows of vines, hedges and bushes, all measured |
 | `mapped.py` | benches, lamps, stops and so on at the very place where somebody mapped them |
