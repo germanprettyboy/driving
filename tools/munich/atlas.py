@@ -20,6 +20,7 @@ from shapely.geometry import box
 import bake
 import hills
 from area import BOTTOM, LEFT, OUT, PACK, PIXELS, RIGHT, TOP
+from houses import HALL
 from stream import Stream
 
 # Layers from below to above, numbers as in src/chart/atlas.ts.
@@ -52,7 +53,7 @@ def blocks(place):
     rect = box(*place, place[0] + PACK, place[1] + PACK)
     hits = G['house_tree'].query(rect, predicate='intersects')
     found = []
-    for name, wanted in (('block', lambda kind: kind != bake.INDUSTRY), ('hall', lambda kind: kind == bake.INDUSTRY)):
+    for name, wanted in (('block', lambda kind: kind != HALL), ('hall', lambda kind: kind == HALL)):
         shapes = [G['houses'][k] for k in hits if G['house_area'][k] > 25 and wanted(G['house'][k][0])]
         if not shapes:
             continue
@@ -154,7 +155,7 @@ def main():
         shapes = layers[name]
         if name in AREAS or name in FARMS.values() or name == 'water':
             # Without overlaps, so that a hole in one shape is not a hole in another.
-            shapes = bake.polygons(bake.unary_union(shapes))
+            shapes = bake.polygons(shapely.union_all(shapes))
         filled = LAYERS.index(name) <= LAYERS.index('hall')
         clipped = []
         for shape in shapes:
