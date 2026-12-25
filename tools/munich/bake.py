@@ -1896,6 +1896,8 @@ def main():
         # `rest` bakes only what is missing.
         wanted = [tuple(int(v) * PACK for v in word.split(',')) for word in sys.argv[1:] if word != 'rest']
         places = [place for place in places if place in wanted or 'rest' in sys.argv and not os.path.exists(os.path.join(OUT, f'{place[0] // PACK}_{place[1] // PACK}.bin'))]
+        # Those that were named first come first.
+        places.sort(key=lambda place: wanted.index(place) if place in wanted else len(wanted))
     index_file()
     total = 0
     for done, which in enumerate(workers.run([(bake, (place,)) for place in places]), 1):

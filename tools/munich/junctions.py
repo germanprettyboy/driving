@@ -46,6 +46,10 @@ CAR = 7.0
 # The usual colour of streets on the photos, and what tells red paint from bricks and earth once these are grey: more red than green and hardly more green than blue. Tried on 24 places judged by eye.
 ASPHALT = {'heidelberg': [(159, 156, 152)], 'munich': [(188, 187, 172), (133, 132, 128)]}
 PAINT = 0.17, 0.036
+# A tenth of a red car shines redder than this, and no red street does. Tried on 46 places judged by eye.
+GLOSS = 0.54
+# Where the map knows nothing for bicycles, a red strip has to be so long, so red, and as even as paint: cars in a row have windows.
+ALONE, PLAIN, EVEN = 12.0, 0.18, 0.3
 # Longer strips than this are lanes along a street that the map does not know.
 CROSSING = 40.0
 # Narrower and broader than this no strip for bicycles is painted.
@@ -152,7 +156,9 @@ def colours(points, source):
 
 
 def hues(shape):
-    """How much more red than green and how much more green than blue there is in a piece of ground, in parts of its brightness, on every photo."""
+    """
+    What the photos make of a piece of ground: [(how much more red than green, how much more green than blue there is, how much more red in its reddest tenth, how uneven it is)], in parts of its brightness.
+    """
     inner = shape.buffer(-0.35)
     inner = shape if inner.is_empty else inner
     x0, y0, x1, y1 = inner.bounds
@@ -166,13 +172,16 @@ def hues(shape):
         if len(seen) > 4:
             red, green, blue = np.median(seen, axis=0) / plain * np.mean(plain)
             light = (red + green + blue) / 3
-            found.append(((red - green) / light, (green - blue) / light))
+            seen = seen / plain * np.mean(plain)
+            each = seen.mean(axis=1)
+            dark, usual, bright = np.percentile(each, (10, 50, 90))
+            found.append(((red - green) / light, (green - blue) / light, float(np.percentile((seen[:, 0] - seen[:, 1]) / np.maximum(each, 1), 90)), (bright - dark) / usual))
     return found
 
 
 def is_paint(shape):
-    """Whether red ground is painted asphalt: bricks and earth are rather brown, with more green than blue."""
-    return any(more >= PAINT[0] and brown <= PAINT[1] for more, brown in hues(shape))
+    """Whether red ground is painted asphalt: bricks and earth are rather brown, with more green than blue, and cars shine."""
+    return any(more >= PAINT[0] and brown <= PAINT[1] and gloss <= GLOSS for more, brown, gloss, _ in hues(shape))
 
 
 class Strip:
@@ -556,6 +565,10 @@ def coloured(network, raw, painted, gone):
             if (on < 0.5 or cycle.direction(part)[1] < CAR) and not len(beside):
                 continue
             strip_ = straightened(part, [*(ways[k] for k in beside), *(edges[k]['line'] for k in under)])
+            if strip_ is not None and not len(way_tree.query(part, predicate='dwithin', distance=4)) and not any(edges[k]['bikes'][side][0] for k in under for side in (0, 1)):
+                if strip_.low.length < ALONE or not any(more >= PLAIN and gloss <= GLOSS and uneven <= EVEN for more, _, gloss, uneven in hues(strip_.shape)):
+                    tally['no way for bicycles'] += 1
+                    continue
             if strip_ is None:
                 tally['no strip'] += 1
                 result.append(part)

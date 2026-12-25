@@ -176,8 +176,9 @@ def yards(look, where, hidden):
     warm = colour[..., 0] - colour[..., 2]
     plant = (green > 9) & (light < 190)
     brown = ~plant & (warm > 30) & (light > 70)
-    # Bricks are redder than any soil around here.
-    brick = brown & (colour[..., 0] - colour[..., 1] > 0.15 * light)
+    # Bricks are redder than any soil around here, and rather red than yellow. With dry grass it is the other way round.
+    red = colour[..., 0] - colour[..., 1]
+    brick = brown & (red > 0.15 * light) & (red > colour[..., 1] - colour[..., 2])
     soil = brown & ~brick
     stone = ~plant & ~brown
     weight = ndimage.gaussian_filter(known.astype(np.float32), 1.3)

@@ -11,7 +11,8 @@ import type { Garage } from '../src/physics/garage.ts';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = `${root}dist/page`;
 const ABOUT = 'A retro top-down driving game in pixel art, playable on a phone with on-screen controls or on a computer with the keyboard. Drive a hundred cars through the '
-  + 'whole of Munich or Heidelberg at true scale, made from open map data, with a map to zoom and to pick a start on, trams and everyday traffic, crash, drift and flee from the police.';
+  + `whole of ${Object.values(CITIES).map(({ name }) => name).join(' or ')} at true scale, made from open map data and measured on aerial photos, with a map to zoom and to pick a start on, `
+  + 'trams, trains and buses after their real timetable, everyday traffic, night and weather. Crash, drift and flee from the police.';
 
 const { module } = await runnerImport<{ GARAGE: Garage }>(`${root}src/data.ts`);
 const driving = new Set(module.GARAGE.fleet.flatMap(({ sprite }) => (sprite?.startsWith('props/') ? `/assets/${sprite}.png` : [])));
