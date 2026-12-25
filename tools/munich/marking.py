@@ -585,6 +585,33 @@ def apart(free, lines):
     return result
 
 
+def crosswise(free, edges):
+    """Loose lines without thick strokes that lie along a street: they are the shafts of arrows that nobody recognised. Three side by side are the stripes of a crossing."""
+    bars = [k for k, (style, _) in enumerate(free) if style == 'bar']
+    if not bars:
+        return free
+    ends = np.array([(free[k][1][0], free[k][1][-1]) for k in bars], dtype=float)
+    ways = ends[:, 1] - ends[:, 0]
+    ways /= np.maximum(np.hypot(*ways.T), 1e-6)[:, None]
+    middles = ends.mean(axis=1)
+    roads = [edge['line'] for edge in edges if edge['level'] >= 0 and edge['rank'] >= 1]
+    own, road = STRtree(roads).query_nearest(shapely.points(middles), max_distance=12, all_matches=False)
+    lines = np.array(roads, dtype=object)[road]
+    at = shapely.line_locate_point(lines, shapely.points(middles[own]))
+    along = shapely.get_coordinates(shapely.line_interpolate_point(lines, at + 1)) - shapely.get_coordinates(shapely.line_interpolate_point(lines, np.maximum(at - 1, 0)))
+    along /= np.maximum(np.hypot(*along.T), 1e-6)[:, None]
+    lost = np.zeros(len(bars), dtype=bool)
+    lost[own] = np.abs((along * ways[own]).sum(axis=1)) > math.cos(math.radians(20))
+    a, b = cKDTree(middles).query_pairs(3.2, output_type='ndarray').reshape(-1, 2).T
+    gap = middles[b] - middles[a]
+    beside, ahead = np.abs(gap[:, 0] * ways[a, 1] - gap[:, 1] * ways[a, 0]), np.abs((gap * ways[a]).sum(axis=1))
+    same = (np.abs((ways[a] * ways[b]).sum(axis=1)) > 0.95) & (beside > 0.6) & (beside < 2.4) & (ahead < 2)
+    _, group = connected_components(csr_matrix((np.ones(same.sum()), (a[same], b[same])), shape=(len(bars), len(bars))), directed=False)
+    lost &= np.bincount(group)[group] < 3
+    gone = {bars[k] for k in np.flatnonzero(lost)}
+    return [line for k, line in enumerate(free) if k not in gone]
+
+
 W = {}
 
 
@@ -794,6 +821,7 @@ def main():
     free += [('furt', shapely.get_coordinates(line)) for line in more]
     hidden += cycle.lanes(network, photo, paint)
     steps, news = verdicts(edges, W['which'], free, zebras, photo)
+    free = crosswise(free, edges)
     tracks, gone = cycle.tracks(network)
     result = dict(lines=lines, rows=painted, free=[(style, points.astype(np.float32)) for style, points in free], crossings=steps, zebras=news, red=red + hidden, green=cycle.tidy(coloured['green'], 14, 2.3), tracks=tracks, gone=gone)
     with open(os.path.join(CACHE, 'markings.pickle'), 'wb') as file:

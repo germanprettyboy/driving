@@ -28,8 +28,10 @@ python3 city.py             # Munich: what the city itself publishes (parking, b
 python3 network.py          # streets, junctions, tracks, as the map has them
 python3 sharp.py            # photos with 20 cm per pixel along every street, to read the paint on the road
 python3 strokes.py          # every white line that the photos show; "judge" repeats only the judging, "colour" only the search for red and green lanes
-python3 network.py          # once more, now that the lines tell where the lanes are; "paint" repeats only the second half: arrows, turn lanes and what follows from them
+python3 arrows.py           # every arrow on the ground, as signposts for the lanes
+python3 network.py          # once more, now that lines and arrows tell where the lanes are; "paint" repeats only the second half: arrows, turn lanes and what follows from them
 python3 marking.py          # which strokes are lines of a street, which are crossings, islands, cycle lanes
+python3 boats.py            # boats at jetties and banks
 python3 timetable.py        # every tram of a working day, public/<city>/trams.json
 python3 trains.py           # every train, trains.json
 python3 buses.py            # every bus, buses.json
@@ -56,13 +58,16 @@ A third city needs a line in `area.py`, one in `CITIES` in `src/config.ts`, a `R
 | `houses.py` | every building: walls and roof, material and colour of each face |
 | `bumps.py`, `rooftops.py` | what stands on roofs: dormers, chimneys, stair heads, machines, solar panels |
 | `network.py` | streets: lanes, width, level, who has right of way, phases of traffic lights; uses the next three |
-| `curves.py`, `lanes.py`, `kerb.py` | true curves between mapped points; where the lanes of fast and wide roads lie, after their white lines; how full a kerb is with parked cars |
+| `curves.py`, `kerb.py` | true curves between mapped points; how full a kerb is with parked cars |
+| `lanes.py`, `comb.py` | where the lanes lie: `comb.py` recognises the rhythm of dashes and gaps along a street, `lanes.py` finds the lanes that explain all lines and arrows best |
 | `gutter.py`, `verge.py` | kerbs, found in the height model as the gutter that runs along them; edges of country roads, where asphalt ends on the photo |
 | `city.py` | what the City of Munich publishes: every parking place, building sites, containers, charging points |
 | `sharp.py` | photos with 20 cm per pixel, as squares of 200 m along the streets; for Munich two flights, one of them without leaves |
 | `arrows.py`, `reader.py` | arrows on lanes: read with stencils and with a small neural network (`arrow-net.npz`), gaps filled by the rules of road marking |
 | `strokes.py`, `judge.py` | every white stroke on the photos; a second network (`line-net.npz`) says how much each looks like paint |
-| `marking.py`, `cycle.py` | puts strokes together to lines of a street; cycle tracks and lanes, red and green surfaces |
+| `marking.py`, `rows.py`, `cycle.py` | puts strokes together to lines of a street; reads each line from junction to junction as a whole, so that none has holes or slants; cycle tracks and lanes, red and green surfaces |
+| `hatch.py` | finds hatched areas between the directions of a road; only to count them so far |
+| `boats.py` | boats at jetties and banks, as the photo shows them |
 | `flow.py` | which streets lead nowhere, so that no driver is sent into them |
 | `hills.py` | heights of the ground for slopes and shading |
 | `streets.py` | draws the streets of a pack: asphalt, pavements, paint, crossings, parked cars |

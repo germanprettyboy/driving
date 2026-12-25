@@ -29,8 +29,8 @@ The licences ask for the names on the title screen and in the `README.md` files.
 ## Streets
 
 **Lanes and widths.** The number of lanes comes from the map (known for all motorways, 95 of 100 km of main streets, 15 of 100 km of side streets) and is checked against the photo where the road is wide enough. On motorways,
-trunk roads and wide main streets `paint.py` finds the white lines themselves and moves the road onto them. Measured lanes are 3.65 to 3.80 m wide on motorways, as the rules say (3.50 to 3.75 m); a hard shoulder has 2.9 m
-beside two lanes and shrinks to 0.8 m beside five.
+trunk roads and all streets with more than one lane for a direction `lanes.py` finds the white lines and moves the road onto them. It does not trust single strokes: it looks for the rhythm of dashes and gaps along the whole street, and
+arrows on the ground tell on which side of a line a lane lies. LANES
 
 **Kerbs.** A kerb is a step of about 12 cm. The height model with 1 m between its points cannot show the step, but it shows the gutter: the place where the ground stops falling and begins to rise. `gutter.py` takes cross sections every
 metre and puts them on top of each other along a street, until the step stands out from the noise. Checked against the raw laser points of 122 streets in Munich, half of the kerbs found lie within 0.2 m, three of four within 0.4 m,
@@ -44,8 +44,19 @@ one arrow in six more than one photo alone. What cars, trees or shade hide is fi
 one follows after 20.0 m, and all lanes of an approach have theirs side by side within 0.2 m.
 
 **White lines.** `strokes.py` looks at every street for bright strokes of the right width. Most of them are no paint: edges of cars, kerbs, rails, shadows. A second small network says how much each one looks like paint, and its answer and the
-contrast count together. `marking.py` puts strokes in line into lines of a street and compares them with the patterns of the rules: 6 m dash and 12 m gap on motorways, 3 and 6 in town, 4 and 8 in the country, 6 and 3 for a warning line, half a metre for a
-crossing, and so on. The game draws what was seen where it was seen. Where the photo shows bare asphalt, nothing is painted. Where a tree or a bridge hides the street, the line goes on as it was before, or as the rules want it for a street of that kind.
+contrast count together.
+
+Map and rules decide *that* a line runs along a street, the photo decides *where* it lies and which pattern it has. `rows.py` reads each line as a whole, from junction to junction: lines between lanes, in the middle, at both edges and beside
+cycle lanes. So a line has no holes where a car or a tree hides it, and follows the street instead of slanting piece by piece. Lines between lanes of one direction are painted even where they are worn off; lines in the middle and at the edge
+only where something is left of them or nobody can see. Edges are open where side streets lead off.
+
+Which patterns there are was asked of the photos, as the rules leave a choice and painters take it. Metres of dash and of gap, most frequent first: motorways 6 and 12, 6 and 6 where a lane ends or leaves; country
+roads 4 and 8, 4 and 2 as a warning; streets in towns 3 and 6, 3 and 1.5 as a warning, 3 and 3 before junctions; cycle lanes 1 and 1. Where a line shows another pattern than usual, it gets that one.
+
+Streets in towns seldom have lines at the edge, and bright kerbs look like them. There the photo alone decides, by how much brighter the line is than the asphalt and than what lies behind it, by its width (painted lines look 0.32 to 0.52 m wide on
+the photo, kerbs 0.5 to 0.8 m) and by the second network. On 129 pieces of street that were judged by eye this was right on 127.
+
+Zebra crossings are painted where the photo shows stripes, and where the map says so outright.
 
 **Cycle tracks and lanes.** Munich publishes its own, about half a metre exact; they replace those of the map. Which lanes have a red or pale green surface is measured on the photo, but only on and beside streets, as roofs and tennis courts are red too. For
 Heidelberg the map and the photo have to do; the portal of the city was out of reach.

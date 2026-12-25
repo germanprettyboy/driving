@@ -1,5 +1,6 @@
 """Puts things where they stand in a real city. KINDS are the names of data/props.json in the order that the packs count them."""
 import math
+import os
 import random
 
 import numpy as np
@@ -10,7 +11,7 @@ import hedges
 import overhead
 import rooftops
 import streets
-from area import CITY, EAST, LAT, LON, NORTH, PACK
+from area import CITY, EAST, LAT, LON, NORTH, PACK, ROOT
 from houses import HOME
 from plan import KINDS, PROPS, SIZE, every as kinds
 from scenery import HOUSE, PATH, PUBLIC, RAIL, ROAD, THING, WATER, Scenery
@@ -41,8 +42,7 @@ BROAD = [kind for kind in TREES if not any(kind in other for other in (ODD, SNOW
 BUSHES = 'bush -bush_snowy -bush_dry'
 BEDS = 'bed_salad bed_carrots bed_tomatoes bed_herbs bed_strawberries bed_peppers bed_aubergines bed_pumpkins bed_beans bed_radishes bed_chillies bed_cucumbers bed_beetroot bed_courgettes'
 HEAPS = 'heap_coal heap_compost heap_salt heap_bark heap_red_sand heap_chippings heap_grain heap_sawdust heap_ash heap_turf heap_soil heap_sand heap_gravel'
-WATERS = 'boat -boat_wreck -boat_trailer -boat_barge buoy raft pontoon ducks swans water_lilies jetty_end jetty_long wooden_bridge'
-HARBOUR = 'boat_barge fish_farm'
+BOATS = kinds('boat -boat_wreck -boat_trailer -boat_barge -boat_jetski')
 RAILS = 'rails_stack sleepers_stack handcar buffer_stop level_crossing_gate rail_track_tram pallet_stack container containers_stack'
 WOODS = 'log -log_truck -log_seats log_birch branches stump log_pile rock_mossy heap_leaves tree_fallen fern deer fox mud leaves tree_dead bush_dry'
 # Lies flat on the ground, so cars roll over it.
@@ -150,6 +150,7 @@ def furnish(pack, G, noise):
     water = getattr(pack, 'water', None)
     if water is not None:
         room.draw([water], WATER)
+    room.draw([pack.jetties], PATH)
     room.draw([line.buffer(2.2) for line in ([G['rails'][i]['line'] for i in pack.near(G['rails_tree'])] + [G['trams'][i]['line'] for i in pack.near(G['trams_tree'])])], RAIL)
     # Cars that stand somewhere keep their place.
     room.draw([shapely.box(x - 2.4, y - 2.4, x + 2.4, y + 2.4) for x, y, _ in pack.cars], THING)
@@ -310,13 +311,16 @@ def furnish(pack, G, noise):
         if shape.area > 60000:
             strew('harbour_crane', shape.buffer(-10), shape.area / 150000, turn='zone', bad=255 & ~RAIL)
         strew(RAILS, shape.buffer(-2), shape.area / 1500, turn='zone')
-    lakes = [shape for shape in shapes('water', 'lake', 'pond', 'reservoir', 'basin') if shape.area > 2500]
-    for shape in lakes:
-        strew(WATERS, shape.buffer(-3), shape.area / (900 if shape.area < 60000 else 2600), bad=255 & ~WATER, gap=1)
-        if shape.area > 60000:
-            strew(HARBOUR, shape.buffer(-8), shape.area / 45000, bad=255 & ~WATER, gap=2)
-    for shape in zones.get('river', []):
-        strew('ducks swans boat_kayak boat_canoe raft', shape, shape.area / 9000, bad=255 & ~WATER)
+    afloat(pack, G, room, roll)
+    # Birds and water lilies keep to the bank.
+    for shape in shapes('water', 'lake', 'pond', 'reservoir', 'basin'):
+        if shape.area > 600:
+            bank = shape.buffer(-1).difference(shape.buffer(-9))
+            strew('water_lilies', bank, bank.area / 420, bad=255 & ~WATER, gap=1)
+            strew('ducks ducks swans', bank, bank.area / 700, bad=255 & ~WATER, gap=1)
+    for shape in shapes('river'):
+        bank = shape.buffer(-2).difference(shape.buffer(-12))
+        strew('ducks ducks swans', bank, bank.area / 2200, bad=255 & ~WATER)
     for shape in shapes('wood', 'forest'):
         strew(WOODS, shape.difference(pack.clearing), shape.area / 900)
         if shape.area > 30000:
@@ -473,6 +477,28 @@ def arrange(pack, G, zones, shapes, points, scenery, noise):
                     scenery.fill('courtyard', part, 260, gap=1, chance=0.7, tries=4)
                 elif part.area > 400:
                     scenery.fill('campus', part, 1500, gap=2, chance=0.6)
+
+
+def paint(name, cache={}):
+    """The colour of a thing on the whole."""
+    if name not in cache:
+        with Image.open(os.path.join(ROOT, 'assets', PROPS[name]['sprite'] + '.png')) as picture:
+            pixels = np.asarray(picture.convert('RGBA'), dtype=float).reshape(-1, 4)
+        cache[name] = pixels[pixels[:, 3] > 200, :3].mean(axis=0)
+    return cache[name]
+
+
+def afloat(pack, G, room, roll):
+    """Boats lie where the photo shows some, each as the one that comes closest to it in size and colour. Ships are too large for any."""
+    for index in pack.near(G['boats_tree']):
+        x, y, angle, long, wide, *colour = G['boats'][index]
+        if not (pack.x <= x < pack.x + PACK and pack.y <= y < pack.y + PACK) or long > 15:
+            continue
+
+        def far(name):
+            size = abs(math.log(long / SIZE[name][0])) + 0.6 * abs(math.log(wide / SIZE[name][1]))
+            return size + float(np.abs(paint(name) - colour).mean()) / 160 + 0.08 * roll.random()
+        room.set(min(BOATS, key=far), x, y, angle, THING)
 
 
 def shore(shape, scenery):
@@ -903,7 +929,9 @@ def random_point(shape, roll):
 # Kinds that hardly any zone asks for, and where one of them may stand now and then.
 SELDOM = [('paint', 'industrial construction', 'any'), ('mosaic_star8_large mosaic_rings_red_large mosaic_star5_small mosaic_sectors_small', 'school pedestrian plaza', 'zone'), ('tree_juniper_small', 'park garden cemetery', 'any'),
           ('water_wheel', 'park meadow farmland', 'any'),
-          ('track_lanes', 'stadium recreation_ground industrial retail', 'zone'), ('drain_long', 'retail industrial commercial school', 'zone')]
+          ('track_lanes', 'stadium recreation_ground industrial retail', 'zone'), ('drain_long', 'retail industrial commercial school', 'zone'),
+          ('boat_barge fish_farm', 'reservoir', 'any'), ('buoy raft pontoon wooden_bridge', 'lake reservoir', 'any')]
+WET = ('reservoir', 'lake reservoir')
 
 
 def seldom(pack, zones, strew, roll):
@@ -913,7 +941,7 @@ def seldom(pack, zones, strew, roll):
                 continue
             fitting = [part for name in names.split(' ') for shape in zones.get(name, []) for part in shapely.get_parts(shape) if part.geom_type == 'Polygon' and part.area > SIZE[kind][0] * SIZE[kind][1] * 6]
             if fitting:
-                strew([kind], roll.choice(fitting).buffer(-0.5), 1, turn=turn)
+                strew([kind], roll.choice(fitting).buffer(-0.5), 1, bad=255 & ~WATER if names in WET else 255, turn=turn)
 
 
 def trains(pack, G, room, noise, roll):

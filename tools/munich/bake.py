@@ -72,6 +72,8 @@ REGISTER = {'zone': ('paving', 0.4), 'square': ('paving', 0.4), 'parking': ('asp
 # Where the photo decides what is paved.
 YARDS = ('homes', 'works', 'public', 'bare', 'air', 'none', 'sport', 'rail', 'parking', 'street', 'graves', 'square', 'pit')
 # Surfaces whose colour is measured: how a field, a lawn or a car park differs from the usual one.
+# How the planks of a jetty differ from a bridge of concrete.
+PLANKS = (0.8, 0.76, 0.66)
 TONED = {'meadow', 'wheat', 'field', 'greens', 'grass', 'pitch', 'track', 'court', 'water', 'paving', 'asphalt', 'sand', 'gravel'}
 STONES = ('setts', 'cobble')
 SHADED = ('asphalt', 'concrete', *STONES)
@@ -272,6 +274,10 @@ def load():
     G['points'] = {name: np.array(list_) for name, list_ in G['points'].items() if len(list_)}
     with open(os.path.join(CACHE, 'markings.pickle'), 'rb') as file:
         marks = pickle.load(file)
+    with open(os.path.join(CACHE, 'boats.pickle'), 'rb') as file:
+        afloat = pickle.load(file)
+    G['boats'], G['jetties'] = afloat['boats'], afloat['jetties']
+    G['boats_tree'], G['jetties_tree'] = STRtree(shapely.points(G['boats'][:, :2])), STRtree(G['jetties'])
     G['blind'], G['rise'] = flow.blind(network['edges']), hills.along(network['edges'])
     G['busways'] = busways(network['edges'])
     G['seen'], G['verdicts'], G['gone'] = marks['lines'], marks['crossings'], set(marks['gone'])
@@ -603,6 +609,8 @@ def land(pack):
             foam.append(shape)
     if foam and pack.water is not None:
         pack.add(6.2, 'foam', union(foam).intersection(pack.water))
+    pack.jetties = union([G['jetties'][index] for index in pack.near(G['jetties_tree'])])
+    pack.add(6.4, 'deck', pack.jetties, tone=tone_of(PLANKS, 1))
     pack.register = defaultdict(list)
     for index in pack.near(G['land_tree']):
         kind, shape = G['land'][index]
