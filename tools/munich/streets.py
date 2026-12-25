@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 import shapely
+import shapely.ops
 from shapely import STRtree
 
 import ground
@@ -409,6 +410,38 @@ def is_red(pack, G, line, beside=0.0):
     grey = np.median(G['street_colours'], axis=0)
     r, g, b = np.median(c, axis=0) / grey * ground.light_of(grey)
     return bool(r - g > 8 and r - b > 14)
+
+
+def red_parts(pack, G, line):
+    """The parts of a cycle path that are red on the photo, the line itself if it is red all along."""
+    if pack.look is None or line.length < 12:
+        return [line] if is_red(pack, G, line) else []
+    s = np.arange(0.5, line.length, 1.0)
+    points, _, _ = frame(line, s)
+    c = pack.look.at(points) / np.median(G['street_colours'], axis=0)
+    light = c.mean(axis=1)
+    seen = np.isfinite(light) & shapely.contains_xy(pack.region, points)
+    if seen.sum() < 8:
+        return []
+    # Shade is blue and tells little.
+    seen &= light > 0.6 * np.median(light[seen])
+    red = seen & (c[:, 0] - c[:, 1] > 0.055 * light) & (c[:, 0] - c[:, 2] > 0.095 * light)
+    around = np.ones(9)
+    share = np.convolve(red, around, 'same') / np.maximum(np.convolve(seen, around, 'same'), 1)
+    known = np.convolve(seen, around, 'same') >= 3
+    if not known.any():
+        return []
+    there = np.interp(s, s[known], share[known]) > 0.5
+    # Neither red nor grey for a few steps only: another colour begins where it stays.
+    for shortest, value in ((8, False), (8, True)):
+        edges = np.flatnonzero(np.diff(np.concatenate(([not value], there == value, [not value])).astype(int)))
+        for start, stop in zip(edges[::2], edges[1::2]):
+            if stop - start < shortest and (start > 0 or stop < len(there)):
+                there[start:stop] = not value
+    if there.all():
+        return [line]
+    ends = np.flatnonzero(np.diff(np.concatenate(([False], there, [False])).astype(int)))
+    return [shapely.ops.substring(line, max(s[start] - 0.5, 0), min(s[stop - 1] + 0.5, line.length)) for start, stop in zip(ends[::2], ends[1::2])]
 
 
 def markings(pack, G, noise, ARROWS):

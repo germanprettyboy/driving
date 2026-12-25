@@ -65,6 +65,8 @@ WHOLE, MOUTH = 0.55, 0.35
 BESIDE, ENOUGH = 1.2, 3
 # A strip that covers so much of the mouth beside the lane stands for the lane there.
 INSTEAD = 0.4
+# A line lies along the border of red asphalt if it keeps so close to it for so many metres.
+BORDER, LINED = 0.7, 3.0
 
 
 def cut(style, line, holes):
@@ -611,6 +613,7 @@ def junctions(network, marks):
         holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')] if style != 'furt' else []
         free += [(name, shapely.get_coordinates(part).astype(np.float32)) for name, part in (cut(style, line, shapely.union_all(holes)) if holes else [(style, line)])]
     print('single strokes that crossings explain', dict(lost), flush=True)
+    free = beside_red(free, marks['red'])
     free = paired(network, free, lines + crossed)
     for style, line in crossed:
         holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')]
@@ -618,6 +621,27 @@ def junctions(network, marks):
     free += [(style, shapely.get_coordinates(line).astype(np.float32)) for style, line in lines]
 
     return dict(rows=kept, free=free, crossings=verdicts, red=shapes, zones=zones, stops=stops)
+
+
+def beside_red(free, red):
+    """Red asphalt means that ways cross, and there the lines along its borders are broken."""
+    bands = [shape.buffer(BORDER, quad_segs=2).difference(shape.buffer(-BORDER, quad_segs=2)) for shape in red if shape.area > 6]
+    tree, result, count, long = STRtree(bands), [], 0, 0.0
+    for style, points in free:
+        line = shapely.LineString(np.asarray(points, float))
+        near = tree.query(line, predicate='intersects') if style == 'edge' and line.length > LINED else []
+        band = shapely.union_all([bands[k] for k in near]) if len(near) else None
+        if band is None or line.intersection(band).length < LINED:
+            result.append((style, points))
+            continue
+        count += 1
+        for name, some in (('cycle_furt', line.intersection(band)), (style, line.difference(band))):
+            for part in shapely.get_parts(some):
+                if part.geom_type == 'LineString' and part.length > 0.8:
+                    result.append((name, shapely.get_coordinates(part).astype(np.float32)))
+                    long += part.length * (name != style)
+    print(count, 'lines beside red asphalt are broken there,', round(long), 'm', flush=True)
+    return result
 
 
 def coloured(network, raw, painted, gone, across_):

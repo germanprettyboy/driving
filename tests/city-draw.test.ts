@@ -61,6 +61,14 @@ describe('kerbs', () => {
     }
   });
 
+  it('end where a street goes on without one, but run on across a small way that leads off', () => {
+    const at = drawn([patch(498, 200, 900, 320, { kerbed: false, open: true }), patch(200, 318, 260, 480, { kerbed: false }), patch(100, 200, 502, 320)], 0);
+    for (let x = 485; x < 500; x++) for (let y = 210; y < 310; y += 5) expect(isStone(at(x, y)), `${x} ${y}`).toBe(false);
+    expect([at(400, 197), at(400, 203), at(230, 323)]).toEqual([KERB, GUTTER, KERB]);
+    const beyond = drawn([patch(498, 200, 900, 320, { kerbed: false, open: true }), patch(100, 200, 502, 320)], 500);
+    for (let x = 500; x < 520; x++) for (let y = 210; y < 310; y += 5) expect(isStone(beyond(x, y)), `${x} ${y}`).toBe(false);
+  });
+
   it('lie beside a pavement, whatever street comes before it', () => {
     const [side, pavement, main] = [patch(200, 316, 260, 480, { surface: 'cobble' }), patch(260, 320, 450, 480, { surface: 'pavement', kerbed: false, street: false }), patch(100, 200, 450, 320)];
     const at = drawn([side, pavement, main]);

@@ -53,7 +53,7 @@ ARROWS += ['bicycle', 'wheelchair']
 MARGIN = 2
 # Ground is written with a number: 1 if it has a kerb, and this more if it is a street, which has no kerb towards other streets.
 STREET = 2
-# And this more if the kerb of a street stops where it leads into it: ways for buses and trams.
+# And this more if the kerb of a street stops where it leads into it: streets without a kerb, ways for buses and trams.
 OPEN = 4
 G = {}
 
@@ -748,7 +748,7 @@ def is_strand(edge):
     return edge['bus'] and edge['rank'] == 0
 
 
-def corners(pack, near, shapes, surface, kerbed, shade):
+def corners(pack, near, shapes, surface, sort, shade):
     """Rounded corners where streets meet: closing gaps narrower than the radius, but only near the junction. They belong to the side street that they widen."""
     edges = G['edges']
     position = {index: k for k, index in enumerate(near)}
@@ -783,7 +783,7 @@ def corners(pack, near, shapes, surface, kerbed, shade):
                 # Of the two streets that a corner lies between, the one that ends here widens.
                 touched = [k for k in order if shapes[k].distance(part) < 0.05 and edges[near[k]]['rank'] > 0] or [k for k in order if edges[near[k]]['rank'] > 0] or order
                 k = touched[0]
-                found[here, surface[k], bool(kerbed[k]), shade[k]].append(part)
+                found[here, surface[k], int(sort[k]), shade[k]].append(part)
     return found
 
 
@@ -830,7 +830,7 @@ def roads(pack):
     shade = G['shade'][near] if len(near) else np.zeros(0)
     # Where people have the street to themselves, small roads look like the rest of the square.
     walk = [shape for name in ('pedestrian', 'plaza') for shape in pack.zones.get(name, [])] + pack.register['zone']
-    kerbed = np.array([edges[index]['rank'] >= 1 and edges[index]['rank'] < 8 and any(walk_ in ('yes', 'separate') for walk_ in edges[index]['walks']) and edges[index]['town'] for index in near], dtype=bool)
+    kerbed = np.array([1 <= edges[index]['rank'] < 8 and edges[index]['town'] and (edges[index]['kerbed'] > 0 or any(walk_ in ('yes', 'separate') for walk_ in edges[index]['walks'])) for index in near], dtype=bool)
     if walk and len(near):
         zone = union([shape.buffer(0) for shape in walk])
         inside = shapely.length(shapely.intersection(lines, zone)) > shapely.length(lines) * 0.5
@@ -849,7 +849,9 @@ def roads(pack):
         if surface[k] == 'ruts':
             pack.furrows += [edges[near[k]]['axis'].offset_curve(side) for side in (-0.75, 0.75)]
     shapes = streets.covered(G, near, [(surface[k], bool(kerbed[k]), shade[k]) for k in range(len(near))])
-    round_ = corners(pack, near, shapes, surface, kerbed, shade) if len(near) else {}
+    # With a kerb, small ways that lead over the kerb of others, and streets where that ends.
+    sort = np.where(kerbed, 1, np.where(rank >= 1, OPEN, 0))
+    round_ = corners(pack, near, shapes, surface, sort, shade) if len(near) else {}
     here = level == 0
     small = here & (rank == 0)
     strand = here & np.array([is_strand(edges[index]) for index in near], dtype=bool)
@@ -865,21 +867,25 @@ def roads(pack):
         groups = defaultdict(list)
         for k in np.flatnonzero(level == lvl):
             if not strand[k]:
-                groups[surface[k], bool(kerbed[k]), shade[k] if surface[k] in SHADED else 1.0, bare_tone.get(k, 0)].append(shapes[k])
-        for (at, name, main, tint), list_ in round_.items():
+                groups[surface[k], int(sort[k]), shade[k] if surface[k] in SHADED else 1.0, bare_tone.get(k, 0)].append(shapes[k])
+        for (at, name, kind, tint), list_ in round_.items():
             if at == lvl:
-                groups[name, main, tint if name in SHADED else 1.0, 0] += list_
+                groups[name, kind, tint if name in SHADED else 1.0, 0] += list_
         order = ['dirt', 'grass', 'sand', 'gravel', 'paving', 'setts', 'cobble', 'concrete', 'asphalt']
         # Major roads lie above minor ones, so that their paint and their kerb stay whole.
-        for (name, main, tint, tone), list_ in groups.items():
+        for (name, kind, tint, tone), list_ in groups.items():
             if name not in ('ruts', 'none'):
-                pack.add(base + 0.1 * order.index(name) + (2 if main else 0) + tint * 0.01, name, union(list_).simplify(0.05), lvl, STREET + (main or (name == 'cobble' and lvl == 0)), tone or (tone_of((tint,) * 3, 1, 1) if tint != 1 else 0))
+                main = kind == 1
+                pack.add(base + 0.1 * order.index(name) + (2 if main else 0) + tint * 0.01, name, union(list_).simplify(0.05), lvl, STREET + int(main or (name == 'cobble' and lvl == 0)) + (OPEN if kind == OPEN else 0),
+                         tone or (tone_of((tint,) * 3, 1, 1) if tint != 1 else 0))
     medians(pack, shapes, rank, here)
     strolls(pack, near, surface, shade)
     walks, verge = streets.pavements(pack, G)
     # Small roads that lead across the pavement do not interrupt it, but ways for buses and trams do. Nothing is left between two of their lanes.
     if strand.any():
         lanes = union(list(shapes[strand])).buffer(1.3, quad_segs=2).buffer(-1.3, quad_segs=2)
+        beside = pack.roadway.intersection(lanes.buffer(5))
+        lanes = union([lanes, *polygons(union([lanes, beside]).buffer(1.3, quad_segs=2).buffer(-1.3, quad_segs=2).difference(beside).intersection(lanes.buffer(2.6)))])
         pack.add(7.8, 'asphalt', lanes.simplify(0.05), 0, STREET + OPEN)
         walks = walks.difference(lanes)
     pack.pavement = walks
@@ -1135,15 +1141,24 @@ def paths(pack):
         if name in ('grass',):
             continue
         tone = 0
-        if path['kind'] == 'cycleway' and name in ('asphalt', 'paving') and streets.is_red(pack, G, path['line']):
-            name = 'cycle'
-        elif path['level'] == 0:
+        wide = path_width(path) / 2
+        if path['kind'] == 'cycleway' and name in ('asphalt', 'paving'):
+            # Red where bicycles cross the way of cars, or all along.
+            red = streets.red_parts(pack, G, path['line'])
+            if red:
+                groups[path['level'], 'cycle', True, 0] += [part.buffer(wide, **(ROUND if part is path['line'] else FLAT)) for part in red]
+                if red[0] is path['line']:
+                    continue
+        if path['level'] == 0:
             name, tone = bare(pack, path['line'], name)
-        groups[path['level'], name, path['kind'] == 'cycleway', tone].append(path['line'].buffer(path_width(path) / 2, **ROUND))
+        groups[path['level'], name, path['kind'] == 'cycleway', tone].append(path['line'].buffer(wide, **ROUND))
     # Tracks that the city maintains lie where it says.
     own = [G['cycle_tracks'][k] for k in pack.near(G['cycle_tracks_tree'])]
     for line, wide in own:
-        groups[0, 'cycle' if streets.is_red(pack, G, line) else 'asphalt', True, 0].append(line.buffer(wide / 2, **ROUND))
+        red = streets.red_parts(pack, G, line)
+        groups[0, 'cycle', True, 0] += [part.buffer(wide / 2, **(ROUND if part is line else FLAT)) for part in red]
+        if not red or red[0] is not line:
+            groups[0, 'asphalt', True, 0].append(line.buffer(wide / 2, **ROUND))
     order = {'dirt': 0, 'gravel': 1, 'concrete': 2, 'setts': 3, 'cobble': 4, 'paving': 5, 'asphalt': 6, 'cycle': 7}
     squares = union([pack.pavement, *(part.buffer(0) for zone in ('pedestrian', 'plaza') for part in pack.zones.get(zone, []))])
     for (lvl, name, cycle, tone), shapes in groups.items():
@@ -1158,7 +1173,7 @@ def paths(pack):
         elif lvl > 0 and not pack.bare.is_empty:
             shape = shape.difference(pack.bare)
         # Cycle paths on a pavement are drawn above it.
-        pack.add((8.5 if cycle else 6.5 + order[name] * 0.01) if lvl == 0 else 21.5, name, shape, lvl, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else tone)
+        pack.add((8.5 + 0.01 * (name == 'cycle') if cycle else 6.5 + order[name] * 0.01) if lvl == 0 else 21.5 + 0.01 * (name == 'cycle'), name, shape, lvl, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else tone)
     # Cycle tracks that belong to a street and have no line of their own.
     lanes = defaultdict(list)
     own = STRtree([line for line, _ in own]) if own else None

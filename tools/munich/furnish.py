@@ -340,12 +340,13 @@ def furnish(pack, G, noise):
     strew(WORN, pack.fast, pack.fast.area / 4000, bad=0, gap=0, mark=0)
 
 
-# Where something is on, in degrees of latitude and longitude: market halls, fairs, Christmas markets, old airfields. Places, no names. Then reach in metres and what it is.
+# Where something is on, in degrees of latitude and longitude: market halls, fairs, Christmas markets, an airfield with a museum of aircraft (nothing flies from the one in Heidelberg any more).
+# Places, no names. Then reach in metres and what it is.
 EVENTS = {
     'munich': [(48.1351, 11.5763, 45, 'market'), (48.1373, 11.5755, 34, 'christmas'), (48.1298, 11.5507, 55, 'flea'), (48.1313, 11.5497, 230, 'fair'), (48.1303, 11.5462, 120, 'christmas'), (48.1731, 11.5561, 90, 'winter'),
           (48.1525, 11.5925, 45, 'christmas'), (48.1289, 11.6035, 35, 'market'), (48.1586, 11.5858, 30, 'christmas'), (48.1346, 11.6925, 120, 'fair'), (48.1190, 11.5400, 40, 'market'), (48.2405, 11.5590, 170, 'airshow')],
     'heidelberg': [(49.4105, 8.7062, 32, 'christmas'), (49.4120, 8.7101, 28, 'christmas'), (49.4116, 8.7118, 24, 'christmas'), (49.4098, 8.6936, 40, 'christmas'), (49.4124, 8.7134, 34, 'winter'),
-                   (49.3836, 8.6676, 40, 'flea'), (49.3829, 8.6668, 110, 'fair'), (49.3842, 8.5722, 45, 'christmas'), (49.4079, 8.6900, 30, 'market'), (49.4735, 8.6085, 28, 'market'), (49.4720, 8.6590, 60, 'fair'), (49.3937, 8.6515, 170, 'airshow')],
+                   (49.3836, 8.6676, 40, 'flea'), (49.3829, 8.6668, 110, 'fair'), (49.3842, 8.5722, 45, 'christmas'), (49.4079, 8.6900, 30, 'market'), (49.4735, 8.6085, 28, 'market'), (49.4720, 8.6590, 60, 'fair')],
 }[CITY]
 
 

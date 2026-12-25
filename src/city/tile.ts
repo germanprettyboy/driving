@@ -32,7 +32,7 @@ export interface GroundPatch {
   kerbed: boolean;
   /** Belongs to a street. Where two of them meet, neither has a kerb. */
   street: boolean;
-  /** The kerb of a street stops where it leads in here, as on ways for buses and trams. */
+  /** The kerb of a street stops where it leads in here: a street without a kerb, or a way for buses and trams. */
   open: boolean;
   /** How its measured colour differs from the usual one of its surface, see `toneOf`, and which way its rows run, see `wayOf`; 0 where nobody measured. */
   tone: number;
