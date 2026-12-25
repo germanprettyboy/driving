@@ -856,6 +856,51 @@ def forks(edges, arms):
     return result
 
 
+def settle(edges):
+    """
+    Somebody always goes first. `rules` looks at one street after the other, this looks at whole junctions: where only one street leads in, nobody has to wait there, and where all of them would wait for each
+    other, one goes on. SUMO's netconvert, which reads the same map with rules of its own, brought these places to light. Changes `control` and returns how many junctions of both kinds there were.
+    """
+    arms = defaultdict(list)
+    for index, edge in enumerate(edges):
+        arms[edge['a']].append((index, 0))
+        arms[edge['b']].append((index, 1))
+    comes, leaves = (lambda arm: edges[arm[0]]['fore' if arm[1] else 'back']), (lambda arm: edges[arm[0]]['back' if arm[1] else 'fore'])
+    control, head = (lambda arm: edges[arm[0]]['control'][arm[1]]), (lambda arm: edges[arm[0]]['heads'][arm[1]])
+
+    def put(arm, value):
+        edges[arm[0]]['control'][arm[1]] = value
+    alone = blocked = 0
+    for list_ in arms.values():
+        inward = [arm for arm in list_ if comes(arm)]
+        if len(list_) < 3 or not inward:
+            continue
+        if len(inward) == 1:
+            if control(inward[0]) in (2, 5):
+                put(inward[0], 0)
+                alone += 1
+            continue
+        if any(control(arm) not in (2, 4) for arm in inward):
+            continue
+        blocked += 1
+        # A road goes before a ramp, and a ramp before whatever leads to a house or a field.
+        standing = [(0, 0) if edge['rank'] < 3 else (1 if edge['link'] else 2, edge['rank']) for edge in (edges[index] for index, _ in inward)]
+        tops = [arm for arm, one in zip(inward, standing) if one == max(standing)]
+        ramp, rank = max(standing)[0] == 1, max(standing)[1]
+        if rank == 0 or rank == 3 and len(tops) > 2:
+            # Without signs the right goes before the left.
+            for arm in inward:
+                put(arm, 5 if control(arm) == 2 else 4)
+            continue
+        # The one that goes straight on, among ramps the one with more lanes, and whoever comes towards it.
+        ways = [(-comes(arm) if ramp else 0, abs(math.remainder(head(other) - head(arm) - math.pi, math.tau)), arm, other) for arm in tops for other in list_ if other != arm and leaves(other)]
+        first = min(ways)[2:] if ways else tops[:1]
+        for arm in tops:
+            if arm in first:
+                put(arm, 0 if ramp else 3)
+    return alone, blocked
+
+
 def rules(edges, places, marks):
     """Right of way, traffic lights and where to stop, for both ends of every edge. Returns where streets divide."""
     arms = defaultdict(list)
@@ -963,6 +1008,7 @@ def rules(edges, places, marks):
                 straight = any(abs(math.remainder(edges[i]['heads'][e] - edge['heads'][end], math.tau)) > 2.5 for i, e in tops if (i, e) != (index, end))
                 edge['control'][end] = 3 if straight else 2
             edge['stop'][end] = min(edge['stop'][end], edge['line'].length * 0.9)
+    settle(edges)
     tally = defaultdict(int)
     for edge in edges:
         for control in edge['control']:
