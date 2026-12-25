@@ -1,8 +1,9 @@
 """Where the lanes of wide and fast roads really lie, read from their white lines. People draw roads within a metre or two; the lines on the photos are exact.
 
 strokes.py found the strokes. Here every road is cut into windows of two periods of a lane line. For each window and each distance from the mapped line one number says which share of the window has paint
-there: nearly all of it for a solid line, a third for a broken one. The lanes go where solid lines lie at their edges and broken ones between them, as the rules want it (RMS), and where that changes least from
-window to window. So a crash barrier is not taken for the line at the edge, nor that line for the one between two lanes, even where one of them is worn off, yellow or hidden."""
+there: nearly all of it for a solid line, a third for a broken one. A second one says how much speaks for a broken line by its rhythm (comb.py): old paint that no eye can see still has one, while arrows, which also
+fill a third of a window, have none. The lanes go where solid lines lie at their edges and broken ones between them, as the rules want it (RMS), and where that changes least from window to window. So a crash
+barrier is not taken for the line at the edge, nor that line for the one between two lanes, even where one of them is worn off, yellow or hidden."""
 import math
 import os
 import pickle
@@ -13,8 +14,9 @@ from multiprocessing import Pool
 import numpy as np
 import shapely
 from scipy import ndimage
-from shapely import STRtree
+from shapely import STRtree, ops
 
+import comb
 import ground
 import kerb
 import photo
@@ -31,6 +33,10 @@ RAMP = np.arange(3.5, 5.61, 0.05)
 MORE = 20.0
 # What it costs per window when the lanes swing by a metre from the mapped line, or change their width by one.
 SWING, GROW = 0.8, 5.0
+# What it costs when a line lies a metre beside its place.
+BESIDE_IT = 1.2
+# And what it costs when the line at the edge of a road lies a metre farther out.
+WIDER = 0.45
 
 # How good the paint has to fit, and how much better than anywhere else, before anybody is moved. A road between two that were seen goes along with them.
 FITS, BETTER = 0.3, 0.09
@@ -40,12 +46,13 @@ W = {}
 
 
 def matters(edge):
-    return edge['rank'] >= 5 and edge['level'] >= 0 and not edge['tunnel'] and not edge['round'] and (edge['rank'] >= 7 or not edge['town'] or edge['fore'] + edge['back'] > 1)
+    lanes = edge['fore'] + edge['back']
+    return edge['rank'] >= (3 if lanes > 2 else 5) and edge['level'] >= 0 and not edge['tunnel'] and not edge['round'] and (edge['rank'] >= 7 or not edge['town'] or lanes > 1)
 
 
 def search_of(edge):
     """How far the lines are looked for beside the place where they should be: in towns the kerbs already tell a lot."""
-    return 1.6 if edge['town'] and edge['rank'] < 8 else 3.6
+    return 2.6 if edge['town'] and edge['rank'] < 8 else 3.6
 
 
 def extended(line):
@@ -93,6 +100,41 @@ def paint(edge, near):
     return at, offsets, (total[high] - total[low]) / (high - low)[:, None]
 
 
+# So long a piece of road is looked at in one go, with what lies before and behind it.
+PIECE, AROUND = 1500.0, 80.0
+# Metres per metre that lines may run askew to the road as the map has it.
+ASKEW = (-0.036, -0.024, -0.012, 0.0, 0.012, 0.024, 0.036)
+
+
+def rhythm(run, marks):
+    """How much speaks for a broken line at the windows of all roads of a run, found by its rhythm, from 0 to 1. `marks` has (places along the road, offsets) for each of them."""
+    edges = W['edges']
+    parts = [shapely.get_coordinates(edges[number]['line'])[::-1 if turned else 1] for number, turned in run]
+    points = np.concatenate([parts[0], *(part[1:] for part in parts[1:])])
+    line = shapely.LineString(points[np.concatenate(([True], np.hypot(*np.diff(points, axis=0).T) > 1e-6))])
+    lengths = [edges[number]['line'].length for number, _ in run]
+    starts = np.concatenate(([0.0], np.cumsum(lengths)))
+    at = np.concatenate([start + (length - own[::-1] if turned else own) for start, length, (_, turned), (own, _) in zip(starts, lengths, run, marks)])
+    half = max(round(max(np.abs(offsets).max() for _, offsets in marks) / FINE), 10)
+    steps = np.arange(-half, half + 1) * FINE
+    names = comb.expected(edges[run[0][0]])
+    found = np.zeros((len(at), len(steps)), dtype=np.float32)
+    for low in np.arange(0, line.length, PIECE):
+        mine = (at >= low) & (at < low + PIECE)
+        if mine.any():
+            first = max(low - AROUND, 0)
+            _, both, least, _ = comb.view(ops.substring(line, first, min(low + PIECE + AROUND, line.length)), steps)
+            found[mine] = comb.lines(both, least, names, at[mine] - first, slopes=ASKEW)[0]
+    found = np.clip((found - 3.0) / 3.0, 0, 1)
+    result, first = [], 0
+    for (_, turned), (own, offsets) in zip(run, marks):
+        rows = found[first:first + len(own)]
+        first += len(own)
+        columns = np.clip(np.rint((-offsets if turned else offsets) / FINE).astype(int) + half, 0, 2 * half)
+        result.append((rows[::-1] if turned else rows)[:, columns])
+    return result
+
+
 def open_to_view(edge, at):
     """The share of each window where the photo shows the road."""
     half = (edge['fore'] + edge['back']) * edge['lane'] / 2
@@ -117,8 +159,8 @@ def denied(number, edge, at, offsets):
     return result
 
 
-def wishes(edge, offsets, cover, seen, count=None, no=None):
-    """How well the paint of every window fits, for each shift of the lanes and each width: windows x shifts x widths, at best 1 for a window that is wholly open to view."""
+def wishes(edge, offsets, cover, seen, beat, count=None, no=None):
+    """How well the paint of every window fits, for each shift of the lanes and each width: windows x shifts x widths, at best 1 for a window that is wholly open to view. `beat` is what `rhythm` found."""
     count, back = count or edge['fore'] + edge['back'], edge['back']
     search = search_of(edge)
     shifts = np.arange(-round(search / FINE), round(search / FINE) + 1) * FINE
@@ -128,21 +170,30 @@ def wishes(edge, offsets, cover, seen, count=None, no=None):
     fast = edge['oneway'] and edge['rank'] >= 7 and count > 2
     left = edge['shift'] + shifts[:, None] - count * widths[None] / 2
     at = lambda place: np.clip(np.rint((place - offsets[0]) / FINE).astype(int), 0, len(offsets) - 1)
-    whole, part = solid(cover), broken(cover)
+    # A line whose strokes are easy to see also has their rhythm. By themselves strokes may just as well be arrows. Lanes of the same road are not all equally wide, so a line may lie a little beside its place.
+    # Strokes of a warning line stand so close that they cover as much as a worn line without gaps, but only they have a rhythm.
+    whole = solid(cover) * (1 - ndimage.maximum_filter1d(beat, 5, axis=1))
+    whole, part = spread(whole, BESIDE_IT * FINE, 1), spread(np.maximum(beat, 0.4 * broken(cover) * (1 - whole)), BESIDE_IT * FINE, 1)
     either = np.maximum(whole, part)
     score, most = np.zeros((len(cover), len(shifts), len(widths)), dtype=np.float32), 0.0
-    if sides:
-        score += whole[:, at(left)]
+    if edge['rank'] >= 8 or not back:
+        score += (1.0 if sides else 0.4) * whole[:, at(left)]
         # The lane that turns off a fast road is often narrower than the others.
         last = whole[:, at(left + count * widths)]
-        score += np.maximum.reduce([last, 0.95 * whole[:, at(left + count * widths - 0.4)], 0.9 * whole[:, at(left + count * widths - 0.8)]]) if fast else last
-        most += 2
+        score += np.maximum.reduce([last, 0.95 * whole[:, at(left + count * widths - 0.4)], 0.9 * whole[:, at(left + count * widths - 0.8)]]) if fast else (1.0 if sides else 0.4) * last
+        most += 2 if sides else 0
+    else:
+        # With both directions on one road the outer lanes may be wider, or a hatched area lies between them. In towns hardly any street has lines at its edges, but where it has some they help.
+        cost = np.arange(len(offsets)) * WIDER * FINE
+        before, behind = np.maximum.accumulate(whole + cost, axis=1) - cost, np.flip(np.maximum.accumulate(np.flip(whole, axis=1) + cost, axis=1) - cost, axis=1)
+        score += (1.0 if sides else 0.4) * (before[:, at(left)] + behind[:, at(left + count * widths)])
+        most += 2 if sides else 0
     for k in range(1, count):
         middle = back and k == back
         score += (1.5 * either if middle else part)[:, at(left + k * widths)]
         most += 1.5 if middle else 1.0
     # Nothing is painted along the middle of a lane.
-    inner = ndimage.maximum_filter1d(np.clip((cover - 0.3) / 0.4, 0, 1), 9, axis=1)
+    inner = ndimage.maximum_filter1d(np.maximum(np.clip((cover - 0.3) / 0.4, 0, 1), beat), 9, axis=1)
     for k in range(count):
         middle = at(left + (k + 0.5) * widths)
         score -= 0.5 * inner[:, middle]
@@ -200,11 +251,12 @@ def parted(number, near):
 def follow(run):
     """[(number, whether it runs the other way)] -> [(number, places along it, shift of the lanes there, their width, how good that fits, how much better than elsewhere, share that is open to view)]."""
     scores, marks = [], []
-    for number, turned in run:
+    painted = [paint(W['edges'][number], parted(number, strokes_of(W['edges'][number]))) for number, _ in run]
+    beats = rhythm(run, [(at, offsets) for at, offsets, _ in painted])
+    for (number, turned), (at, offsets, cover), beat in zip(run, painted, beats):
         edge = W['edges'][number]
-        at, offsets, cover = paint(edge, parted(number, strokes_of(edge)))
         seen = open_to_view(edge, at)
-        shifts, widths, score = wishes(edge, offsets, cover, seen, no=denied(number, edge, at, offsets) if number in W['bands'] else None)
+        shifts, widths, score = wishes(edge, offsets, cover, seen, beat, no=denied(number, edge, at, offsets) if number in W['bands'] else None)
         scores.append(score[::-1, ::-1] if turned else score)
         marks.append((number, turned, at, seen))
     whole = np.concatenate(scores)
@@ -315,8 +367,10 @@ def clashes(edges, result):
 
 
 def ready(edges, found, photo):
+    import marking
     parts = np.concatenate([part for part, _, _ in found.values()])
-    parts = parts[parts[:, 4] > 0.06]
+    # A line without gaps is a single stroke that may be longer than the road that it lies on.
+    parts = marking.short(parts[parts[:, 4] > 0.06])
     decks = [edge['line'].buffer((edge['fore'] + edge['back']) * edge['lane'] / 2 + edge['shoulder'] + 2, cap_style='flat') for edge in edges if edge['level'] > 0]
     W.update(edges=edges, bands={}, strokes=parts, tree=STRtree(shapely.linestrings(parts[:, :4].reshape(-1, 2, 2).astype(float))), photo=photo, decks=STRtree(decks) if decks else None)
 

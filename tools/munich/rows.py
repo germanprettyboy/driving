@@ -17,10 +17,6 @@ import kerb
 import streets
 from comb import ALONG, PATTERNS
 
-# Which patterns to expect, and what speaks against each.
-TOWN = {'lane': 0, 'block_line': 3, 'warn': 4, 'rural_lane': 4, 'rural_warn': 6, 'guide': 10}
-COUNTRY = {'rural_lane': 0, 'rural_warn': 3, 'lane': 3, 'warn': 4, 'block_line': 4}
-MOTORWAY = {'motorway_lane': 0, 'block_line': 4, 'warn': 5}
 # Metres from one place to the next where the course of a line is looked for, and to both sides of where the rules want it.
 EVERY, ASIDE, FARTHER = 10.0, 0.7, 1.2
 # What it costs to believe that a line begins or ends on open asphalt: between lanes that go the same way there always is one, a line in the middle may be missing for a while.
@@ -121,7 +117,7 @@ class Piece:
             return
         name, self.what, _, self.sure = rules[self.rules[0]]
         self.offset = float(np.mean([rules[k][2] for k in self.rules]))
-        self.names = MOTORWAY if edge['rank'] >= 8 else TOWN if edge['town'] else COUNTRY
+        self.names = comb.expected(edge)
         self.solid = name if name in ('centre_solid', 'lane_solid') else 'centre_solid' if self.what == 'mid' else 'lane_solid'
         self.length = edge['line'].length
         # As the chain sees it.

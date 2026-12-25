@@ -18,13 +18,31 @@ import sharp
 
 # Metres from sample to sample along and across a road.
 ALONG, ACROSS = 0.25, 0.1
-# Names of patterns with the lengths of their strokes and gaps in metres, as the guidelines want them (RMS): lines between lanes in towns, on country roads and on motorways, warning lines, the lines in front of
-# junctions and beside lanes that turn off, lanes for bicycles that cars may use, and where people or bicycles cross.
-PATTERNS = {'lane': (3, 6), 'rural_lane': (4, 8), 'motorway_lane': (6, 12), 'warn': (6, 3), 'rural_warn': (8, 4), 'block_line': (3, 3), 'cycle_line': (1, 1), 'guide': (1.5, 1.5)}
+# Names of patterns with the lengths of their strokes and gaps in metres, as the guidelines want them (RMS) and as the photos of both cities show them: lines between lanes in towns, on country roads and on
+# motorways, warning lines in towns and on country roads, the broad lines beside lanes that turn off, on motorways and elsewhere, the narrow ones in front of junctions, lanes for bicycles that cars may use, and
+# where people or bicycles cross.
+PATTERNS = {'lane': (3, 6), 'rural_lane': (4, 8), 'motorway_lane': (6, 12), 'warn': (3, 1.5), 'rural_warn': (4, 2), 'motorway_block': (6, 6), 'block_line': (3, 3), 'junction_line': (3, 3), 'cycle_line': (1, 1),
+            'guide': (1.5, 1.5)}
+# What lines between lanes may be on each sort of road, and what speaks against it. Counted on the photos: patterns that are not here are rarer than one in a hundred.
+TOWN = {'lane': 0, 'junction_line': 1, 'warn': 2, 'rural_warn': 3, 'rural_lane': 4}
+COUNTRY = {'rural_lane': 0, 'rural_warn': 1, 'junction_line': 2, 'lane': 2, 'warn': 6}
+TRUNK = {'rural_lane': 0, 'motorway_lane': 0, 'lane': 1, 'block_line': 1, 'motorway_block': 3, 'rural_warn': 4}
+MOTORWAY = {'motorway_lane': 0, 'motorway_block': 2, 'block_line': 6}
+
+
+def expected(edge):
+    """The patterns that lines between the lanes of a street may have."""
+    return MOTORWAY if edge['rank'] >= 8 else TRUNK if edge['rank'] == 7 else TOWN if edge['town'] else COUNTRY
+
+
 # So many samples to both sides of a line lies the asphalt that it is compared with.
 BESIDE = 5
 # How much a single stroke may count, in units of its noise, and how many strokes in a row are added up.
 LEAST, MOST = -1.5, 3.0
+# Where every single stroke counts for no more than this, only what most of them have adds up.
+EACH = 1.2
+# How much paint in the gaps counts against a broken line: one without gaps is worn off here and there as well.
+GAPS = 1.7
 # Samples along a road hang together over about so many metres.
 GRAIN = 0.55
 
@@ -77,44 +95,52 @@ def view(line, steps, course=None):
     return s, both / size, least / size, weight > 0
 
 
-def strokes(value, dash, gap):
-    """For every place where a stroke may begin how much brighter it is than half a gap on both sides, in units of the noise."""
+def strokes(value, dash, gap, against=1.0):
+    """For every place where a stroke may begin how much brighter it is than half a gap on both sides. Where the gaps count more than once `against` it, only what has real gaps is left."""
     d, g = round(dash / ALONG), max(round(gap / ALONG / 2), 1)
     rows = len(value)
     total = np.concatenate((np.zeros((1, value.shape[1])), np.cumsum(value, axis=0, dtype=np.float64)))
     at = lambda k: total[np.clip(k, 0, rows)]
     k = np.arange(rows)
-    result = (at(k + d) - at(k)) / d - (at(k) - at(k - g) + at(k + d + g) - at(k + d)) / (2 * g)
-    return result / max(1.48 * float(np.median(np.abs(result))), 0.05)
+    return (at(k + d) - at(k)) / d - against * (at(k) - at(k - g) + at(k + d + g) - at(k + d)) / (2 * g)
 
 
-def added(value, period, count):
-    """What comes back again and again: every place together with those that lie whole periods before and behind it, `count` in all."""
-    step, rows = round(period / ALONG), len(value)
+def added(value, period, count, slope=0.0):
+    """What comes back again and again: every place together with those that lie whole periods before and behind it, `count` in all. A line may run askew to the road, by `slope` metres per metre. The strokes of a
+    line are all there, more or less. Of what only a few of them have, such as arrows, little is left."""
+    step, (rows, columns) = round(period / ALONG), value.shape
     # The brightest place still counts a little more than those beside it.
-    value = np.clip(value, LEAST, MOST) + 0.08 * np.clip(value - MOST, 0, 12)
-    total, number = np.zeros_like(value), np.zeros((rows, 1))
+    value, each = np.clip(value, LEAST, MOST) + 0.08 * np.clip(value - MOST, 0, 12), np.clip(value, -EACH, EACH)
+    total, steady, number = np.zeros_like(value), np.zeros_like(value), np.zeros((rows, columns), dtype=np.float32)
     for k in range(-(count // 2), count // 2 + 1):
         low, high = max(-k * step, 0), min(rows - k * step, rows)
-        if high > low:
-            total[low:high] += value[low + k * step:high + k * step]
-            number[low:high] += 1
-    return total / np.sqrt(np.maximum(number, 1))
+        aside = round(k * period * slope / ACROSS)
+        left, right = max(-aside, 0), min(columns - aside, columns)
+        if high > low and right > left:
+            there = slice(low + k * step, high + k * step), slice(left + aside, right + aside)
+            total[low:high, left:right] += value[there]
+            steady[low:high, left:right] += each[there]
+            number[low:high, left:right] += 1
+    size = np.sqrt(np.maximum(number, 1))
+    return total / size * np.clip((steady / size - 0.6) / 1.2, 0.1, 1)
 
 
-def lines(both, least, names, at, reach=24.0):
+def lines(both, least, names, at, reach=24.0, slopes=(0.0,)):
     """How much speaks for a line at the places `at` along a road, for every column: for a broken one of any of the patterns, and for a solid one. Beyond 4 it is hardly chance."""
     row = np.clip((np.asarray(at) / ALONG).astype(int), 0, len(both) - 1)
     broken = np.full((len(row), both.shape[1]), -9.0)
     # Right beside a stroke the asphalt looks darker than it is, and the gaps would shine as a line of their own.
-    both = np.maximum(both, 0)
+    bright = np.maximum(both, 0)
     for name in names:
         dash, gap = PATTERNS[name]
         period = dash + gap
-        whole = added(strokes(both, dash, gap), period, max(2 * round(reach / period) + 1, 5))
+        noise = max(1.48 * float(np.median(np.abs(strokes(both, dash, gap)))), 0.05)
+        shine = strokes(bright, dash, gap, GAPS).astype(np.float32) / noise
         half = round(period / ALONG / 2)
-        for k, middle in enumerate(row):
-            broken[k] = np.maximum(broken[k], whole[max(middle - half, 0):middle + half + 1].max(axis=0))
+        for slope in slopes:
+            whole = added(shine, period, max(2 * round(reach / period) + 1, 5), slope)
+            for k, middle in enumerate(row):
+                broken[k] = np.maximum(broken[k], whole[max(middle - half, 0):middle + half + 1].max(axis=0))
     block = round(2 / ALONG)
     solid = np.clip(ndimage.uniform_filter1d(least, block, axis=0) * np.sqrt(block * ALONG / GRAIN), LEAST, MOST)
     solid = ndimage.uniform_filter1d(solid, round(reach / ALONG), axis=0) * np.sqrt(reach / 2)

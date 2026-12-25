@@ -22,17 +22,16 @@ from shapely import STRtree
 
 import area
 import arrows
+import comb
 import cycle
 import kerb
 import streets
 import strokes
 import survey
 from area import CACHE
+from comb import PATTERNS
 
 CELL = arrows.CELL
-# Names of patterns with the lengths of their strokes and gaps in metres, as the guidelines want them (RMS): lines between lanes in towns, on country roads and on motorways, warning lines, the lines beside
-# lanes that turn off, lanes for bicycles that cars may use, and where people or bicycles cross.
-PATTERNS = {'lane': (3, 6), 'rural_lane': (4, 8), 'motorway_lane': (6, 12), 'warn': (6, 3), 'rural_warn': (8, 4), 'block_line': (3, 3), 'cycle_line': (1, 1), 'guide': (1.5, 1.5)}
 # A stroke looks a little longer on the photo than it is.
 LONGER = 0.45
 # So far outside of its ends a street is thought to go on straight, to see lines that cross from one street into the next.
@@ -74,9 +73,7 @@ def beside(line, points):
     return s, ((points - foot) * normal).sum(axis=1)
 
 
-TOWN = ('lane', 'warn', 'block_line', 'cycle_line', 'guide')
-COUNTRY = ('rural_lane', 'rural_warn', 'lane', 'warn', 'block_line', 'cycle_line')
-MOTORWAY = ('motorway_lane', 'block_line')
+TOWN = ('lane', 'warn', 'junction_line', 'cycle_line', 'guide')
 # Names of lines without gaps.
 SOLID = ('centre_solid', 'lane_solid', 'edge', 'motorway_edge', 'motorway_left', 'rural_edge', 'cycle_solid')
 # From sample to sample along a line, in metres.
@@ -175,7 +172,7 @@ def lines_of(edge, near, photo):
     if not len(use):
         return [], [], arrow
     frame = np.column_stack((s[use, 0], o[use, 0], s[use, 1], o[use, 1]))
-    names = MOTORWAY if edge['rank'] >= 8 else TOWN if edge['town'] else COUNTRY
+    names = (*comb.expected(edge), 'cycle_line', *(('guide',) if edge['town'] else ()))
 
     def seen(item):
         places = np.clip(np.arange(item.low, item.high, FINE) + FINE / 2, 0, length)
