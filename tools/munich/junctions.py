@@ -25,8 +25,10 @@ from shapely import STRtree
 
 import across
 import cycle
+import loose
 import marking
 import rows
+import rulebook
 import sharp
 import streets
 import survey
@@ -69,6 +71,18 @@ ALONE, PLAIN, EVEN = 12.0, 0.18, 0.3
 CROSSING = 40.0
 # Narrower and broader than this no strip for bicycles is painted.
 THIN, BROAD = 1.0, 3.4
+# Red asphalt of at least this length that lies in lanes with less than this part of its area is a strip that crosses them. It ends at a crossing, a kerb or another way for bicycles if there is one so many metres ahead.
+LONG, IN_LANES, AHEAD = 8.0, 0.5, 6.0
+# The ground on which people cross is no deeper than that.
+DEEP = 10.0
+# The middle of the thick line where drivers wait lies so far in front of a crossing.
+FRONT = 1.1
+# Drivers do not wait so far in front of a junction if this is so close behind the last one.
+BEHIND, NEAR_LAST = 18.0, 16.0
+# A crossing that nobody sees moves by so many metres at most to a broken line of at least this length.
+PULLS = 5.5, 4.0
+# So far from each other lines where drivers wait may lie and still belong to the same junction.
+TOGETHER = 60.0
 # From this share of its length on a whole lane is red, and the mouth of a street. There the paint may lie so far beside the lane of the map, and so many of the places across have to be red.
 WHOLE, MOUTH = 0.55, 0.35
 BESIDE, ENOUGH = 1.2, 3
@@ -183,6 +197,15 @@ def reddish(points, least=REDDISH):
         light = np.maximum(seen.mean(axis=1), 1)
         result |= (seen[:, 0] - seen[:, 1] - TINT * (seen[:, 1] - seen[:, 2])) / light >= least
     return result
+
+
+def showing(shape):
+    """Whether the photos show red in most of some ground."""
+    (x0, y0, x1, y1) = shape.bounds if not shape.is_empty else (0, 0, 0, 0)
+    x, y = np.meshgrid(np.arange(x0 + 0.2, x1, 0.4), np.arange(y0 + 0.2, y1, 0.4))
+    points = np.column_stack((x.ravel(), y.ravel()))
+    points = points[shapely.contains_xy(shape, points[:, 0], points[:, 1])] if len(points) else points
+    return len(points) > 3 and reddish(points, RED).mean() > 0.5
 
 
 def hues(shape):
@@ -670,16 +693,117 @@ def zebras(network, marks):
     return {**marks, 'free': [one for k, one in enumerate(free) if k not in lost], 'crossings': crossings, 'zebras': more}, stripes
 
 
+def pulled(broken, loose_):
+    """How far two broken lines of a crossing, which only the map knows, have to move so that one of them lies on a line that was seen, or nothing."""
+    best = None
+    for line in broken:
+        a, b = np.asarray(line, float)
+        way = (b - a) / max(math.dist(a, b), 1e-6)
+        right = np.array((way[1], -way[0]))
+        for other in loose_:
+            c, d = np.array(other.coords[0]), np.array(other.coords[-1])
+            if abs((d - c) @ way) < 0.985 * math.dist(c, d):
+                continue
+            aside, ahead = ((c + d) / 2 - (a + b) / 2) @ right, ((c + d) / 2 - (a + b) / 2) @ way
+            if abs(aside) < PULLS[0] and abs(ahead) < (math.dist(a, b) + math.dist(c, d)) / 2 - 1 and (best is None or abs(aside) < abs(best[0])):
+                best = aside, right * aside
+    return best and best[1]
+
+
+def waits_before(net, index, end, lined):
+    """Whether drivers have waited already on every way to an end of a street: in front of a crossing that belongs to the same junction, or at the first one of several lights that belong together."""
+    edges, arms = net['edges'], net['arms']
+    group, lights = edges[index]['group'][end], edges[index]['control'][end] == 1
+    if lights and group >= 0 and edges[index]['group'][1 - end] == group:
+        return True
+    ways, known, told = [(index, end, edges[index]['line'].length)], {(index, end)}, 0
+    while ways:
+        number, at, far = ways.pop()
+        node = edges[number]['a' if at else 'b']
+        into = [(other, k) for other, k in arms[node] if other != number and edges[other]['rank'] >= 1 and edges[other]['level'] == edges[number]['level'] and (edges[other]['fore'] if k else edges[other]['back']) and (k or not edges[other]['oneway'])]
+        if not into or far > TOGETHER:
+            return False
+        for other, k in into:
+            if (other, k) in known:
+                continue
+            known.add((other, k))
+            same = lights and edges[other]['control'][k] == 1 and edges[other]['group'][k] == group and group >= 0
+            if same or (other, k) in lined and far + lined[other, k] < TOGETHER:
+                told += 1
+            else:
+                ways.append((other, k, far + edges[other]['line'].length))
+    return told > 0
+
+
+def joins(net, index, end):
+    """Whether a street leads into another one of the same direction at a small angle, as a ramp does."""
+    edges, edge = net['edges'], net['edges'][index]
+    ahead = edge['heads'][end] + math.pi
+    return any(other != index and edges[other]['rank'] >= 5 and (edges[other]['fore'] if at == 0 else edges[other]['back']) and abs(math.remainder(edges[other]['heads'][at] - ahead, math.tau)) < 0.6 and
+               (edges[other]['speed'] >= 60 or not edges[other]['town']) for other, at in net['arms'][edge['b' if end else 'a']])
+
+
+def waiting(net, zones, stops, lined):
+    """
+    The thick lines at all ends of streets where drivers wait and where the photos showed none: [(style, line)]. They lie in front of the crossing, if there is one, and nobody waits twice in the same junction.
+    Adds to `stops` how far from the end that is. `lined` tells for ends of streets how far away a line was found that lies in front of a crossing.
+    """
+    edges = net['edges']
+    tree, lines, count = STRtree(zones), [], Counter()
+    for index, edge in enumerate(edges):
+        for end in (0, 1):
+            if edge['level'] < 0 or (index, end) in stops or edge['control'][end] not in (1, 2, 4) or end == 0 and edge['oneway'] or streets.waiting(edge, end) is None:
+                continue
+            if edge['control'][end] == 2 and edge['link'] and joins(net, index, end):
+                count['ramps that join'] += 1
+                continue
+            if (index, end) in lined or waits_before(net, index, end, lined):
+                count['waited before'] += 1
+                continue
+            length, there = edge['line'].length, []
+            for k in tree.query(edge['line'], predicate='intersects') if edge['level'] == 0 else ():
+                for part in shapely.get_parts(edge['line'].intersection(zones[k])):
+                    if part.geom_type == 'LineString':
+                        ends = sorted(edge['line'].project(shapely.Point(c)) for c in (part.coords[0], part.coords[-1]))
+                        there.append((length - ends[1], length - ends[0]) if end else tuple(ends))
+            at = edge['stop'][end]
+            if at > edge['clear'][end] + BEHIND and length - at < NEAR_LAST:
+                # Lights for people who cross right behind the last junction have nothing to do with the next one.
+                at = edge['clear'][end] + 4.5
+                count['moved from the last junction'] += 1
+            for low, high in sorted(there):
+                if low - FRONT < at < high + FRONT:
+                    at = high + FRONT
+            if at > length - 0.3:
+                # Too short to wait in it. They do so in the street before.
+                count['no room'] += 1
+                continue
+            before, edge['stop'][end] = edge['stop'][end], at
+            stops[index, end] = at
+            lines.append(('yield' if edge['control'][end] == 2 else 'stop', shapely.LineString(streets.waiting(edge, end)), edge['level']))
+            count['moved' if abs(at - before) > 0.1 else 'where the rules want it'] += 1
+    print('more lines where drivers wait', dict(count), flush=True)
+    return lines
+
+
 def junctions(network, marks):
-    marks, stripes = zebras(network, marks)
+    marks, stripes = zebras(network, rulebook.lanes_for_bicycles(network, marks))
     edges, net = network['edges'], rows.net(network)
     found = across.read(net, marks['crossings'])
-    verdicts, zones, lines, waits, stops = dict(marks['crossings']), [], [], [], {}
+    verdicts, zones, lines, waits, stops, lined = dict(marks['crossings']), [], [], [], {}, {}
     tally = Counter()
     # The ground of stripes, on which nothing else is painted.
     striped = [(shape.buffer(STRIPES, cap_style='flat').union(shape.buffer(0.8, cap_style='square')) if style == 'zebra' else shape.buffer(0.6, cap_style='square')).convex_hull for style, shape in stripes.values()]
     striped_tree = STRtree(striped)
+    loose_ = [shapely.LineString(np.asarray(points, float)) for style, points in marks['free'] if style == 'furt' and len(points) > 1 and math.dist(points[0], points[-1]) > PULLS[1]]
+    loose_tree = STRtree(loose_)
     for (index, s), (what, broken, thick) in found.items():
+        if broken and what is None:
+            by = pulled(broken, [loose_[k] for k in loose_tree.query(shapely.MultiLineString([np.asarray(line, float) for line in broken]), predicate='dwithin', distance=PULLS[0])])
+            if by is not None:
+                tally['moved to a line that somebody saw'] += 1
+                away = float(np.hypot(*by)) * (1 if by @ np.subtract(*shapely.get_coordinates([edges[index]['line'].interpolate(min(s + 1, edges[index]['line'].length)), edges[index]['line'].interpolate(max(s - 1, 0))])) > 0 else -1)
+                broken, thick = [np.asarray(line) + by for line in broken], [(way, np.asarray(line) + by, at + away) for way, line, at in thick]
         if broken and len(striped_tree.query(shapely.MultiLineString([np.asarray(line, float) for line in broken]), predicate='intersects')):
             # Stripes or broken lines, but never both.
             tally['striped instead'] += 1
@@ -696,6 +820,7 @@ def junctions(network, marks):
             waits.append(shapely.LineString(line))
             end = 1 if way == 0 else 0
             rest = edge['line'].length - at if end else at
+            lined[index, end] = max(rest, lined.get((index, end), 0.0))
             # Drivers wait there in front of the junction, in front of the first crossing if there are two.
             if edge['control'][end] in (1, 2, 4) and 0.3 < rest < 32 and rest > stops.get((index, end), 0) and not (stops.get((index, end), 99) + 9 < rest):
                 stops[index, end] = rest
@@ -716,17 +841,38 @@ def junctions(network, marks):
         zones.append(streets.ribbon(edge['line'], edge['off'] - edge['half'], edge['off'] + edge['half'], max(s - STRIPES, 0), min(s + STRIPES, edge['line'].length)))
     zones = [zone for zone in zones if not zone.is_empty and zone.area > 1]
     zone_tree = STRtree(zones)
+    for (index, end), away in stops.items():
+        edges[index]['stop'][end] = away
+    ahead = waiting(net, zones, stops, lined)
 
     with Pool(int(os.environ.get('WORKERS', 4))) as pool:
         sorts = np.array(pool.map(sort_of, marks['red'], chunksize=16), dtype=int)
     real = [shape for shape, sort in zip(marks['red'], sorts) if sort == PAINTED]
     print('red ground', len(marks['red']), 'pieces,', len(real), 'of them paint,', int((sorts == UNSURE).sum()), 'perhaps', flush=True)
-    red = cycle.Paint(marks['red'])
+    # Strips that cross the lanes of streets take no part in these.
+    lanes = []
+    for index, edge in enumerate(edges):
+        if edge['level'] == 0 and edge['rank'] >= 2 and not edge['tunnel'] and not (6 in edge['control'] and edge['line'].length < 28):
+            for side, lane in ((side, lane_of(edge, side)) for side in (0, 1)):
+                if lane is not None:
+                    place = course(marks['lines'].get(index, ({}, []))[0], lane[0], lane[1])
+                    lanes.append(strip(edge, Both(place, -0.3 if side else 0.3), Both(place, (abs(lane[2] - lane[1]) + 0.3) * (1 if side else -1)), 0, edge['line'].length))
+    lanes_tree = STRtree(lanes)
+    apart = set()
+    for k, shape in enumerate(marks['red']):
+        if sorts[k] == PAINTED and cycle.direction(shape)[1] >= LONG:
+            near = lanes_tree.query(shape, predicate='intersects')
+            if not len(near) or shapely.union_all([lanes[n] for n in near]).intersection(shape).area < IN_LANES * shape.area:
+                apart.add(k)
+    print(len(apart), 'red strips cross the lanes of streets', flush=True)
+    whole = [marks['red'][k] for k in sorted(apart)]
+    real = [shape for k, shape in enumerate(marks['red']) if sorts[k] == PAINTED and k not in apart]
+    red, sorts = cycle.Paint([shape for k, shape in enumerate(marks['red']) if k not in apart]), np.array([sort for k, sort in enumerate(sorts) if k not in apart], dtype=int)
     if red.tree is not None:
         shapely.prepare(red.shapes)
     mouths, crossed, painted, gone, own = [], [], [], [], []
     for index, edge in enumerate(edges):
-        if edge['level'] != 0 or edge['rank'] < 2 or edge['tunnel']:
+        if edge['level'] != 0 or edge['rank'] < 2 or edge['tunnel'] or 6 in edge['control'] and edge['line'].length < 28:
             continue
         length = edge['line'].length
         for side in (0, 1):
@@ -787,7 +933,12 @@ def junctions(network, marks):
                     elif inside.any() and share[inside].mean() >= MOUTH:
                         parts.append((low, high))
                 shapes = [strip(edge, Both(place, sign * 0.1), Both(place, sign * wide), a, b) for a, b in parts]
-                painted += [shape for shape in shapes if not shape.is_empty]
+                for shape in shapes:
+                    # Red ends where people cross on foot, unless the photo shows it there.
+                    holes = [zones[k] for k in zone_tree.query(shape, predicate='intersects')] if not shape.is_empty else []
+                    holes = [hole for hole in holes if not showing(shape.intersection(hole))]
+                    rest = shape.difference(shapely.union_all(holes)) if holes else shape
+                    painted += [part for part in shapely.get_parts(rest) if part.geom_type == 'Polygon' and part.area > 1.5]
                 if parts:
                     gone += [strip(edge, Both(place, -sign * 0.9), Both(place, sign * (wide + 0.9)), max(a - 2, 0.0), min(b + 2, length)) for a, b in parts]
             for low, high in opens:
@@ -803,28 +954,7 @@ def junctions(network, marks):
     mouth_tree = STRtree(mouths)
     print(len(mouths), 'mouths of streets that lanes for bicycles cross,', len(painted), 'red pieces of lanes', flush=True)
 
-    # Lines along the streets.
-    kept, short = [], Counter()
-    for style, level, points in marks['rows']:
-        if len(points) < 2:
-            continue
-        line = shapely.LineString(np.asarray(points, float))
-        if level != 0:
-            kept.append((style, level, points))
-            continue
-        holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')]
-        if style in ('cycle_solid', 'cycle_line'):
-            holes += [mouths[k] for k in mouth_tree.query(line, predicate='intersects')]
-        if not holes:
-            kept.append((style, level, points))
-            continue
-        for name, part in cut(style, line, shapely.union_all(holes)):
-            kept.append((name, level, shapely.get_coordinates(part).astype(np.float32)))
-            short[name] -= part.length
-        short[style] += line.length
-    print('km of lines that ended up in crossings', {name: round(value / 1000, 2) for name, value in short.most_common() if value > 50}, flush=True)
-
-    shapes, more, told = coloured(network, real, painted, gone, STRtree([line for style, line in lines if style == 'furt']))
+    shapes, more, told = coloured(network, whole, real, painted, gone, STRtree([line for style, line in lines if style == 'furt']), zones, lanes)
     # Where somebody painted the strip beside the lane of the map, the strip is right. If the photo shows red there but no strip, the lane is red.
     strips, left, late = STRtree(told), set(), []
     for (area, least, first, lane), last in zip(own, [*(first for _, _, first, _ in own[1:]), len(crossed)]):
@@ -842,9 +972,36 @@ def junctions(network, marks):
     crossed = [line for k, line in enumerate(crossed) if k not in left] + more
     print('red', round(sum(shape.area for shape in marks['red'])), 'm2 before,', round(sum(shape.area for shape in shapes)), 'now', flush=True)
 
+    # Lines along the streets, as the rules want them.
+    marks = rulebook.borders(network, marks)
+    kept, others = rulebook.along_streets(network, marks, [*zones, *told], mouths)
+    kept += [(style, level, shapely.get_coordinates(line).astype(np.float32)) for style, line, level in ahead]
+    sides, more_ = rulebook.at_edges(network)
+    kept += sides
+    # Where fast roads part or meet.
+    parting, borders_ = rulebook.wedges(network), {level: [shapely.LineString(points) for _, at, points in sides if at == level] for level in (0, 1)}
+    border_trees = {level: STRtree(some) for level, some in borders_.items()}
+    for level, both, bars, _ in parting:
+        for style, points in both:
+            line = shapely.simplify(shapely.LineString(points), 0.03)
+            others_ = [borders_[level][k] for k in border_trees[level].query(line, predicate='dwithin', distance=loose.TWICE)]
+            kept += [(style, level, shapely.get_coordinates(part).astype(np.float32)) for part in loose.left_of(style, line, others_, 1.0)]
+        kept += [('bar', level, bar.astype(np.float32)) for bar in bars]
+    wedges = [(level, ground.buffer(0)) for level, _, _, ground in parting]
+    # Whatever else was seen along the streets has to fit in with them.
+    seen = []
+    for style, level, points in [*others, *more_]:
+        line = shapely.LineString(points)
+        holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')] if level == 0 else []
+        parts = [(name, shapely.get_coordinates(part).astype(np.float32)) for name, part in (cut(style, line, shapely.union_all(holes)) if holes else [(style, line)])]
+        if level == 0:
+            seen += parts
+        else:
+            kept += [(name, level, points) for name, points in parts]
+
     # Single strokes that the crossings and the lanes explain.
     mouth_tree = STRtree([*mouths, *told])
-    free, taken = [], shapely.STRtree([zone.buffer(CLOSE) for zone in zones])
+    free, taken = [], shapely.STRtree([zone.buffer(CLOSE) for zone in zones] + [ground for level, ground in wedges if level == 0])
     lost = Counter()
     for style, points in sensible(network, marks['free']):
         line = shapely.LineString(np.asarray(points, float))
@@ -860,9 +1017,11 @@ def junctions(network, marks):
     for style, line in crossed:
         holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')]
         lines += [(style, part) for part in (shapely.get_parts(line.difference(shapely.union_all(holes))) if holes else [line]) if part.geom_type == 'LineString' and part.length > 0.8]
+    fixed = [shapely.LineString(points) for style, level, points in kept if level == 0 and style != 'bar'] + [line for _, line in lines]
+    free = loose.clean(network, loose.whole(network, free) + seen, fixed, [*zones, *told, *(ground for level, ground in wedges if level == 0)])
     free += [(style, shapely.get_coordinates(line).astype(np.float32)) for style, line in lines]
 
-    return dict(rows=kept, free=free, crossings=verdicts, red=shapes, zones=zones, stops=stops, zebras=marks['zebras'], stripes=stripes)
+    return dict(rows=kept, free=free, crossings=verdicts, red=shapes, zones=zones, stops=stops, zebras=marks['zebras'], stripes=stripes, lines=marks['lines'], wedges=wedges)
 
 
 def beside_red(free, red):
@@ -886,8 +1045,55 @@ def beside_red(free, red):
     return result
 
 
-def coloured(network, raw, painted, gone, across_):
+def between(sides, holes, seen):
+    """A strip as far as nobody crosses it on foot: [(ground, borders)]. `seen` is the red ground of the photo: what was only made longer beyond such a place is left out."""
+    count = max(round(max(side.length for side in sides) / 0.25), 4) + 1
+    low, high = (shapely.get_coordinates(shapely.line_interpolate_point(side, np.linspace(0, 1, count), normalized=True)) for side in sides)
+    middle, free = (low + high) / 2, np.ones(count, dtype=bool)
+    for hole in holes:
+        there = shapely.contains_xy(hole, middle[:, 0], middle[:, 1])
+        ends = np.flatnonzero(np.diff(np.concatenate(([0], there.astype(int), [0]))))
+        for a, b in zip(ends[::2], ends[1::2]):
+            # Strips beside a crossing lie in its ground all along.
+            free[a:b] &= (b - a) * 0.25 > DEEP
+    ends, result = np.flatnonzero(np.diff(np.concatenate(([0], free.astype(int), [0])))), []
+    for a, b in zip(ends[::2], ends[1::2]):
+        if (b - a) * 0.25 < 2 or shapely.dwithin(seen, shapely.points(middle[a:b]), 0.6).mean() < 0.4:
+            continue
+        borders = [shapely.simplify(shapely.LineString(side[a:b]), 0.03) for side in (low, high)]
+        result.append((shapely.Polygon(np.vstack((shapely.get_coordinates(borders[0]), shapely.get_coordinates(borders[1])[::-1]))), borders))
+    return result
+
+
+def reaching(sides, road, others):
+    """A strip that goes on up to what lies ahead of it: a crossing, a kerb, another way for bicycles. `sides` are its borders. Returns (ground, borders, how many of its ends lie in the open)."""
+    sides, open_ = [shapely.get_coordinates(line) for line in sides], 0
+    for _ in range(2):
+        end = (sides[0][-1] + sides[1][-1]) / 2
+        way = sum(side[-1] - shapely.get_coordinates(shapely.LineString(side).interpolate(-2.0))[0] for side in sides)
+        way = way / max(np.hypot(*way), 1e-6)
+        ray, here = shapely.LineString((end, end + way * AHEAD)), shapely.Point(end)
+        hits = [here.distance(part) for part in (ray.difference(road), *(ray.intersection(other) for other in others if other.intersects(ray))) if not part.is_empty]
+        if hits:
+            sides = [np.vstack((side, side[-1] + way * min(hits))) if min(hits) > 0.05 else side for side in sides]
+        open_ += not hits
+        sides = [side[::-1] for side in sides]
+    return shapely.Polygon(np.vstack((sides[0], sides[1][::-1]))), [shapely.LineString(side) for side in sides], open_
+
+
+def leads_along(sides, road):
+    """Whether a strip runs along the border of a street instead of across it."""
+    outside = []
+    for line, away in zip(sides, (-1.0, 1.0)):
+        points, right, _ = streets.frame(line, np.arange(0.5, line.length, 1.0))
+        points = points + right * away
+        outside.append((~shapely.contains_xy(road, points[:, 0], points[:, 1])).mean())
+    return max(outside) > FULL
+
+
+def coloured(network, whole, raw, painted, gone, across_, zones, lanes):
     """
+    `whole` are strips that cross the lanes of streets, `raw` is what else is red, `zones` the ground on which people cross and `lanes` that of lanes for bicycles: there a strip may end.
     `across_` is a tree of the lines for people who cross.
     Red asphalt: that of lanes with straight edges, and the rest where bicycles may be, as strips if it has the shape of one. The rules want broken lines on both sides of those that lead over a street, and a line
     beside those that run along one: ([shapes], [(style, line)], [ground on which those lines say everything]).
@@ -903,8 +1109,10 @@ def coloured(network, raw, painted, gone, across_):
     arms = Counter(edge[end] for edge in edges for end in ('a', 'b'))
     knots = STRtree([shapely.Point(edge['line'].coords[0 if end == 'a' else -1]).buffer(edge['half'] + 6) for edge in edges for end in ('a', 'b') if arms[edge[end]] > 2])
     result, lines, told, tally, grown = list(painted), [], [], Counter(), []
-    for shape in raw:
-        near = lane_tree.query(shape, predicate='intersects') if lane_tree else []
+    others, zone_tree, open_ends = [*zones, *lanes], STRtree(zones), 0
+    other_tree = STRtree(others)
+    for k, shape in enumerate([*whole, *raw]):
+        near = lane_tree.query(shape, predicate='intersects') if lane_tree and k >= len(whole) else []
         rest = shape.difference(shapely.union_all([gone[k] for k in near])) if len(near) else shape
         for part in shapely.get_parts(rest):
             if part.geom_type != 'Polygon' or part.area < 3 or len(near) and part.buffer(-0.4).is_empty:
@@ -937,7 +1145,8 @@ def coloured(network, raw, painted, gone, across_):
                     lines += [('cycle_furt', side) for side in sides if not any(across_.geometries[k].intersection(side.buffer(1.0)).length > 0.4 * side.length for k in across_.query(side, predicate='dwithin', distance=1.0))]
                 continue
             shape_, borders = strip_.shape, (strip_.low, strip_.high)
-            if strip_.low.length < CROSSING:
+            crosses = strip_.low.length < CROSSING or not leads_along(borders, road)
+            if crosses:
                 # Another strip may have grown over this one already.
                 if told and shapely.union_all([other for other in told if other.intersects(shape_)]).intersection(shape_).area > 0.6 * shape_.area:
                     tally['told already'] += 1
@@ -946,17 +1155,25 @@ def coloured(network, raw, painted, gone, across_):
                 if longer.is_valid and not any(other.intersection(longer).area > 0.5 for other in [*told, *painted] if other.intersects(longer)):
                     grown.append(sides[0].length - strip_.low.length)
                     shape_, borders = longer, sides
-            result.append(shape_)
-            told.append(shape_)
-            if strip_.low.length < CROSSING:
-                lines += [('cycle_furt', border) for border in borders]
+                around = shape_.buffer(AHEAD + 1)
+                wider = shapely.union_all([ground[n] for n in street_tree.query(around, predicate='intersects')])
+                longer, sides, open_ = reaching(borders, wider, [others[n] for n in other_tree.query(around, predicate='intersects') if others[n].intersection(shape_).area < 0.3 * others[n].area])
+                open_ends += open_
+                if longer.is_valid:
+                    shape_, borders = longer, sides
+                for piece, sides in between(borders, [zones[n] for n in zone_tree.query(shape_, predicate='intersects')], part):
+                    result.append(piece)
+                    told.append(piece)
+                    lines += [('cycle_furt', side) for side in sides]
             else:
+                result.append(shape_)
+                told.append(shape_)
                 # A lane that the map does not know. Its lines are only broken where another street leads off, and the kerb needs none beside it.
                 for border in borders:
                     crossing = shapely.union_all([knots.geometries[k] for k in knots.query(border, predicate='intersects')])
                     lines += [('cycle_furt', border.intersection(crossing)), ('cycle_solid', border.difference(crossing).intersection(road.buffer(-0.5)))]
             tally['strip'] += 1
-    print('red asphalt outside of lanes', dict(tally), 'of these', sum(more > 0 for more in grown), 'longer than the map lets them be, by', round(sum(grown)), 'm', flush=True)
+    print('red asphalt outside of lanes', dict(tally), 'of these', sum(more > 0 for more in grown), 'longer than the map lets them be, by', round(sum(grown)), 'm,', open_ends, 'ends in the open', flush=True)
     return result, [(style, part) for style, line in lines for part in shapely.get_parts(line) if part.geom_type == 'LineString' and part.length > 0.8], told
 
 

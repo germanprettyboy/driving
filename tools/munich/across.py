@@ -203,9 +203,10 @@ def read(net, verdicts):
     """
     All places where the rules want two broken lines across a street, as painted: {(street, metres): (what the photos say, [lines], [(way, thick line, metres along the street)])}. `net` as rows.net() gives it,
     `verdicts` is what marking.py made of the same places: the asphalt is only bare if it was there, too, as crowns of trees are as bright as a street. Places that lie on the same crossing are told once, the
-    others have no lines, and none are told for bare asphalt.
+    others have no lines, and none are told for bare asphalt, except at traffic lights: there the rules want them in any case.
     """
     edges = net['edges']
+    lights = {(index, round(float(s), 1)) for index, edge in enumerate(edges) for s, sort, _, _, signals in edge['crossings'] if sort == 'traffic_signals' or signals == 'yes'}
     places = [(index, float(crossing[0])) for index, edge in enumerate(edges) if edge['level'] == 0 and not edge['tunnel'] and edge['rank'] >= 1 for crossing in edge['crossings'] if wants(edge, crossing)]
     places.sort(key=lambda place: tuple(np.floor(shapely.get_coordinates(edges[place[0]]['line'])[0] / 400).tolist()))
     W['net'] = net
@@ -217,7 +218,7 @@ def read(net, verdicts):
     result, taken = {}, []
     for index, s, what, lines, thick, _ in found:
         key = index, round(s, 1)
-        if not lines or what == 'bare':
+        if not lines or what == 'bare' and key not in lights:
             result[key] = what, [], []
             continue
         middle, way = np.mean(lines, axis=(0, 1)), lines[0][1] - lines[0][0]
@@ -226,7 +227,7 @@ def read(net, verdicts):
             result[key] = 'seen', [], []
             continue
         taken.append((middle, way, half))
-        result[key] = what, lines, thick
+        result[key] = None if what == 'bare' else what, lines, thick
     return result
 
 
