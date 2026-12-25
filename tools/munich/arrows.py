@@ -202,6 +202,9 @@ WIDTHS = np.arange(2.5, 4.26, 0.05)
 SEARCH = np.arange(-3.4, 3.41, 0.1)
 # How much better the best place has to be than any other one that lies beside it.
 SURE = 2.5
+# Where lanes.py has followed the lines of a road over a long way, the lanes move by so many metres at most, less on fast roads, unless its arrows prove that wrong: one that is well seen or two that
+# are not.
+LITTLE, LESS, PROOF = 0.5, 0.2, 5
 
 
 def settled(edge, marks, steps, profile):
@@ -216,17 +219,24 @@ def settled(edge, marks, steps, profile):
         value += 1.6 * sum(inner) / len(inner) ** 0.5
     value -= 0.6 * np.mean([at(mids + (k + 0.5) * widths) for k in range(-back, fore)], axis=0)
     value += 0.4 * (np.minimum(at(mids - back * widths), 10) + np.minimum(at(mids + fore * widths), 10))
+    lying = np.zeros_like(value)
     seen = 0
     for way, _, aside, _, mask, fit, _, _ in marks:
         if mask == 0 or fit < 0.72:
             continue
         place = (aside - mids) * (1 if way == 0 else -1) / widths - 0.5
         off = np.abs(place - np.clip(np.round(place), 0, (fore if way == 0 else back) - 1)) * widths
-        value += min(24 * (fit - 0.6), 8) * (1 - np.minimum((off / 0.45) ** 2, 1.5))
+        lying += min(24 * (fit - 0.6), 8) * (1 - np.minimum((off / 0.45) ** 2, 1.5))
         seen += 1
+    value += lying
     # The asphalt ends at the kerbs.
     over = np.maximum(edge['off'] - edge['half'] - (mids - back * widths), 0) + np.maximum(mids + fore * widths - edge['off'] - edge['half'], 0)
     value -= 14 * over + 5 * np.abs(widths - np.clip(lane, 2.9, 3.6)) + 0.6 * np.abs(SEARCH)[:, None]
+    if edge['read']:
+        # The mean light of a line does not tell an edge line from a broken one, lanes.py does.
+        moved = np.maximum(np.abs(mids - back * widths - mid + back * lane), np.abs(mids + fore * widths - mid - fore * lane))
+        far = moved > (LESS if edge['rank'] >= 7 else LITTLE)
+        value[far & (lying < lying[~far].max() + PROOF)] -= 1000
     i, j = np.unravel_index(value.argmax(), value.shape)
     here = value[np.abs(SEARCH).argmin(), np.abs(WIDTHS - lane).argmin()]
     others = np.abs(SEARCH - SEARCH[i]) > 0.8
@@ -358,14 +368,14 @@ def look(job):
     return number, (marks, dict(mid=mid, lane=width, fore=edge['fore'], back=edge['back'], sure=better >= SURE, arrows=arrows), views)
 
 
-FIELDS = ('fore', 'back', 'lane', 'mid', 'off', 'half', 'unsure')
+FIELDS = ('fore', 'back', 'lane', 'mid', 'off', 'half', 'unsure', 'read', 'rank')
 
 
 def search(edges, chosen):
     """Reads the photos of many streets: {number: (arrows, lanes, what can be seen of both directions)}."""
     if not STENCILS:
         stencils()
-    jobs = [(number, edges[number]['line'], {name: edges[number][name] for name in FIELDS}, LENGTHS if edges[number]['rank'] >= 7 or edges[number]['speed'] > 60 else LENGTHS[:1]) for number in chosen]
+    jobs = [(number, edges[number]['line'], {name: edges[number].get(name) for name in FIELDS}, LENGTHS if edges[number]['rank'] >= 7 or edges[number]['speed'] > 60 else LENGTHS[:1]) for number in chosen]
     # What lies side by side needs the same photos.
     where = [shapely.get_coordinates(job[1])[0] for job in jobs]
     jobs = [jobs[k] for k in sorted(range(len(jobs)), key=lambda k: (where[k][0] // CELL, where[k][1] // CELL))]
