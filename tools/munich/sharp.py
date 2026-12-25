@@ -123,6 +123,23 @@ def light_of(cell, source=0):
     return _light[key]
 
 
+_both = {}
+
+
+def light_and_yellow(cell, source=0):
+    """The light of a square and how yellow it is, or nothing where there is no photo."""
+    key = source, cell
+    if key not in _both:
+        while len(_both) > 40:
+            _both.pop(next(iter(_both)))
+        _both[key] = None
+        if os.path.exists(path(cell, source)):
+            with Image.open(path(cell, source)) as picture:
+                colour = np.asarray(picture.convert('RGB'), dtype=np.float32)[::-1]
+            _both[key] = colour @ np.array((0.299, 0.587, 0.114), dtype=np.float32), (colour[..., 0] + colour[..., 1]) / 2 - colour[..., 2]
+    return _both[key]
+
+
 def pixels(points, cell):
     """Places in metres of the game as columns and rows of a square."""
     return (survey.to_grid(points) - np.array(cell) * CELL + AROUND) * FINE - 0.5

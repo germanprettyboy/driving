@@ -1,0 +1,209 @@
+"""White lines found by their rhythm. Paint wears off: the strokes of an old line are hardly brighter than the asphalt, and by itself none of them can be told from a stain. But a broken line repeats itself every
+6, 9, 12 or 18 m for as long as the road goes on. So the photo is laid along the road and added up in that rhythm: a line grows with every stroke, stains do not, and neither do arrows or white cars, because
+no single stroke counts for more than three times the noise.
+
+`view` lays the photos along a road, `lines` says how much speaks for a broken or a solid line at every distance from it (for lanes.py), `told` reads one line from end to end: which pattern it has where, and
+where each stroke begins (for rows.py)."""
+import math
+import os
+
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+
+import numpy as np
+from scipy import ndimage
+
+import arrows
+import kerb
+import sharp
+
+# Metres from sample to sample along and across a road.
+ALONG, ACROSS = 0.25, 0.1
+# Names of patterns with the lengths of their strokes and gaps in metres, as the guidelines want them (RMS): lines between lanes in towns, on country roads and on motorways, warning lines, the lines in front of
+# junctions and beside lanes that turn off, lanes for bicycles that cars may use, and where people or bicycles cross.
+PATTERNS = {'lane': (3, 6), 'rural_lane': (4, 8), 'motorway_lane': (6, 12), 'warn': (6, 3), 'rural_warn': (8, 4), 'block_line': (3, 3), 'cycle_line': (1, 1), 'guide': (1.5, 1.5)}
+# So many samples to both sides of a line lies the asphalt that it is compared with.
+BESIDE = 5
+# How much a single stroke may count, in units of its noise, and how many strokes in a row are added up.
+LEAST, MOST = -1.5, 3.0
+# Samples along a road hang together over about so many metres.
+GRAIN = 0.55
+
+
+def spread(value, good, rows=200):
+    """The usual size of what is only noise, row by row."""
+    count = max(round(len(value) / rows), 1)
+    edges = np.linspace(0, len(value), count + 1).astype(int)
+    sizes = []
+    for low, high in zip(edges, edges[1:]):
+        part = value[low:high][good[low:high]]
+        sizes.append(1.48 * np.median(np.abs(part - np.median(part))) if len(part) > 200 else np.nan)
+    sizes = np.array(sizes)
+    if np.isnan(sizes).all():
+        return np.full(len(value), 6.0)
+    sizes = np.where(np.isnan(sizes), np.nanmedian(sizes), sizes)
+    return np.maximum(np.interp(np.arange(len(value)), (edges[:-1] + edges[1:]) / 2, sizes), 1.5)
+
+
+def view(line, steps, course=None):
+    """The photos along a line: how much brighter every place is than what lies to both sides of it, in units of the noise, once compared with both sides and once with the brighter one, and which places are open
+    to view. Rows run along the line, columns lie `steps` metres to its right, or beside a `course` of offsets."""
+    count = max(round(line.length / ALONG), 1)
+    s = (np.arange(count) + 0.5) * line.length / count
+    points, normals = kerb.frame(line, s)
+    if course is not None:
+        points = points + normals * course(s)[:, None]
+    both, least, weight = (np.zeros((count, len(steps)), dtype=np.float32) for _ in range(3))
+    for source in range(len(sharp.SOURCES)):
+        light, *yellow = arrows.beside(points, normals, steps, lambda cell: sharp.light_and_yellow(cell, source))
+        there = np.isfinite(light)
+        light = np.where(there, light, 0)
+        lit = light > 60
+        if there.mean() < 0.2 or lit.sum() < 200:
+            continue
+        # Yellow lines lie beside building sites and are gone a few weeks later.
+        light -= np.clip(3 * (np.where(there, yellow[0], 0) - np.median(yellow[0][lit]) - 6), 0, 90) * lit
+        light *= 170 / np.median(light[lit])
+        core = ndimage.uniform_filter1d(light, 3, axis=1, mode='nearest')
+        column = np.arange(len(steps))
+        left, right = core[:, np.maximum(column - BESIDE, 0)], core[:, np.minimum(column + BESIDE, len(steps) - 1)]
+        # Trees, their shade and dark cars hide the asphalt.
+        good = there & (ndimage.uniform_filter((light < 115).astype(np.float32), (7, 9)) < 0.25)
+        value = core - (left + right) / 2
+        size = good / spread(value, good)[:, None] ** 2
+        both += value * size
+        least += (core - np.maximum(left, right)) * size
+        weight += size
+    size = np.sqrt(np.maximum(weight, 1e-9))
+    return s, both / size, least / size, weight > 0
+
+
+def strokes(value, dash, gap):
+    """For every place where a stroke may begin how much brighter it is than half a gap on both sides, in units of the noise."""
+    d, g = round(dash / ALONG), max(round(gap / ALONG / 2), 1)
+    rows = len(value)
+    total = np.concatenate((np.zeros((1, value.shape[1])), np.cumsum(value, axis=0, dtype=np.float64)))
+    at = lambda k: total[np.clip(k, 0, rows)]
+    k = np.arange(rows)
+    result = (at(k + d) - at(k)) / d - (at(k) - at(k - g) + at(k + d + g) - at(k + d)) / (2 * g)
+    return result / max(1.48 * float(np.median(np.abs(result))), 0.05)
+
+
+def added(value, period, count):
+    """What comes back again and again: every place together with those that lie whole periods before and behind it, `count` in all."""
+    step, rows = round(period / ALONG), len(value)
+    # The brightest place still counts a little more than those beside it.
+    value = np.clip(value, LEAST, MOST) + 0.08 * np.clip(value - MOST, 0, 12)
+    total, number = np.zeros_like(value), np.zeros((rows, 1))
+    for k in range(-(count // 2), count // 2 + 1):
+        low, high = max(-k * step, 0), min(rows - k * step, rows)
+        if high > low:
+            total[low:high] += value[low + k * step:high + k * step]
+            number[low:high] += 1
+    return total / np.sqrt(np.maximum(number, 1))
+
+
+def lines(both, least, names, at, reach=24.0):
+    """How much speaks for a line at the places `at` along a road, for every column: for a broken one of any of the patterns, and for a solid one. Beyond 4 it is hardly chance."""
+    row = np.clip((np.asarray(at) / ALONG).astype(int), 0, len(both) - 1)
+    broken = np.full((len(row), both.shape[1]), -9.0)
+    # Right beside a stroke the asphalt looks darker than it is, and the gaps would shine as a line of their own.
+    both = np.maximum(both, 0)
+    for name in names:
+        dash, gap = PATTERNS[name]
+        period = dash + gap
+        whole = added(strokes(both, dash, gap), period, max(2 * round(reach / period) + 1, 5))
+        half = round(period / ALONG / 2)
+        for k, middle in enumerate(row):
+            broken[k] = np.maximum(broken[k], whole[max(middle - half, 0):middle + half + 1].max(axis=0))
+    block = round(2 / ALONG)
+    solid = np.clip(ndimage.uniform_filter1d(least, block, axis=0) * np.sqrt(block * ALONG / GRAIN), LEAST, MOST)
+    solid = ndimage.uniform_filter1d(solid, round(reach / ALONG), axis=0) * np.sqrt(reach / 2)
+    return broken, solid[row]
+
+
+def lying(broken, solid, away, every, stiff=5.0, pull=0.8):
+    """The course of a line through all places where `lines` looked, `every` metres apart: the offset at each of them. It may leave the place that the rules want only for good reasons, and bends hardly."""
+    value = np.maximum(np.clip(broken, 0, None), 0.6 * np.clip(solid, 0, None)) - pull * np.abs(away)
+    cost = stiff * np.abs(away[:, None] - away[None]) * 10 / every
+    best, back = [value[0]], []
+    for row in value[1:]:
+        way = best[-1][None] - cost
+        back.append(way.argmax(axis=1))
+        best.append(way.max(axis=1) + row)
+    k = int(best[-1].argmax())
+    course = [k]
+    for row in back[::-1]:
+        k = int(row[k])
+        course.append(k)
+    return away[course[::-1]]
+
+
+# What it costs if a line changes its pattern, and if a stroke comes a sample too early or too late.
+CHANGE, DRIFT = 10.0, 2.5
+# No sample says more than this for or against paint, so that no single stroke can change a pattern.
+SAID = 0.7
+
+
+class Paint:
+    """Everything that a line may be from sample to sample: some place within the rhythm of a pattern, inside of a line without gaps, or bare asphalt."""
+
+    def __init__(self, costs, solid, bare):
+        """What speaks against each pattern and against a solid line, and what it costs to come to bare asphalt."""
+        self.names, self.first, self.paint, before, enter = [], [], [], [], []
+        for name, cost in costs.items():
+            dash, gap = (round(size / ALONG) for size in PATTERNS[name])
+            first, cells = len(self.names), dash + gap
+            self.first.append(first)
+            self.names += [name] * cells
+            self.paint += [k < dash for k in range(cells)]
+            before += [first + (k - 1) % cells for k in range(cells)]
+            # A pattern begins with a stroke or with the gap behind one.
+            enter += [CHANGE + cost if k in (0, dash) else math.inf for k in range(cells)]
+        for name, cost in (('solid', solid), (None, bare)):
+            before.append(len(self.names))
+            self.names.append(name)
+            self.paint.append(name is not None)
+            enter.append(CHANGE + cost if name else cost)
+        self.before, self.enter, self.paint = np.array(before), np.array(enter), np.array(self.paint)
+        self.twice = self.before[self.before]
+        self.usual = np.array([cost for name, cost in costs.items() for _ in range(sum(round(size / ALONG) for size in PATTERNS[name]))] + [solid, bare])
+
+
+def told(speaks, model, bonus=None):
+    """The best explanation of a line. `speaks` says for each sample how much speaks for paint there, `bonus` how much for a solid line. Returns the state of every sample and how much speaks for all of it."""
+    value = np.where(np.array([name is None for name in model.names]), 0.0, -model.usual)
+    count = len(model.names)
+    solid = count - 2
+    came = np.empty((len(speaks), count), dtype=np.uint8)
+    jump = np.empty(len(speaks), dtype=np.int32)
+    before, twice, enter, paint = model.before, model.twice, model.enter, model.paint
+    for k, light in enumerate(speaks):
+        if k:
+            straight = value[before]
+            late, early = value - DRIFT, value[twice] - DRIFT
+            top = int(value.argmax())
+            jump[k] = top
+            new = value[top] - enter
+            options = np.stack((straight, late, early, new))
+            came[k] = options.argmax(axis=0)
+            value = options.max(axis=0)
+        value = value + light * paint
+        if bonus is not None:
+            value[solid] += bonus[k]
+    state = int(value.argmax())
+    total = float(value[state])
+    states = np.empty(len(speaks), dtype=np.int32)
+    for k in range(len(speaks) - 1, -1, -1):
+        states[k] = state
+        if k:
+            how = came[k, state]
+            state = before[state] if how == 0 else state if how == 1 else twice[state] if how == 2 else jump[k]
+    return states, total
+
+
+def speaking(value, good):
+    """How much speaks for paint at every sample along a line, from how bright it is there. Worn paint is only as bright as the brightest parts of the line around it."""
+    soft = ndimage.uniform_filter1d(value, round(2 / ALONG), mode='nearest')
+    size = min(round(60 / ALONG), 2 * (len(value) // 2) + 1)
+    bright = np.clip(ndimage.percentile_filter(soft, 82, size=size, mode='nearest'), 1.0, 8.0)
+    return np.where(good, np.clip((bright * value - bright ** 2 / 2) * ALONG / GRAIN, -SAID, SAID), 0.0)

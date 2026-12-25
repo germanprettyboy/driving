@@ -35,25 +35,32 @@ def matters(edge):
 
 def strip(line, s, steps, source=0):
     """The light of a photo at distances `s` along a line and `steps` to its right. Not a number where there is no photo."""
-    points, normals = kerb.frame(line, s)
+    return beside(*kerb.frame(line, s), steps, lambda cell: (sharp.light_of(cell, source),))[0]
+
+
+def beside(points, normals, steps, maps):
+    """What photos show `steps` metres to the right of points: one table for each of the pictures that `maps` has of a square."""
     centre = survey.to_grid(points)
     across = survey.to_grid(points + normals) - centre
     place = centre[:, None] + across[:, None] * steps[None, :, None]
-    result = np.full(place.shape[:2], np.nan, dtype=np.float32)
+    result = []
     owner = np.floor(place / CELL).astype(np.int32)
     keys = owner[..., 0] * 100000 + owner[..., 1]
     for key in np.unique(keys):
         cell = (int(key // 100000), int(key % 100000))
-        light = sharp.light_of(cell, source)
-        if light is None:
+        pictures = maps(cell)
+        if pictures is None or pictures[0] is None:
             continue
         mine = keys == key
         at = (place[mine] - np.array(cell) * CELL + AROUND) * FINE - 0.5
         whole = at.astype(np.int32)
         part = (at - whole).astype(np.float32)
         x, y, fx, fy = whole[:, 0], whole[:, 1], part[:, 0], part[:, 1]
-        result[mine] = (light[y, x] * (1 - fx) + light[y, x + 1] * fx) * (1 - fy) + (light[y + 1, x] * (1 - fx) + light[y + 1, x + 1] * fx) * fy
-    return result
+        for k, picture in enumerate(pictures):
+            if len(result) <= k:
+                result.append(np.full(place.shape[:2], np.nan, dtype=np.float32))
+            result[k][mine] = (picture[y, x] * (1 - fx) + picture[y, x + 1] * fx) * (1 - fy) + (picture[y + 1, x] * (1 - fx) + picture[y + 1, x + 1] * fx) * fy
+    return result or [np.full(place.shape[:2], np.nan, dtype=np.float32)]
 
 
 # Metres from sample to sample along and across a street, and how far a stencil reaches to both sides.
