@@ -295,6 +295,12 @@ def wanted(edge):
     if not lines and edge['back'] and edge['rank'] in (2, 3, 4) and 2 * edge['half'] - sum(edge['bays']) > 5:
         # Small streets have a line in the middle only here and there.
         lines = [('centre' if edge['town'] else 'rural_centre', 'mid', edge['mid'], False)]
+    if 3 <= edge['rank'] <= 7 and edge['fore'] and not any(what in ('left', 'right') for _, what, _, _ in lines) and edge['surface'] not in ('dirt', 'gravel', 'setts', 'cobble'):
+        # Where a kerb is enough, or a narrow road has no room for more, only some have lines at their edges.
+        outer = edge['off'] - edge['half'] + 0.2, edge['off'] + edge['half'] - 0.2
+        for side, at in enumerate((max(edge['mid'] - edge['back'] * edge['lane'], outer[0]), min(edge['mid'] + edge['fore'] * edge['lane'], outer[1]))):
+            if edge['bikes'][side][0] <= 0.8:
+                lines.append(('edge', ('left', 'right')[side], at, False))
     return lines
 
 
@@ -441,7 +447,7 @@ def markings(pack, G, noise, ARROWS):
             hole = union(crossing) if crossing else None
             open_ = union([edges[near[k]]['axis'].buffer(edges[near[k]]['half'] + 0.3, **FLAT) for k in slips]) if slips else None
             for number, (name, what, offset, sure) in enumerate(paints):
-                if not sure:
+                if not sure and not any(span[2] == 'course' for span in known.get(number, [])):
                     continue
                 pieces = [(name, start, end)]
                 if what == 'mid' and name in ('centre', 'rural_centre') or what == 'lane' and rank < 8:

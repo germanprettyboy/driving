@@ -305,8 +305,8 @@ def street(edge, near, photo, rowed):
     known, taken = {}, set()
     groups = defaultdict(list)
     for k, (name, what, offset, sure) in enumerate(rules):
-        # The two lines in the middle of wide streets are one on the photo.
-        if k not in rowed:
+        # The two lines in the middle of wide streets are one on the photo. Where the rules know no line at the edge, a kerb must not pass for one.
+        if k not in rowed and (sure or what not in ('left', 'right')):
             groups[what, 0 if what == 'mid' else k].append(k)
     others = [(span[0], span[1], span[3], span[4]) for spans in rowed.values() for span in spans if span[2]]
     places = [(what, members, float(np.mean([rules[k][2] for k in members]))) for (what, _), members in groups.items()]
@@ -616,9 +616,24 @@ def ready(network, found):
         close = np.zeros(len(ends), dtype=bool)
         close[STRtree(tracks).query(ends, predicate='dwithin', distance=1.15)[0]] = True
         all_ = all_[~(close.reshape(-1, 2).all(axis=1) & (all_[:, 4] < 0.2))]
+    # Arrows are painted as such, their shafts are no lines.
+    place = os.path.join(CACHE, 'arrows.pickle')
+    if os.path.exists(place):
+        with open(place, 'rb') as file:
+            painted = pickle.load(file)
+        ends = all_[:, :4].reshape(-1, 2, 2).astype(float)
+        middle, way = ends.mean(axis=1), ends[:, 1] - ends[:, 0]
+        way /= np.maximum(np.hypot(*way.T), 1e-6)[:, None]
+        shaft = np.zeros(len(all_), dtype=bool)
+        for (x, y, dx, dy, *_), near in zip(painted, cKDTree(middle).query_ball_point(painted[:, :2], 3.3)):
+            near = np.array(near, dtype=int)
+            shaft[near[(np.abs((middle[near] - (x, y)) @ (-dy, dx)) < 0.75) & (np.abs(way[near] @ (-dy, dx)) < 0.25)]] = True
+        all_ = all_[~shaft]
+        print(len(painted), 'arrows,', int(shaft.sum()), 'strokes are parts of them', flush=True)
     W['strokes'] = all_
     W['points'] = (all_[:, :2] + all_[:, 2:4]).astype(float) / 2
     W['stroke_tree'] = cKDTree(W['points'])
+    W['net']['strokes'] = W['stroke_tree'], all_
     W['photo'] = Photo(found)
     W['tracks'] = Tracks(network)
     decks = [edges[k]['axis'].buffer(edges[k]['half'] + 0.5, cap_style='flat') for k in whole if edges[k]['level'] > 0]

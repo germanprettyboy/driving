@@ -4,7 +4,9 @@ photo says where they lie and which rhythm they have.
 People draw a road in many pieces, paint does not stop where one ends. So pieces that go on as each other are read together (comb.py): first the course of the line, which runs along with the road and hardly ever
 bends by itself, then its pattern and the beginning of every stroke. Where a tree hides it or where it is worn off, the rhythm goes on. Between lanes that go the same way it ends only where drivers wait: there is
 one wherever the map counts more than one lane. A line in the middle also ends where the photo shows bare asphalt for so long that nobody can believe in it any more. One at the edge of a road is open where
-other streets lead off, if the photo says so or if nobody can see it."""
+other streets lead off, if the photo says so or if nobody can see it.
+
+In towns the rules know no lines at the edges, but some streets have them. There the photo alone decides, and it has to be sure: kerbs shine as well."""
 import math
 import os
 from collections import defaultdict
@@ -13,9 +15,12 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 
+import arrows
 import comb
 import kerb
+import sharp
 import streets
 from comb import ALONG, PATTERNS
 
@@ -23,18 +28,28 @@ from comb import ALONG, PATTERNS
 EVERY, ASIDE, FARTHER = 10.0, 0.7, 1.2
 # What it costs to believe that a line is worn off or missing for a while: between lanes that go the same way, at the edge, and in the middle or beside bicycles. The first ones are painted there all the same.
 GAP, OPEN, BREAK = 25.0, 14.0, 9.0
+# What it costs to let a line at the edge that no rule asks for begin or end between two junctions. Painters rarely do.
+TURN = 20.0
 # A line at the edge that seems to be missing for no reason is painted all the same if the hole is shorter than this, on fast roads always.
 WORN = 80.0
 # How much less likely a line lies a metre further out than the rules want it, where kerbs and crash barriers shine as well.
 OUTWARDS = 1.5
-# How much has to speak for a line before it is painted, and that much if the rules do not ask for it.
-ENOUGH, PLENTY = 6.0, 16.0
+# How much has to speak for a line before it is painted, and that much if the rules do not ask for it. Where less than the last number speaks for each metre of a line, a better one is looked for farther away.
+ENOUGH, PLENTY, CLEAR = 6.0, 16.0, 0.25
+# How much a metre of a single stroke counts. On short streets there are too few of them for a rhythm.
+DRAWN = 0.4
 # Lines become solid in the last metres in front of a stop line.
 STOPPING = 25.0
 # Lines that are twice as wide as others.
 BROAD = ('block_line', 'motorway_block')
 # A line beside bicycles ends where the photo shows bare asphalt for so long.
 ENDS = 30.0
+# What tells paint from a kerb, learned from 129 pieces of 30 m along streets in Heidelberg that were judged by eye: steps of brightness over the asphalt on one side and over whatever lies on the other, both up
+# to a limit, metres of width beyond that of a painted line as photos blur it, the share of its length that the network (judge.py) is sure of, and what speaks against paint from the start. 127 were right when the
+# others taught them.
+ROAD, OTHER, WIDE, SURE, AGAINST = (0.144, 45.0), (0.11, 40.0), (11.6, 0.42), 4.47, 6.68
+# Places across such a line, every 5 cm, and how many metres of it are looked at together, and every how many. Lines with gaps are not meant, nor pieces shorter than the last number.
+ACROSS, WINDOW, HOP, STEADY, PIECE = np.arange(-24, 25) * 0.05, 20.0, 4.0, 0.35, 8.0
 
 
 def net(network):
@@ -43,14 +58,15 @@ def net(network):
     for index, edge in enumerate(edges):
         arms[edge['a']].append((index, 0))
         arms[edge['b']].append((index, 1))
-    return dict(edges=edges, arms=arms, next=streets.neighbours(edges, arms), divided=streets.divided(edges, network['forks']))
+    tracks = shapely.STRtree([tram['line'] for tram in network['trams'] if tram['level'] >= 0])
+    return dict(edges=edges, arms=arms, next=streets.neighbours(edges, arms), divided=streets.divided(edges, network['forks']), tracks=tracks)
 
 
 def goes(edge):
     """Streets with lines that rows can read."""
     if edge['level'] < 0 or edge['tunnel'] or edge['rank'] < 2 or edge['line'].length <= 3 or 6 in edge['control'] and edge['line'].length < 28:
         return False
-    return edge['fore'] + edge['back'] > 1 or any(what != 'mid' for _, what, _ in streets.paint_lines(edge))
+    return edge['fore'] + edge['back'] > 1 or any(what != 'mid' for _, what, *_ in streets.wanted(edge))
 
 
 def alike(edges, one, end, other, at):
@@ -155,12 +171,35 @@ class Piece:
         return (self.length - s[::-1], -offsets[::-1]) if self.turned else (s, offsets)
 
 
+def painted(light, firm):
+    """What speaks for paint and against a kerb in a strip of a photo that has the road on its left side, below 0 if a kerb is more likely, or nothing if too little of it can be seen."""
+    light = light[np.isfinite(light).all(axis=1)]
+    if len(light) < 16:
+        return np.nan
+    mean = np.median(light, axis=0)
+    k = 14 + int(mean[14:35].argmax())
+    road, other = np.median(mean[k - 14:k - 8]), np.median(mean[k + 8:k + 14])
+
+    def reach(step, base):
+        """How far the line is brighter than halfway down to its side."""
+        half, j = (mean[k] + base) / 2, k
+        while 0 <= j + step < len(mean) and mean[j + step] > half:
+            j += step
+        return (abs(j - k) + (mean[j] - half) / max(mean[j] - mean[j + step], 1e-6)) * 0.05 if 0 <= j + step < len(mean) else 1.0
+    metres = light[:len(light) // 4 * 4, :].reshape(-1, 4, len(mean)).mean(axis=1)
+    metres = metres[:, k - 1:k + 2].mean(axis=1) - metres[:, k - 14:k - 8].mean(axis=1)
+    if mean[k] <= road or np.percentile(metres, 25) < STEADY * metres.mean():
+        return -5.0
+    width = reach(-1, road) + reach(1, max(road, other))
+    return ROAD[0] * min(mean[k] - road, ROAD[1]) + OTHER[0] * min(mean[k] - other, OTHER[1]) - WIDE[0] * max(width - WIDE[1], 0) + SURE * firm - AGAINST
+
+
 class Row:
     """One line along a whole chain."""
 
-    def __init__(self, pieces, mouths=None):
-        """`mouths` tells where other streets lead off on the side of the line."""
-        self.pieces, self.mouths = pieces, mouths
+    def __init__(self, pieces, mouths=None, judged=None, tracks=None):
+        """`mouths` tells where other streets lead off on the side of the line, `judged` holds the strokes that the network has judged: a tree of their middles, and themselves, `tracks` those of trams."""
+        self.pieces, self.mouths, self.judged, self.tracks = pieces, mouths, judged, tracks
         self.what = pieces[0].what if all(piece.what == pieces[0].what for piece in pieces) else 'lane'
         points = np.concatenate([pieces[0].coordinates, *(piece.coordinates[1:] for piece in pieces[1:])])
         keep = np.concatenate(([True], np.hypot(*np.diff(points, axis=0).T) > 1e-6))
@@ -183,8 +222,18 @@ class Row:
 
     def read(self):
         """Looks at the photos. Returns whether there is a line at all: True, False, or None if nobody can see it and only the rules know."""
-        for aside in (FARTHER,) if self.what in ('edge', 'cycle') or self.what == 'mid' and all(len(piece.rules) == 1 for piece in self.pieces) else (ASIDE, FARTHER):
-            if self.look(aside):
+        if self.what in ('edge', 'cycle') or self.what == 'mid' and all(len(piece.rules) == 1 for piece in self.pieces):
+            if self.look(FARTHER):
+                return True
+        else:
+            if self.look(ASIDE) and self.total > CLEAR * self.seen * self.within.sum() * ALONG:
+                return True
+            near = dict(self.__dict__)
+            if self.look(FARTHER) and self.total > near['total'] + ENOUGH:
+                return True
+            if max(near['total'], self.total) > ENOUGH:
+                if near['total'] > ENOUGH:
+                    self.__dict__.update(near)
                 return True
         fast = min(piece.edge['rank'] for piece in self.pieces) >= 7
         return False if self.what != 'lane' and not (self.what == 'edge' and fast) and self.seen > 0.6 and self.within.sum() * ALONG > 12 else None
@@ -208,8 +257,12 @@ class Row:
         length = self.line.length
         count = max(round(length / EVERY), 1)
         at = (np.arange(count) + 0.5) * length / count
-        rim = self.what == 'edge'
+        rim, sure = self.what == 'edge', all(piece.sure for piece in pieces)
+        if rim and not sure:
+            names = {}
         broken, solid = comb.lines(both, least, {} if rim else names, at)
+        if self.judged and not rim:
+            broken = broken + self.drawn(at, steps)
         out = 0.0 if not rim else OUTWARDS * np.clip(away * np.sign(np.interp(at, *self.rule) - self.middle(at))[:, None], 0, None)
         course = comb.lying(broken[:, 6:-6], solid[:, 6:-6], away, length / count, out)
         bonus = np.zeros(len(s))
@@ -218,13 +271,14 @@ class Row:
                 if wait:
                     edge = start + (piece.high if end else piece.low)
                     bonus[(np.abs(s - edge) < STOPPING) & within] += 0.12
-        sure = all(piece.sure for piece in pieces)
-        self.model = comb.Paint(names, {'mid': 3, 'lane': 5}.get(self.what, 0), {'lane': GAP, 'edge': OPEN}.get(self.what, BREAK))
-        self.usual = min(names, key=names.get)
+        self.model = comb.Paint(names, {'mid': 3, 'lane': 5}.get(self.what, 0 if sure else TURN), {'lane': GAP, 'edge': OPEN if sure else TURN + comb.CHANGE}.get(self.what, BREAK))
+        self.usual = min(names, key=names.get, default='solid')
         self.at = at
         for turn in (0, 1):
             self.away = course
             open_, self.speaks = self.along(both, good, steps, course)
+            if not names:
+                self.speaks = self.certain(open_)
             self.states, self.total = comb.told(self.speaks, self.model, bonus)
             if turn == 0:
                 course = self.exact(both, good, steps, course)
@@ -244,6 +298,60 @@ class Row:
         k, part, rows = column.astype(int), column % 1, np.arange(len(self.s))
         self.light = both[rows, k] * (1 - part) + both[rows, k + 1] * part
         return good[rows, k], comb.speaking(self.light, good[rows, k])
+
+    def drawn(self, at, steps):
+        """What single strokes say: how much paint of those that run along the road lies within 12 m of every place, for every column."""
+        tree, parts = self.judged
+        near = np.unique(np.concatenate([[], *tree.query_ball_point(shapely.get_coordinates(shapely.line_interpolate_point(self.line, np.arange(0, self.line.length + 8, 8.0))), 8.0)])).astype(int)
+        near, result = near[parts[near, 4] > 0.1], np.zeros((len(at), len(steps)))
+        if not len(near):
+            return result
+        ends = parts[near, :4].astype(float).reshape(-1, 2)
+        s = shapely.line_locate_point(self.line, shapely.points(ends))
+        points, normals = kerb.frame(self.line, s)
+        aside = (((ends - points) * normals).sum(axis=1) - np.interp(s, *self.rule)).reshape(-1, 2)
+        s = s.reshape(-1, 2)
+        long = np.abs(s[:, 1] - s[:, 0])
+        use = (long > 1) & (np.abs(aside[:, 1] - aside[:, 0]) < 0.1 * long + 0.1) & (np.abs(aside.mean(axis=1)) < steps[-1])
+        for middle, away, much in zip(s[use].mean(axis=1), aside[use].mean(axis=1), np.minimum(long[use], 6) * np.minimum(parts[near[use], 4] / 0.3, 1)):
+            result[np.abs(at - middle) < 12] += DRAWN * much * np.exp(-0.5 * ((steps - away) / 0.1) ** 2)
+        return np.minimum(result, 5.0)
+
+    def certain(self, open_):
+        """How much speaks for paint where the rules know no line and a kerb may shine as well."""
+        points, normals = kerb.frame(self.line, self.s)
+        points = points + normals * self.offset(self.s)[:, None]
+        outwards = normals * np.sign(np.interp(self.s, *self.rule) - self.middle(self.s))[:, None]
+        firm = np.zeros(len(self.s))
+        if self.judged:
+            tree, parts = self.judged
+            near = np.unique(np.concatenate([[], *tree.query_ball_point(points[::20], 7.0)])).astype(int)
+            near = near[parts[near, 4] > 0.25]
+            away, at = cKDTree(points).query(parts[near, :4].reshape(-1, 2).astype(float))
+            for ends, distant in zip(np.sort(at.reshape(-1, 2), axis=1), away.reshape(-1, 2)):
+                if distant.max() < 0.6:
+                    firm[ends[0]:ends[1] + 1] = 1
+        half = round(WINDOW / 2 / ALONG)
+        middles = np.arange(min(half, len(self.s) // 2), max(len(self.s) - half, len(self.s) // 2) + 1, round(HOP / ALONG)).clip(0, len(self.s) - 1)
+        said = []
+        for source in range(len(sharp.SOURCES)):
+            light = arrows.beside(points, outwards, ACROSS, lambda cell: sharp.light_and_yellow(cell, source))[0]
+            light[~open_] = np.nan
+            said.append([painted(light[max(k - half, 0):k + half], firm[max(k - half, 0):k + half].mean()) for k in middles])
+        said = np.array(said)
+        value = np.interp(self.s, self.s[middles], np.where(np.isfinite(said), said, 0).sum(axis=0) / np.maximum(np.isfinite(said).sum(axis=0), 1))
+        for low, high in self.sides():
+            # No wonder that there is nothing where another street leads off.
+            across = (self.s > low) & (self.s < high)
+            value[across] = np.maximum(value[across], 0)
+        if self.tracks is not None:
+            # The bed of a tram has a border of its own.
+            value[self.tracks.query(shapely.points(points + outwards * 1.3), predicate='dwithin', distance=1.0)[0]] = -5
+        return np.where(open_, np.clip(0.2 * value, -comb.SAID, comb.SAID), 0.0)
+
+    def sides(self):
+        """From where to where streets that everybody uses lead off."""
+        return sorted((low - 2, high + 2) for low, high, rank in self.mouths if rank >= 1)
 
     def exact(self, both, good, steps, course):
         """The course within a few centimetres: where the strokes that were found shine brightest."""
@@ -331,7 +439,7 @@ class Row:
 
     def opened(self, parts):
         """A line at the edge of a road is open only where another street leads off."""
-        fast = min(piece.edge['rank'] for piece in self.pieces) >= 7
+        fast, sure = min(piece.edge['rank'] for piece in self.pieces) >= 7, all(piece.sure for piece in self.pieces)
         mouths = [(max(low - 8, 0), high + 8) for low, high, _ in self.mouths]
         # Nobody sees whether it is, but a street that everybody uses has no line across it.
         hidden = [(low, high) for low, high, rank in self.mouths if rank >= 1 and self.open[int(max(low, 0) / ALONG):int(high / ALONG) + 1].mean() < 0.5]
@@ -339,6 +447,9 @@ class Row:
         for name, low, high, begins in parts:
             if name in PATTERNS:
                 result.append((name, low, high, begins))
+                continue
+            if not sure:
+                result += self.believed(low, high) if name else [(None, low, high, [])]
                 continue
             seen = self.open[int(max(low, 0) / ALONG):int(high / ALONG) + 1].mean()
             if name is None and not fast and seen > 0.6 and high - low - sum(max(min(b, high) - max(a, low), 0) for a, b in mouths) > WORN:
@@ -355,6 +466,30 @@ class Row:
             if high - at > 0.5:
                 result.append(('solid', at, high, []))
         return result
+
+    def believed(self, low, high):
+        """A line that no rule asks for: from street to street, as far as it has been seen there, and nothing where that is only a small part of the way."""
+        bounds, at = [], low
+        for a, b in self.sides():
+            inside = (self.s > a) & (self.s < b)
+            if low < b and a < high and not (inside.any() and self.speaks[inside].mean() > 0.1):
+                bounds.append((at, a))
+                at = max(at, b)
+        result, last = [], low
+        for a, b in [*bounds, (at, high)]:
+            inside = np.flatnonzero((self.s > a) & (self.s < b))
+            if len(inside) * ALONG < PIECE:
+                continue
+            total = np.concatenate(([0], np.cumsum(self.speaks[inside])))
+            end = int((total - np.minimum.accumulate(total)).argmax())
+            begin = int(total[:end + 1].argmin())
+            if total[end] - total[begin] < ENOUGH or (end - begin) * ALONG < max(PIECE, min(0.5 * (b - a), 60)):
+                continue
+            a, b = float(self.s[inside[begin]]), float(self.s[inside[end - 1]])
+            result += [(None, last, a, [])] if a - last > 0.5 else []
+            result.append(('solid', a, b, []))
+            last = b
+        return result + ([(None, last, high, [])] if high - last > 0.5 or not result else [])
 
     def filled(self, parts):
         """The same without holes: where nothing is left of the paint, the strokes go on as before, or as behind."""
@@ -536,7 +671,7 @@ def read(net, chain):
                 run.append(piece)
                 continue
             if run and sum(part.length for part in run) > 10:
-                row = Row(run, mouths(net, chain, run, border[1]) if border[0] == 'edge' else None)
+                row = Row(run, mouths(net, chain, run, border[1]) if border[0] == 'edge' else None, net.get('strokes'), net['tracks'])
                 there = row.read()
                 notes.append(([part.number for part in run], border[0], there, row))
                 if there:
