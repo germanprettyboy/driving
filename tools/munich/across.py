@@ -199,10 +199,11 @@ def prepare(net):
     W['net'] = net
 
 
-def read(net):
+def read(net, verdicts):
     """
-    All places where the rules want two broken lines across a street, as painted: {(street, metres): (what the photos say, [lines], [(way, thick line, metres along the street)])}. `net` as rows.net() gives it.
-    Places that lie on the same crossing are told once, the others have no lines.
+    All places where the rules want two broken lines across a street, as painted: {(street, metres): (what the photos say, [lines], [(way, thick line, metres along the street)])}. `net` as rows.net() gives it,
+    `verdicts` is what marking.py made of the same places: the asphalt is only bare if it was there, too, as crowns of trees are as bright as a street. Places that lie on the same crossing are told once, the
+    others have no lines, and none are told for bare asphalt.
     """
     edges = net['edges']
     places = [(index, float(crossing[0])) for index, edge in enumerate(edges) if edge['level'] == 0 and not edge['tunnel'] and edge['rank'] >= 1 for crossing in edge['crossings'] if wants(edge, crossing)]
@@ -210,22 +211,22 @@ def read(net):
     W['net'] = net
     with Pool(int(os.environ.get('WORKERS', 4))) as pool:
         found = pool.map(look, places, chunksize=24)
+    found = [(index, s, None if what == 'bare' and verdicts.get((index, round(s, 1))) != 'bare' else what, *rest) for index, s, what, *rest in found]
     # What is seen best goes first, and what nobody can see gives way to it: next to a crossing on foot often lies one for bicycles.
     found.sort(key=lambda item: ({'seen': 0, None: 1, 'bare': 2}[item[2]], -item[5]))
     result, taken = {}, []
     for index, s, what, lines, thick, _ in found:
         key = index, round(s, 1)
-        if not lines:
-            result[key] = None, [], []
+        if not lines or what == 'bare':
+            result[key] = what, [], []
             continue
         middle, way = np.mean(lines, axis=(0, 1)), lines[0][1] - lines[0][0]
         half = math.dist(np.mean(lines[0], axis=0), np.mean(lines[1], axis=0)) / 2
         if any(math.dist(middle, at) < max(half, reach) + (1.0 if what == 'seen' else 8.0) and abs(way @ run) > 0.8 * np.hypot(*way) * np.hypot(*run) for at, run, reach in taken):
-            result[key] = what if what == 'bare' else 'seen', [], []
+            result[key] = 'seen', [], []
             continue
-        if what != 'bare':
-            taken.append((middle, way, half))
-        result[key] = what, lines if what != 'bare' else [], thick if what != 'bare' else []
+        taken.append((middle, way, half))
+        result[key] = what, lines, thick
     return result
 
 
@@ -240,7 +241,9 @@ def main():
     started = time.time()
     with open(os.path.join(CACHE, 'network.pickle'), 'rb') as file:
         network = pickle.load(file)
-    result = read(rows.net(network))
+    with open(os.path.join(CACHE, 'markings.pickle'), 'rb') as file:
+        verdicts = pickle.load(file)['crossings']
+    result = read(rows.net(network), verdicts)
     print(len(result), 'places where people cross between broken lines', Counter(what for what, _, _ in result.values()), sum(bool(lines) for _, lines, _ in result.values()), 'to paint', round(time.time() - started), 's')
 
 
