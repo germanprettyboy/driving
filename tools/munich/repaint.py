@@ -99,6 +99,14 @@ def lanes(pack, x, y):
 
 
 def repaint(place):
+    try:
+        renew(place)
+    except shapely.errors.GEOSException:
+        streets.CAREFUL['on'] = True
+        renew(place)
+
+
+def renew(place):
     file = os.path.join(OUT, f'{place[0] // PACK}_{place[1] // PACK}.bin')
     with open(file, 'rb') as stream:
         whole = gzip.decompress(stream.read())

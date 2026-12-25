@@ -101,14 +101,6 @@ def noise(*numbers):
     return x - math.floor(x)
 
 
-def minus(shape, other):
-    """What is left of one shape without another. Borders that touch themselves by a hair stop the exact way; then both are made valid on a fine grid."""
-    try:
-        return shape.difference(other)
-    except shapely.errors.GEOSException:
-        return shapely.set_precision(shapely.difference(shapely.make_valid(shape), shapely.make_valid(other), grid_size=0.001), 0, mode='pointwise')
-
-
 def polygons(shape):
     return [part for part in shapely.get_parts(shape) if part.geom_type == 'Polygon'] if shape.geom_type != 'Polygon' else [shape]
 
@@ -573,6 +565,15 @@ class Pack:
 
 
 def bake(place):
+    try:
+        return build(place)
+    except shapely.errors.GEOSException as error:
+        print(place, 'once more with care:', error, flush=True)
+        streets.CAREFUL['on'] = True
+        return build(place)
+
+
+def build(place):
     pack = Pack(*place)
     file = os.path.join(CACHE, 'photo', f'{pack.x // PACK}_{pack.y // PACK}.jpg')
     pack.look = ground.Look(pack.x // PACK, pack.y // PACK) if os.path.exists(file) else None
@@ -1185,7 +1186,7 @@ def paths(pack):
             pack.footways[name, cycle, tone] = shape
             # On pavements and squares only cycle paths stand out.
             if not cycle:
-                shape = minus(shape, pack.pavement if name == 'gravel' else squares)
+                shape = shape.difference(pack.pavement if name == 'gravel' else squares)
             if cycle:
                 shape = shape.difference(pack.roadway)
         elif lvl > 0 and not pack.bare.is_empty:

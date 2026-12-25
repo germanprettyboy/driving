@@ -31,12 +31,13 @@ python3 strokes.py          # every white line that the photos show; "judge" rep
 python3 arrows.py           # every arrow on the ground, as signposts for the lanes
 python3 network.py          # once more, now that lines and arrows tell where the lanes are; "paint" repeats only the second half: arrows, turn lanes and what follows from them
 python3 marking.py          # which strokes are lines of a street, which are crossings, islands, cycle lanes
-python3 junctions.py        # what the rules want at junctions: crossings, stop lines, red strips for bicycles, and which single strokes make no sense
+python3 junctions.py        # every line that the rules want, crossings, stop lines, red strips for bicycles, and which single strokes make sense
 python3 boats.py            # boats at jetties and banks
 python3 timetable.py        # every tram of a working day, public/<city>/trams.json
 python3 trains.py           # every train, trains.json
 python3 buses.py            # every bus, buses.json
 python3 bake.py             # all packs, about an hour on four cores
+python3 repaint.py old.pickle   # after another run of junctions.py: new lines for finished packs in minutes; old.pickle is the junctions.pickle they were baked with
 python3 bake.py 0,-1 3,2    # only these packs, counted in steps of 2 km from the middle of the city
 python3 atlas.py            # map.bin and map.json: what the player sees after pressing M, and spots to start from
 python3 weather.py          # the weather of the past year, weather.json
@@ -68,6 +69,9 @@ A third city needs a line in `area.py`, one in `CITIES` in `src/config.ts`, a `R
 | `strokes.py`, `judge.py` | every white stroke on the photos; a second network (`line-net.npz`) says how much each looks like paint |
 | `marking.py`, `rows.py`, `cycle.py` | puts strokes together to lines of a street; reads each line from junction to junction as a whole, so that none has holes or slants; cycle tracks and lanes, red and green surfaces |
 | `junctions.py`, `across.py` | the rules for road markings at junctions and crossings; reads across a street where broken lines and stop lines lie; red strips with straight borders |
+| `rulebook.py`, `loose.py` | paints every line that the rules want, without holes and in an even rhythm; puts the other strokes together, leads them on or leaves them out |
+| `repaint.py` | changes lines, red strips and places to wait in finished packs |
+| `fast.py`, `fast.c` | the slowest steps of reading photos in C, compiled on first use; without a compiler NumPy does the same |
 | `workers.py` | spreads long work over the cores; what is done stays done if a program is stopped or a worker dies |
 | `hatch.py` | finds hatched areas between the directions of a road; only to count them so far |
 | `boats.py` | boats at jetties and banks, as the photo shows them |

@@ -61,8 +61,7 @@ one follows after 20.0 m, and all lanes of an approach have theirs side by side 
 contrast count together.
 
 Map and rules decide *that* a line runs along a street, the photo decides *where* it lies and which pattern it has. `rows.py` reads each line as a whole, from junction to junction: lines between lanes, in the middle, at both edges and beside
-cycle lanes. So a line has no holes where a car or a tree hides it, and follows the street instead of slanting piece by piece. Lines between lanes of one direction are painted even where they are worn off; lines in the middle and at the edge
-only where something is left of them or nobody can see. Edges are open where side streets lead off.
+cycle lanes. So a line has no holes where a car or a tree hides it, and follows the street instead of slanting piece by piece. Edges are open where side streets lead off.
 
 Which patterns there are was asked of the photos, as the rules leave a choice and painters take it. Metres of dash and of gap, most frequent first: motorways 6 and 12, 6 and 6 where a lane ends or leaves; country
 roads 4 and 8, 4 and 2 as a warning; streets in towns 3 and 6, 3 and 1.5 as a warning, 3 and 3 before junctions; cycle lanes 1 and 1. Where a line shows another pattern than usual, it gets that one.
@@ -70,10 +69,19 @@ roads 4 and 8, 4 and 2 as a warning; streets in towns 3 and 6, 3 and 1.5 as a wa
 Streets in towns seldom have lines at the edge, and bright kerbs look like them. There the photo alone decides, by how much brighter the line is than the asphalt and than what lies behind it, by its width (painted lines look 0.32 to 0.52 m wide on
 the photo, kerbs 0.5 to 0.8 m) and by the second network. On 129 pieces of street that were judged by eye this was right on 127.
 
-**The rules decide what is painted, the photo decides where.** `junctions.py` applies the rules for markings (RMS, StVO) to every junction. Lines between lanes end at the stop line, nothing runs through a crossing, a crossing at traffic
-lights has two broken lines, the stop line lies about 1.25 m in front of it. Where exactly they lie is read across the street on the photo (`across.py`). A red strip for bicycles always has broken lines on both sides where it crosses a street. Single
-strokes that no rule explains are left out: a broken line across a street needs a partner beside it and somebody who crosses there. If the photo clearly shows bare asphalt, as in many zones with a speed limit of 30 km/h, it stays bare.
-Zebra crossings are painted where the photo shows stripes, and where the map says so outright. Hatched areas are painted as the photo shows them, but drivers do not yet steer around them.
+**The rules decide what is painted, the photo decides where.** That is `rulebook.py`. Read from the photos alone, 14 to 37 % of the lines in the middle of bigger streets in Heidelberg were missing, because a tree hid them or paint was worn. So every line
+that the German rules for markings (RMS, ERA, StVO) want is painted from one junction to the next, whatever the photo shows. The photo may move a line, choose among the patterns that the rules allow and say where a stroke begins; it cannot take a line
+away. Broken lines consist of whole strokes in one even rhythm, and turn solid in front of a stop line. The price: where a real street has worn off its paint, the game paints it. Free are only small streets and zones with a speed limit of 30 km/h: a
+line in the middle that no rule asks for is painted along the whole street if the photo shows most of it, or not at all.
+
+Lanes for bicycles are as wide as the rules want them, 1.85 m with a solid line and 1.50 m with a broken one, and the photo may change that by 0.2 to 0.3 m. Read from the photos alone they were between 0.65 and over 3 m wide.
+
+**Junctions** (`junctions.py`, `across.py`). Lines end at the stop line, nothing runs through a crossing, a crossing at traffic lights has two broken lines, a zebra crossing whole stripes from kerb to kerb and never at traffic lights or over two lanes that
+lead the same way. Each approach has one stop line, about 1.25 m in front of the crossing, and none in the middle of a junction or where a ramp has a lane of its own. A red strip for bicycles is whole, ends where people cross on foot, and has broken lines
+on both sides. Where fast roads part or meet, the wedge between them gets its slanted bars, as far as the photo shows asphalt.
+
+**Loose lines** (`loose.py`) are what else the photos show: lines that lead through a junction, borders of hatched areas. Their strokes are put together by their rhythm, and led on to the next line, kerb or crossing if that lies straight ahead. Short
+ones that begin and end nowhere are left out, and so are gutters, tram rails that shine in the sun, and what runs askew to every street. Hatched areas are painted, but drivers do not yet steer around them.
 
 **Cycle tracks and lanes.** Munich publishes its own, about half a metre exact; they replace those of the map. Which lanes have a red or pale green surface is measured on the photo, but only on and beside streets, as roofs and tennis courts are red too. Bricks
 give themselves away by their brown, cars by their shine. For Heidelberg the map and the photo have to do: its [geoportal](https://geoweb.heidelberg.de/geoportal/) allows private use only, and its portal for open data had no valid certificate on
@@ -140,6 +148,7 @@ Its weak spot are bright kerbs. The rules catch most of them, since a line of a 
 - Lanes and widths of small streets where neither map nor heights say anything.
 - Phases of traffic lights, and which of two equal streets has right of way when no sign is mapped.
 - Which vehicle serves which trip, see above.
+- Lines that only the rules know: they are right for a street of that kind, but the real one may differ.
 - What stands on squares, in yards and gardens: tables, stalls, playthings come from 292 arrangements that are fitted in by the use of the ground. Only what somebody has mapped stands in its true place: benches, lamps, hydrants,
   bins, shelters, columns, post boxes, bicycle stands and so on.
 - Road works on motorways are missing: their interface names no licence.

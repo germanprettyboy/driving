@@ -28,8 +28,14 @@ def union(shapes, grid=0.005):
         return shapely.union_all([shapely.make_valid(shape).buffer(0) for shape in shapes], grid_size=0.02)
 
 
+# Shapes that remember their grid never stop a step on them. bake.py turns to them for the few packs where the fast way fails.
+CAREFUL = {'on': False}
+
+
 def gather(shapes, grid=0.005):
     """The same four times as fast, for shapes that do not touch along nearly equal edges as the pieces of a street do: they are summed up freely, each heap on its own, and only the sum goes on the grid."""
+    if CAREFUL['on']:
+        return union(shapes, grid)
     shapes = [shape for shape in shapes if shape is not None and not shape.is_empty]
     # A shape that remembers its grid makes every later step on it slow, so it is made to forget.
     return shapely.set_precision(shapely.set_precision(shapely.disjoint_subset_union_all(shapes), grid), 0, mode='pointwise') if shapes else EMPTY
