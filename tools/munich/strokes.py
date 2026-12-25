@@ -225,6 +225,7 @@ def open_road(picture, road):
     lit = light[road & (light > 90)]
     usual = float(np.median(lit)) if len(lit) > 400 else 175.0
     good = road & (light > 0.7 * usual) & (np.abs(red) < 0.13) & (np.abs(yellow) < 0.17) & (green < 0.06) | road & (red > cycle.RED) & (yellow < cycle.BRICK) & (light > 0.5 * usual)
+    good &= ~sharp.blank(picture)
     inner = good[AROUND * FINE:-AROUND * FINE, AROUND * FINE:-AROUND * FINE]
     return np.packbits(inner.reshape(CELL, FINE, CELL, FINE).mean(axis=(1, 3)) > 0.6)
 

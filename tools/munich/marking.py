@@ -1,7 +1,8 @@
 """What is painted on the streets, line by line. strokes.py saw where white strokes lie on the photos; here they become lines with a pattern: solid, or broken with strokes and gaps of a certain length.
 
-Every street says which lines the rules want on it (streets.paint_lines). Where the photo shows the street, only what is really there gets painted, just where it lies. Where a tree, a shadow or a car hides it,
-the line goes on as before and after, and where nothing was seen at all, as the rules want it. Lines that no rule asks for, beside tram tracks, parked cars or hatched areas, are taken from the photo.
+Every street says which lines the rules want on it (streets.paint_lines). Those between lanes and between the directions are read from end to end by their rhythm (rows.py): map and rules say that they run
+through, the photo says where. Of the others, at the edges, only what is really there gets painted where the photo shows the street, just where it lies. Where a tree, a shadow or a car hides it, the line goes on as
+before and after, and where nothing was seen at all, as the rules want it. Lines that no rule asks for, beside tram tracks, parked cars or hatched areas, are taken from the photo.
 
 `python3 marking.py` reads <cache>/network.pickle and <cache>/strokes.pickle and writes <cache>/markings.pickle for bake.py."""
 import math
@@ -25,6 +26,7 @@ import arrows
 import comb
 import cycle
 import kerb
+import rows
 import streets
 import strokes
 import survey
@@ -278,8 +280,21 @@ def joined(lines, photo, edge, name, offset):
     return [item[:6] for item in kept]
 
 
-def street(edge, near, photo):
-    """The paint of one street: what is known about each line that the rules want, lines beyond them, and which strokes are explained by that."""
+def on_rows(edge, rowed, near):
+    """Which strokes lie on the lines that were read from end to end."""
+    s, o = beside(edge['line'], near[:, :4].reshape(-1, 2).astype(float))
+    s, o = s.reshape(-1, 2), o.reshape(-1, 2)
+    on = np.zeros(len(near), dtype=bool)
+    for spans in rowed.values():
+        seen = [span for span in spans if span[2]]
+        if seen:
+            low, high = min(span[0] for span in seen), max(span[1] for span in seen)
+            on |= (np.abs(o - np.interp(s, seen[0][3], seen[0][4])) < 0.4).all(axis=1) & (s.max(axis=1) > low - 1) & (s.min(axis=1) < high + 1)
+    return on
+
+
+def street(edge, near, photo, rowed):
+    """The paint of one street: what is known about each line that the rules want, lines beyond them, and which strokes are explained by that. `rowed` holds the lines that were read from end to end already."""
     if edge['line'].length < 6:
         return {}, [], []
     lines, used, arrow = lines_of(edge, near, photo)
@@ -289,7 +304,9 @@ def street(edge, near, photo):
     groups = defaultdict(list)
     for k, (name, what, offset, sure) in enumerate(rules):
         # The two lines in the middle of wide streets are one on the photo.
-        groups[what, 0 if what == 'mid' else k].append(k)
+        if k not in rowed:
+            groups[what, 0 if what == 'mid' else k].append(k)
+    others = [(span[0], span[1], span[3], span[4]) for spans in rowed.values() for span in spans if span[2]]
     places = [(what, members, float(np.mean([rules[k][2] for k in members]))) for (what, _), members in groups.items()]
     claims = defaultdict(list)
     for k in good:
@@ -334,7 +351,9 @@ def street(edge, near, photo):
         if item.style == 'solid' and (item.span < 8 or item.share < 0.1) or item.style != 'solid' and (item.runs < 3 or item.share < 0.08) or total < 4:
             continue
         # A line right beside another one is its shadow, or the kerb.
-        if any(abs(item.offset - lines[m].offset) < 0.5 and min(item.high, lines[m].high) - max(item.low, lines[m].low) > 0.5 * item.span for m in taken) or outer(k, taken):
+        middle = (item.low + item.high) / 2
+        if any(abs(item.offset - lines[m].offset) < 0.5 and min(item.high, lines[m].high) - max(item.low, lines[m].low) > 0.5 * item.span for m in taken) or outer(k, taken) \
+                or any(begin < middle < end and abs(item.offset - np.interp(middle, places_, offsets_)) < 0.6 for begin, end, places_, offsets_ in others):
             kerbs.append(k)
             continue
         extra.append(({'solid': 'edge'}.get(item.style, item.style), max(item.low, 0), min(item.high, edge['line'].length), *item.course(), max(item.first, 0) if item.style in PATTERNS else max(item.low, 0)))
@@ -625,7 +644,12 @@ def pack(place):
         edge = edges[index]
         own = tree.query(edge['line'], predicate='dwithin', distance=abs(edge['off']) + edge['half'] + 0.4)
         own = own[left[own] & (level[own] == (edge['level'] > 0))]
-        known, extra, used = street(edge, parts[own], W['photo'])
+        rowed = W['rows'].get(int(index), {})
+        if rowed and len(own):
+            explained = on_rows(edge, rowed, parts[own])
+            left[own[explained]] = False
+            own = own[~explained]
+        known, extra, used = street(edge, parts[own], W['photo'], rowed)
         for ids in used:
             left[own[ids]] = False
         if known or extra:
@@ -638,6 +662,29 @@ def pack(place):
     rest = np.flatnonzero(left & ~level & ((points >= corner) & (points < corner + area.PACK)).all(axis=1))
     stops = [np.array(stop) for edge in around for end in (0, 1) if (stop := streets.waiting(edge, end)) is not None]
     return place, lines, loose(parts[rest], Street(around), stops, W['tracks']), zebras
+
+
+def row(chain):
+    """The lines between the lanes of a chain of streets: what to paint, what became of the lines that the rules want, and how long each of them is: (metres, whether it was found)."""
+    painted, known, notes = rows.read(W['edges'], chain)
+    return [(style, level, points.astype(np.float32)) for style, level, points in painted], dict(known), [(sum(W['edges'][k]['line'].length for k in numbers), there) for numbers, _, there, _ in notes]
+
+
+def in_rows():
+    """All lines between lanes, read from end to end: (what to paint, street -> number of the rule -> what became of it)."""
+    edges = W['edges']
+    chains = rows.chains(edges, [int(k) for k in W['which'] if rows.goes(edges[k])])
+    # Those that need the same photos one after the other.
+    where = lambda chain: tuple(np.floor(shapely.get_coordinates(edges[chain[0][0]]['line'])[0] / 400).astype(int).tolist())
+    painted, known, tally = [], {}, Counter()
+    with Pool(int(os.environ.get('WORKERS', 4))) as pool:
+        for more, lines, notes in pool.imap_unordered(row, sorted(chains, key=where), chunksize=16):
+            painted += more
+            known.update(lines)
+            for length, there in notes:
+                tally[{True: 'found', False: 'bare asphalt', None: 'hidden'}[there]] += length / 1000
+    print('lines between lanes, km', {name: round(value, 1) for name, value in tally.items()}, 'in', len(chains), 'chains', flush=True)
+    return painted, known
 
 
 def verdicts(edges, which, free, zebras, photo):
@@ -685,6 +732,8 @@ def main():
     ready(network, found)
     edges, photo = W['edges'], W['photo']
     print('ready', len(W['strokes']), 'strokes', round(time.time() - started), 's', flush=True)
+    painted, W['rows'] = in_rows()
+    print('read from end to end', round(time.time() - started), 's', flush=True)
     places = sorted({tuple(place) for place in np.floor(W['points'] / area.PACK).astype(int).tolist()})
     lines, free, zebras = {}, [], []
     with Pool(int(os.environ.get('WORKERS', 4))) as pool:
@@ -692,6 +741,9 @@ def main():
             lines.update(more)
             free += loose_
             zebras += stripes
+    for index, known in W['rows'].items():
+        others, extra = lines.get(index, ({}, []))
+        lines[index] = ({**others, **known}, extra)
     print('lines', round(time.time() - started), 's', flush=True)
     ground = [edges[k]['axis'].buffer(edges[k]['half'], quad_segs=3) for k in W['which'] if edges[k]['level'] == 0 and edges[k]['rank'] >= 2]
     coloured = {name: [shape for _, _, shapes in found.values() for what, shape in shapes if what == name] for name in ('red', 'green')}
@@ -702,7 +754,7 @@ def main():
     hidden += cycle.lanes(network, photo, paint)
     steps, news = verdicts(edges, W['which'], free, zebras, photo)
     tracks, gone = cycle.tracks(network)
-    result = dict(lines=lines, free=[(style, points.astype(np.float32)) for style, points in free], crossings=steps, zebras=news, red=red + hidden, green=cycle.tidy(coloured['green'], 14, 2.3), tracks=tracks, gone=gone)
+    result = dict(lines=lines, rows=painted, free=[(style, points.astype(np.float32)) for style, points in free], crossings=steps, zebras=news, red=red + hidden, green=cycle.tidy(coloured['green'], 14, 2.3), tracks=tracks, gone=gone)
     with open(os.path.join(CACHE, 'markings.pickle'), 'wb') as file:
         pickle.dump(result, file)
     report(edges, result, tally)
@@ -717,6 +769,10 @@ def report(edges, result, tally):
                 length[style or 'bare'] += high - low
         for style, low, high, *_ in more:
             extra[style] += high - low
+    between = Counter()
+    for style, _, points in result['rows']:
+        between[style] += float(np.hypot(*np.diff(points, axis=0).T).sum())
+    print('km between lanes', {name: round(value / 1000, 1) for name, value in between.most_common()})
     print('km of lines seen', {name: round(value / 1000, 1) for name, value in length.most_common()}, 'and beyond the rules', {name: round(value / 1000, 1) for name, value in extra.most_common()})
     print('loose lines', Counter(style for style, _ in result['free']), 'crossings on foot', Counter(result['crossings'].values()), 'zebras that the map does not know', len(result['zebras']), 'by bicycle', dict(tally))
     print('red', round(sum(shape.area for shape in result['red'])), 'm2 in', len(result['red']), 'green', round(sum(shape.area for shape in result['green'])), 'm2, tracks of the city', round(sum(line.length for line, _ in result['tracks']) / 1000), 'km for', len(result['gone']), 'paths')

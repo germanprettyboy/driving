@@ -20,6 +20,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 import photo
 import survey
@@ -126,6 +127,11 @@ def light_of(cell, source=0):
 _both = {}
 
 
+def blank(picture):
+    """Where a photo shows nothing at all: beyond the border of a state it is white."""
+    return ndimage.maximum_filter(ndimage.minimum_filter(picture.min(axis=2), 11) >= 253, 11)
+
+
 def light_and_yellow(cell, source=0):
     """The light of a square and how yellow it is, or nothing where there is no photo."""
     key = source, cell
@@ -136,7 +142,9 @@ def light_and_yellow(cell, source=0):
         if os.path.exists(path(cell, source)):
             with Image.open(path(cell, source)) as picture:
                 colour = np.asarray(picture.convert('RGB'), dtype=np.float32)[::-1]
-            _both[key] = colour @ np.array((0.299, 0.587, 0.114), dtype=np.float32), (colour[..., 0] + colour[..., 1]) / 2 - colour[..., 2]
+            light = colour @ np.array((0.299, 0.587, 0.114), dtype=np.float32)
+            light[blank(colour)] = np.nan
+            _both[key] = light, (colour[..., 0] + colour[..., 1]) / 2 - colour[..., 2]
     return _both[key]
 
 

@@ -428,7 +428,7 @@ def markings(pack, G, noise, ARROWS):
         end = length if free[1] else length - (edge['stop'][1] if waits[1] else edge['clear'][1] + 0.8)
         first = edge['stop'][0] if waits[0] else start
         # What the photo shows, lies where it was seen.
-        for low, high, style, places, offsets, begin in [span for spans in known.values() for span in spans if span[2]] + [(low, high, style, *rest) for style, low, high, *rest in beyond]:
+        for low, high, style, places, offsets, begin in [span for spans in known.values() for span in spans if span[2] not in (None, 'seen')] + [(low, high, style, *rest) for style, low, high, *rest in beyond]:
             drawn = beside(line, Course(places, offsets), max(begin, 0.0), high)
             if drawn is not None:
                 pack.stroke(style, shapely.simplify(drawn, 0.03), level)
@@ -481,6 +481,10 @@ def markings(pack, G, noise, ARROWS):
             (x, y), angle = spot(line, foot if way == 0 else length - foot, mid + (lane + 0.5) * edge['lane'], backwards=way == 1)
             pack.symbols.append((ARROWS.index(MASKS[mask] + ('_long' if size > 5 else '')), level, x, y, angle))
         crossings(pack, edge, int(index))
+    # The lines between lanes run through from one end of a road to the other, over many streets of the map.
+    for k in pack.near(G['rows_tree']):
+        style, level, line = G['rows'][k]
+        pack.stroke(style, line, level)
     lanes_for_people(pack, G)
 
 

@@ -1,8 +1,8 @@
 """The lines between lanes and between the two directions, from one end of a road to the other. Map and rules say that they are there, the photo says where they lie and which rhythm they have.
 
 People draw a road in many pieces, paint does not stop where one ends. So pieces that go on as each other are read together (comb.py): first the course of the line, which runs along with the road and hardly ever
-bends by itself, then its pattern and the beginning of every stroke. Where a tree hides it or where it is worn off, the rhythm goes on. A line ends where drivers wait, or where the photo shows bare asphalt for
-so long that nobody can believe in it any more."""
+bends by itself, then its pattern and the beginning of every stroke. Where a tree hides it or where it is worn off, the rhythm goes on. Between lanes that go the same way it ends only where drivers wait: there is
+one wherever the map counts more than one lane. A line in the middle also ends where the photo shows bare asphalt for so long that nobody can believe in it any more."""
 import math
 import os
 from collections import defaultdict
@@ -19,12 +19,14 @@ from comb import ALONG, PATTERNS
 
 # Metres from one place to the next where the course of a line is looked for, and to both sides of where the rules want it.
 EVERY, ASIDE, FARTHER = 10.0, 0.7, 1.2
-# What it costs to believe that a line begins or ends on open asphalt: between lanes that go the same way there always is one, a line in the middle may be missing for a while.
+# What it costs to believe that a line is worn off or missing for a while, between lanes that go the same way and in the middle. The first ones are painted there all the same.
 GAP, BREAK = 25.0, 9.0
 # How much has to speak for a line before it is painted, and that much if the rules do not ask for it.
 ENOUGH, PLENTY = 6.0, 16.0
-# Behind the last metres in front of a stop line.
+# Lines become solid in the last metres in front of a stop line.
 STOPPING = 25.0
+# Lines that are twice as wide as others.
+BROAD = ('block_line', 'motorway_block')
 
 
 def goes(edge):
@@ -151,10 +153,16 @@ class Row:
         self.rule = np.array(places), np.array(offsets)
 
     def read(self):
-        """Looks at the photos. Returns whether there is a line at all: True, False, or None if nobody can see it."""
+        """Looks at the photos. Returns whether there is a line at all: True, False, or None if nobody can see it and only the rules know."""
+        middle = all(piece.what == 'mid' for piece in self.pieces)
+        for aside in (FARTHER,) if middle and all(len(piece.rules) == 1 for piece in self.pieces) else (ASIDE, FARTHER):
+            if self.look(middle, aside):
+                return True
+        return False if middle and self.seen > 0.6 and self.within.sum() * ALONG > 12 else None
+
+    def look(self, middle, aside):
+        """Looks for the line so far beside its place. Returns whether there is one."""
         pieces = self.pieces
-        middle = all(piece.what == 'mid' for piece in pieces)
-        aside = FARTHER if middle and all(len(piece.rules) == 1 for piece in pieces) else ASIDE
         aside = min(aside, 0.36 * min(piece.edge['lane'] for piece in pieces) + 0.2)
         away = np.arange(-round(aside / 0.1), round(aside / 0.1) + 1) * 0.1
         steps = np.arange(-round(aside / 0.1) - 6, round(aside / 0.1) + 7) * 0.1
@@ -181,6 +189,7 @@ class Row:
                     bonus[(np.abs(s - edge) < STOPPING) & within] += 0.12
         sure = all(piece.sure for piece in pieces)
         self.model = comb.Paint(names, 3 if middle else 5, BREAK if middle else GAP)
+        self.middle, self.usual = middle, min(names, key=names.get)
         self.at = at
         for turn in (0, 1):
             self.away = course
@@ -190,9 +199,7 @@ class Row:
                 course = self.exact(both, good, steps, course)
         self.seen = float(open_[within].mean()) if within.any() else 0.0
         self.best = float(np.maximum(broken, solid)[:, 6:-6].max())
-        if self.total > (ENOUGH if sure else PLENTY):
-            return True
-        return False if self.seen > 0.6 and within.sum() * ALONG > 12 else None
+        return self.total > (ENOUGH if sure else PLENTY)
 
     def along(self, both, good, steps, course):
         """Every sample at its place across the road: whether it is open to view, and how much speaks for paint."""
@@ -254,6 +261,23 @@ class Row:
                 begins = self.clean([float(self.s[k + n]) - ALONG / 2 - (int(cell[n]) * ALONG if n == 0 else 0) for n in starts], *PATTERNS[name])
             result.append((name, float(self.s[k]) - ALONG / 2, float(self.s[m]) + ALONG / 2, begins))
             k = m + 1
+        return result if self.middle else self.filled(result)
+
+    def filled(self, parts):
+        """The same without holes: where nothing is left of the paint, the strokes go on as before, or as behind."""
+        result = []
+        for k, (name, low, high, begins) in enumerate(parts):
+            if name is None:
+                before, after = result[-1] if result else None, parts[k + 1] if k + 1 < len(parts) else None
+                if before and before[0] in PATTERNS and before[3]:
+                    period = sum(PATTERNS[before[0]])
+                    result[-1] = (before[0], before[1], high, before[3] + list(np.arange(before[3][-1] + period, high, period)))
+                    continue
+                if after and after[0] in PATTERNS and after[3]:
+                    name, begins = after[0], list(np.arange(after[3][0] - sum(PATTERNS[after[0]]), low - PATTERNS[after[0]][0], -sum(PATTERNS[after[0]]))[::-1])
+                else:
+                    name, begins = self.usual, list(np.arange(low + 0.01, high, sum(PATTERNS[self.usual])))
+            result.append((name, low, high, begins))
         return result
 
     def clean(self, begins, dash, gap):
@@ -295,14 +319,14 @@ class Row:
                     begin = mine[k]
                     if begin < a - 0.1 or begin + dash > b + 0.1:
                         # Only a part of this stroke belongs here.
-                        result.append(('part_line' if name == 'block_line' and piece.edge['rank'] >= 8 else 'lane_solid', level, self.points(max(begin, a), min(begin + dash, b))))
+                        result.append(('motorway_edge' if name in BROAD else 'lane_solid', level, self.points(max(begin, a), min(begin + dash, b))))
                         k += 1
                         continue
                     n = k
                     while n + 1 < len(mine) and mine[n + 1] + dash <= b + 0.1 and mine[n + 1] - begin < 100 and abs(mine[n + 1] - begin - (n + 1 - k) * (dash + gap)) < 0.4:
                         n += 1
                     end = begin + (n - k) * (dash + gap) + dash
-                    result.append((style_of(name, piece), level, self.points(max(begin, a), min(end, b))))
+                    result.append((name, level, self.points(max(begin, a), min(end, b))))
                     k = n + 1
         return result
 
@@ -325,11 +349,6 @@ class Row:
         return result
 
 
-def style_of(name, piece):
-    """Lines that turn off a motorway are broad, those in front of a junction are not."""
-    return 'dense_line' if name == 'block_line' and piece.edge['rank'] < 8 else name
-
-
 def joined(cuts):
     """Pieces that touch each other on the same level, as one."""
     result = []
@@ -349,7 +368,7 @@ def pieces_of(low, high, most):
 
 
 def read(edges, chain):
-    """All lines of a chain of streets: (strokes to paint, what the rules need not paint any more, notes for whoever checks this)."""
+    """All lines of a chain of streets: (strokes to paint, what became of each line that the rules want, notes for whoever checks this). Where nobody can see a line, its list is empty and the rules paint it."""
     count = edges[chain[0][0]]['fore'] + edges[chain[0][0]]['back']
     rules = {k: streets.wanted(edges[k]) for k, _ in chain}
     strokes, known, notes = [], defaultdict(dict), []
@@ -368,8 +387,8 @@ def read(edges, chain):
                     strokes += row.strokes()
                     for number, lines in row.known().items():
                         known[number].update(lines)
-                elif there is False:
+                else:
                     for part in run:
-                        known[part.number].update({k: [(0.0, part.length, None, None, None, 0.0)] for k in part.rules})
+                        known[part.number].update({k: [(0.0, part.length, None, None, None, 0.0)] if there is False else [] for k in part.rules})
             run = [piece] if piece is not None and piece.wanted else []
     return strokes, known, notes

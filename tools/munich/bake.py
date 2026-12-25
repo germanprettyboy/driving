@@ -279,6 +279,8 @@ def load():
         network['edges'][index]['crossings'].append((s, 'zebra', 'zebra', False, ''))
     G['loose'] = [(style, shapely.LineString(points)) for style, points in marks['free']]
     G['loose_tree'] = STRtree([line for _, line in G['loose']])
+    G['rows'] = [(style, level, shapely.LineString(points)) for style, level, points in marks['rows'] if len(points) > 1]
+    G['rows_tree'] = STRtree([line for *_, line in G['rows']])
     for name in ('red', 'green'):
         G[name], G[name + '_tree'] = marks[name], STRtree(marks[name])
     G['cycle_tracks'] = marks['tracks']
