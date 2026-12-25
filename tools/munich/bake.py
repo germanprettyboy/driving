@@ -401,6 +401,15 @@ def street_tones(edges):
     return steps[np.abs(np.nan_to_num(value, nan=1.0)[:, None] - steps).argmin(axis=1)]
 
 
+def ballast():
+    """Most gravel lies under the railway, so its colour is the usual one. Quarries and screes are half overgrown."""
+    beds = [rail['line'].buffer(1.2, cap_style='flat') for rail in G['rails'] if rail['level'] == 0 and rail['line'].length > 30]
+    colours = ground.measure(beds, 'ballast', 40, looks=['stone'] * len(beds))
+    seen = colours / neutral()
+    bare = np.isfinite(seen).all(axis=1) & (ground.green_of(seen) < 0.1 * ground.light_of(seen))
+    return dict(gravel=np.median(colours[bare], axis=0)) if bare.sum() > 20 else {}
+
+
 def toned(use):
     """Gives every area its measured colour, and fields the crop that they look like."""
     chosen = [index for index, (_, surface, _) in enumerate(use) if surface in TONED or surface in ('farm', 'vineyard')]
@@ -440,7 +449,7 @@ def toned(use):
         mine = mine[np.isfinite(mine).all(axis=1)]
         if len(mine):
             usual[name] = np.median(mine, axis=0)
-    usual = G['usual'] = {**G['usual'], **usual}
+    usual = G['usual'] = {**G['usual'], **usual, **ballast()}
     print('usual colours', {name: [int(v) for v in colour] for name, colour in usual.items()}, flush=True)
     for (shape, _, order), name, colour in zip(use, kinds, colours):
         if name in ('paving', 'asphalt', 'gravel') and ground.light_of(colour) < 0.62 * ground.light_of(usual[name]) and colour[2] * usual[name][0] > 1.02 * colour[0] * usual[name][2]:
@@ -1889,11 +1898,11 @@ def main():
         places = [place for place in places if place in wanted or 'rest' in sys.argv and not os.path.exists(os.path.join(OUT, f'{place[0] // PACK}_{place[1] // PACK}.bin'))]
     index_file()
     total = 0
-    for done, number in enumerate(workers.run([(bake, (place,)) for place in places]), 1):
-        x, y = places[number]
+    for done, which in enumerate(workers.run([(bake, (place,)) for place in places]), 1):
+        x, y = places[which]
         size = os.path.getsize(os.path.join(OUT, f'{x // PACK}_{y // PACK}.bin'))
         total += size
-        print(done, places[number], size, round(time.time() - started), flush=True)
+        print(done, places[which], size, round(time.time() - started), flush=True)
     print('total', total / 1e6, 'MB')
 
 
