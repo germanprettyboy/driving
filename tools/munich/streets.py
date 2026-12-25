@@ -622,6 +622,11 @@ def lanes_for_people(pack, G):
         if key in seen or edge['rank'] == 0:
             continue
         seen.add(key)
+        striped_by = G['stripes'].get((index, round(float(s), 1)))
+        verdict = G['verdicts'].get((index, round(float(s), 1)))
+        if striped_by is not None:
+            # The photo tells where the stripes lie.
+            s = edge['line'].project(striped_by[1].centroid)
         (x, y), angle = spot(edge['line'], s, 0)
         across = angle + math.pi / 2
         found = None
@@ -638,7 +643,6 @@ def lanes_for_people(pack, G):
                         found, across = paths[k], turn
         painted = 'zebra' if 'zebra' in paint or sort == 'zebra' or sort in ('uncontrolled', 'marked') and paint in ('', 'yes') and edge['speed'] <= 50 else \
             'furt' if sort == 'traffic_signals' and paint != 'no' or paint in ('dashes', 'lines', 'yes', 'dots') or 'dashes' in paint else None
-        verdict = G['verdicts'].get((index, round(float(s), 1)))
         if verdict == 'striped':
             painted = 'zebra'
         elif verdict == 'bare' and 'zebra' not in paint and sort != 'zebra':
@@ -653,8 +657,16 @@ def lanes_for_people(pack, G):
         if painted is None or painted == 'furt' and verdict:
             # The photo shows its lines, which are drawn like all others, or that there are none.
             continue
-        cut = shapely.LineString([(x + c * low, y + n * low), (x + c * high, y + n * high)]).intersection(pack.carriage)
-        for part in shapely.get_parts(cut):
+        reach = ((high if way > 0 else -low) + 0.7 for way in (1, -1))
+        signs = [(x + c * way * far - way * math.cos(angle) * 2.6, y + n * way * far - way * math.sin(angle) * 2.6, angle if way > 0 else angle + math.pi) for way, far in zip((1, -1), reach) if way > 0 or edge['back']]
+        if striped_by is not None:
+            style, shape = striped_by
+            for line in shape.geoms:
+                pack.stroke(style, line, edge['level'])
+            striped.append(shape)
+            pack.stripes += signs
+            continue
+        for part in shapely.get_parts(shapely.LineString([(x + c * low, y + n * low), (x + c * high, y + n * high)]).intersection(pack.carriage)):
             if part.geom_type != 'LineString' or part.length < 2:
                 continue
             if painted == 'zebra':
@@ -662,11 +674,10 @@ def lanes_for_people(pack, G):
                 if any(part.distance(other) < 3.5 and part.interpolate(0.5, normalized=True).distance(other) < 4 for other in striped):
                     continue
                 striped.append(part)
-                pack.stroke('zebra', part, edge['level'])
-                for way in ((1, -1) if edge['back'] else (1,)):
-                    reach = (high if way > 0 else -low) + 0.7
-                    fx, fy = way * math.cos(angle), way * math.sin(angle)
-                    pack.stripes.append((x + c * way * reach - fx * 2.6, y + n * way * reach - fy * 2.6, math.atan2(fy, fx)))
+                # Whole stripes only, as far from one kerb as from the other.
+                spare = (part.length + 0.5) % 1.0
+                pack.stroke('zebra', shapely.ops.substring(part, spare / 2, part.length - spare / 2), edge['level'])
+                pack.stripes += signs
             else:
                 for side in (1, -1):
                     pack.stroke('furt', shapely.offset_curve(part, side * 1.9), edge['level'])

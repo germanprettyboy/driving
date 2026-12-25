@@ -291,6 +291,7 @@ def load():
     G['seen'], G['verdicts'], G['gone'] = marks['lines'], marks['crossings'], set(marks['gone'])
     for index, s in marks['zebras']:
         network['edges'][index]['crossings'].append((s, 'zebra', 'zebra', False, ''))
+    G['stripes'] = marks['stripes']
     G['loose'] = [(style, shapely.LineString(points)) for style, points in marks['free']]
     G['loose_tree'] = STRtree([line for _, line in G['loose']])
     G['rows'] = [(style, level, shapely.LineString(points)) for style, level, points in marks['rows'] if len(points) > 1]

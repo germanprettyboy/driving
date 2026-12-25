@@ -17,6 +17,9 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 import shapely
 import shapely.ops
+from scipy import ndimage
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from shapely import STRtree
 
@@ -34,6 +37,12 @@ PERIODS = {'centre': (3, 6), 'lane': (3, 6), 'motorway_lane': (6, 12), 'rural_la
            'rural_warn': (4, 2), 'junction_line': (3, 3), 'guide': (1.5, 1.5)}
 # Half the depth of the ground that belongs to stripes on which people cross.
 STRIPES = 2.35
+# Zebra crossings: stripes and gaps of this width, so many stripes in a row that nobody can mistake them, or fewer where the map knows that people cross within some metres. Tried on 30 places judged by eye.
+STRIPE, ENOUGH_BARS, FEWER, NEARBY = 0.5, 4, 3, 6.0
+# How much brighter than the gaps beside it a stripe is at least, how much of the light of asphalt in the sun and how much green make a place where nobody can tell.
+BRIGHTER, HIDDEN, LEAVES = 1.05, 0.6, 0.08
+# How far stripes of one crossing may be turned against each other (sine), and from which slope on they stand like stairs, as people cross askew.
+TURNED, STAIRS = 0.24, 0.25
 # What the lines of a crossing explain: strokes that lie in it or so close beside it.
 CLOSE = 0.7
 # Broken lines across a street are believed so close to where people cross or streets meet. So many strokes side by side are bars in any case, fewer if they lean along the street by this (cosine).
@@ -440,12 +449,233 @@ def paired(network, free, lines):
     return [item for k, item in enumerate(free) if k not in lost]
 
 
+def slope(x, y):
+    """The line through points that few of them can spoil: how much y grows with x, and y where x is 0."""
+    i, j = np.triu_indices(len(x), 1)
+    lean = float(np.median((y[j] - y[i]) / (x[j] - x[i])))
+    return lean, float(np.median(y - lean * x))
+
+
+def stripes_at(centre, side, forward, read, low, high):
+    """
+    Finds the stripes of a zebra crossing on the photos. `read` are the places of some of them, in metres beside its middle, `low` and `high` where the kerbs are.
+    Returns how far along the street its middle lies, its slope, the places where stripes can be, and for each of them 1 where one is seen, 0 where there is none and nothing where shade or leaves hide the street.
+    """
+    # Which stripe is which, and how far apart they are, which painters do not take as exactly as the rules do.
+    count = np.concatenate(([0], np.cumsum(np.maximum(np.round(np.diff(read)), 1))))
+    pitch, phase = np.polyfit(count, read, 1) if count[-1] >= 3 else (1.0, float(np.mean(read - count)))
+    if not 0.88 < pitch < 1.12:
+        pitch, phase = 1.0, float(np.mean(read - count))
+    beside, along = np.arange(low - 3.5, high + 3.55, 0.1), np.arange(-9.0, 9.05, 0.1)
+    spots = centre + beside[:, None, None] * side + along[None, :, None] * forward
+    pictures = []
+    for source, plain in enumerate(ASPHALT[CITY]):
+        seen = colours(spots.reshape(-1, 2), source).reshape(len(beside), len(along), 3) / plain
+        if np.isfinite(seen).mean() > 0.9:
+            seen = np.nan_to_num(seen)
+            light, leaves = (ndimage.uniform_filter(one, (3, 5), mode='nearest') for one in (seen.mean(axis=2), 2 * seen[..., 1] - seen[..., 0] - seen[..., 2]))
+            pictures.append((light, leaves))
+
+    def row(picture, places):
+        return ndimage.map_coordinates(picture, np.broadcast_arrays((places[:, None] - beside[0]) / 0.1, np.arange(len(along))[None]), order=1, mode='nearest')
+
+    def contrast(light, places):
+        gaps = (row(light, places - STRIPE) + row(light, places + STRIPE)) / 2
+        return row(light, places) / np.maximum(gaps, 0.02) - 1, gaps
+
+    best = None
+    for light, leaves in pictures:
+        for off in np.arange(-0.3, 0.31, 0.05):
+            value = float(np.clip(ndimage.uniform_filter1d(contrast(light, count * pitch + phase + off)[0], 25, axis=1), -0.2, 0.6).max(axis=1).mean())
+            if best is None or value > best[0]:
+                best = value, off, light, leaves
+    if best is None:
+        return 0.0, 0.0, count * pitch + phase, np.ones(len(read))
+    value, off, light, leaves = best
+    phase += off
+    read = count * pitch + phase
+    # Where each stripe that was read begins and ends.
+    lengths = []
+    for place, line in zip(read, contrast(light, read)[0]):
+        middle = np.where(np.abs(along) < 3, ndimage.uniform_filter1d(line, 25), -1)
+        k = int(middle.argmax())
+        if middle[k] < BRIGHTER - 1:
+            continue
+        on = line > 0.4 * middle[k]
+        # A lid or worn paint does not end a stripe, two metres without paint do.
+        on = ndimage.binary_closing(np.pad(on, 20), np.ones(17))[20:-20]
+        label, _ = ndimage.label(on)
+        if label[k]:
+            inside = np.flatnonzero(label == label[k])
+            lengths.append((place, along[inside[0]], along[inside[-1]]))
+    lengths = np.array([one for one in lengths if 2.2 < one[2] - one[1] < 7.5]).reshape(-1, 3)
+    shift = float(np.median(lengths[:, 1:].mean(axis=1))) if len(lengths) else 0.0
+    lean = 0.0
+    if len(lengths) >= 3:
+        # Both ends of the stripes of a crossing like stairs move on from stripe to stripe. Where leaves hide some of them, only one does.
+        (from_, _), (to, _), (middle, first) = (slope(lengths[:, 0], ends) for ends in (lengths[:, 1], lengths[:, 2], lengths[:, 1:].mean(axis=1)))
+        if min(abs(from_), abs(to)) >= STAIRS and abs(from_ - to) < 0.3 and np.median(np.abs(lengths[:, 1:].mean(axis=1) - first - middle * lengths[:, 0])) < 0.3:
+            shift, lean = first, middle
+    places = np.arange(math.ceil((low - 2 - phase) / pitch), math.floor((high + 2 - phase) / pitch) + 1) * pitch + phase
+    there = np.full(len(places), np.nan)
+    window = np.abs(along - shift - lean * places[:, None]) < 1.3
+    beyond, sure = (places < low + STRIPE / 2 - 0.1) | (places > high - STRIPE / 2 + 0.1), np.abs(places[:, None] - read).min(axis=1) < 0.1
+    for light, leaves in pictures:
+        line, gaps = contrast(light, places)
+        value, usual, green = ((what * window).sum(axis=1) / window.sum(axis=1) for what in (line, gaps, row(leaves, places)))
+        # Stripes of a crossing are all about as white, and beyond the kerb only what nobody can miss is one.
+        least = np.maximum(np.where(beyond, 2, 1) * (BRIGHTER - 1), np.where(beyond, 0.6, 0.35) * np.median(value[sure]) if sure.any() else 0)
+        there = np.fmax(there, np.where(value > least, 1.0, np.where(~beyond & ((usual < HIDDEN) | (green > LEAVES * usual)), np.nan, 0.0)))
+    # What lies beyond the kerb belongs to the crossing only where stripe follows upon stripe.
+    inside = np.flatnonzero(~beyond)
+    if len(inside):
+        for k in range(inside[0] - 1, -1, -1):
+            there[k] = there[k] if there[k + 1] == 1 else 0
+        for k in range(inside[-1] + 1, len(there)):
+            there[k] = there[k] if there[k - 1] == 1 else 0
+    return shift, lean, places, there
+
+
+def rows_of(there):
+    """First and last place of each row of stripes: there may be an island between two of them. A single place without a stripe is a car or a lid."""
+    there = there.copy()
+    for k in range(1, len(there) - 1):
+        if there[k] == 0 and there[k - 1] == 1 and there[k + 1] == 1:
+            there[k] = 1
+    result, start = [], None
+    for k in range(len(there) + 1):
+        if k < len(there) and there[k] != 0:
+            start = k if start is None else start
+        elif start is not None:
+            if (there[start:k] == 1).sum() >= 2:
+                result.append((start, k - 1))
+            start = None
+    return result
+
+
+def zebras(network, marks):
+    """
+    Stripes that were read one by one, some of them crooked, some not at all. The rules leave no choice how they lie: along the street, side by side, all the same, half a metre wide and half a metre apart, from one kerb
+    to the other. The photo tells where the first and the last one lie, as far as nothing hides them. Returns `marks` without those strokes and with these crossings, and {(street, metres): line across the street from
+    the first stripe to the last, or the stripes themselves if they stand like stairs, with the style of these lines}.
+    """
+    edges, free = network['edges'], marks['free']
+    bars = [k for k, (style, points) in enumerate(free) if style == 'bar' and 1.7 < math.dist(points[0], points[-1]) < 7.5]
+    ends = np.array([(free[k][1][0], free[k][1][-1]) for k in bars], dtype=float).reshape(-1, 2, 2)
+    way, middle = ends[:, 1] - ends[:, 0], ends.mean(axis=1)
+    long = np.hypot(*way.T)
+    unit = way / long[:, None]
+    near = cKDTree(middle)
+    a, b = near.query_pairs(2.6, output_type='ndarray').T
+    d = middle[b] - middle[a]
+    turn = np.abs(unit[a][:, 0] * unit[b][:, 1] - unit[a][:, 1] * unit[b][:, 0])
+    apart, along = np.abs(d[:, 0] * unit[a][:, 1] - d[:, 1] * unit[a][:, 0]), np.abs((d * unit[a]).sum(axis=1))
+    good = (turn < TURNED) & (along < 1.4) & (apart > 0.55) & (apart < 2.4)
+    groups, label = connected_components(csr_matrix((np.ones(good.sum()), (a[good], b[good])), shape=(len(bars), len(bars))), directed=False)
+    tree, found = STRtree([edge['line'] for edge in edges]), []
+    for k in np.flatnonzero(np.bincount(label, minlength=groups) >= FEWER):
+        ids = np.flatnonzero(label == k)
+        turns = unit[ids] * np.where((unit[ids] @ unit[ids[np.argmax(long[ids])]]) < 0, -1, 1)[:, None]
+        forward = (turns * long[ids, None]).sum(axis=0)
+        forward /= np.hypot(*forward)
+        side, centre = np.array((-forward[1], forward[0])), middle[ids].mean(axis=0)
+        off = np.sort((middle[ids] - centre) @ side)
+        off = off[np.concatenate(([True], np.diff(off) > 0.4))]
+        gaps = np.diff(off)
+        if len(off) < FEWER or np.mean(np.abs(gaps - np.clip(np.round(gaps), 1, 2)) < 0.22) < 0.6:
+            continue
+        best = None
+        for index in tree.query(shapely.Point(centre), predicate='dwithin', distance=12):
+            edge = edges[index]
+            if edge['level'] != 0 or edge['rank'] < 1 or edge['tunnel']:
+                continue
+            s = edge['line'].project(shapely.Point(centre))
+            (x, y), angle = streets.spot(edge['line'], s, edge['off'])
+            if math.dist((x, y), centre) < edge['half'] and abs(math.sin(angle - math.atan2(forward[1], forward[0]))) < ASKEW and (best is None or edge['rank'] > edges[best[0]]['rank']):
+                best = int(index), float(s)
+        if best is None:
+            continue
+        index, s = best
+        # The rules know no zebra crossing at traffic lights.
+        known = [(abs(at - s), float(at)) for at, sort, _, _, signals in edges[index]['crossings'] if abs(at - s) < NEARBY and sort not in ('traffic_signals', 'island') and signals != 'yes']
+        if not known:
+            # Bars that lean this way and that belong to an area that nobody may drive on.
+            others = np.setdiff1d(near.query_ball_point(centre, 7.0), ids).astype(int)
+            if len(off) < ENOUGH_BARS or (np.abs(unit[others] @ side) > TURNED).sum() >= ENOUGH_BARS:
+                continue
+        found.append((len(off), index, min(known)[1] if known else s, not known, centre, forward, side, ids))
+    crossings, more, stripes, gone, tally = dict(marks['crossings']), list(marks['zebras']), {}, set(), Counter()
+    for _, index, s, is_new, centre, forward, side, ids in sorted(found, key=lambda one: -one[0]):
+        key = index, round(s, 1)
+        if key in stripes:
+            # The other half, beyond an island. Whatever lies in front of the crossing is something else.
+            if stripes[key][1].distance(shapely.Point(centre)) < 1.5:
+                gone.update(ids.tolist())
+            continue
+        if is_new and any(other == index and abs(at - s) < NEARBY for other, at in stripes):
+            continue
+        edge = edges[index]
+        away, ahead = (middle - centre) @ side, (middle - centre) @ forward
+        # All stripes read on this line say where the rest of them lie.
+        own = np.flatnonzero((np.abs(ahead) < 2.5) & (np.abs(away) < 2 * edge['half']) & (np.abs(unit @ side) < TURNED))
+        street = edge['axis'].buffer(edge['half']).union(shapely.multipoints(middle[ids]).buffer(STRIPE / 2))
+        reach = [part for part in shapely.get_parts(shapely.LineString([centre - side * 25, centre + side * 25]).intersection(street)) if part.geom_type == 'LineString' and not part.is_empty]
+        kerbs = (shapely.get_coordinates(min(reach, key=shapely.Point(centre).distance)) - centre) @ side if reach else away[ids]
+        # Both halves of a crossing with an island were painted on their own, so their stripes do not always go together.
+        order = np.sort(away[ids])
+        gaps = np.diff(order)
+        cuts = np.flatnonzero((gaps > 0.6) & ((np.abs(gaps - np.round(gaps)) > 0.28) | (gaps > 2.6)))
+        borders = np.concatenate(([-99.0], (order[cuts] + order[cuts + 1]) / 2, [99.0]))
+        shapes, style = [], 'zebra'
+        for start, stop in zip(borders[:-1], borders[1:]):
+            read = order[(order > start) & (order < stop)]
+            if len(read) < 2:
+                continue
+            shift, lean, places, there = stripes_at(centre, side, forward, read, min(max(kerbs.min(), start), read[0] - STRIPE / 2), max(min(kerbs.max(), stop), read[-1] + STRIPE / 2))
+            there[(places < start + STRIPE / 2) | (places > stop - STRIPE / 2)] = 0
+            for low, high in rows_of(there):
+                if lean:
+                    style = 'bar'
+                shapes.append((shift, lean, (places[low] + places[high]) / 2, high - low))
+        if not shapes:
+            tally['not to be seen'] += 1
+            continue
+        tally['in several rows'] += len(shapes) > 1
+        tally['like stairs'] += style == 'bar'
+        lines = []
+        for shift, lean, middle_, more_ in shapes:
+            def spot(o, f=0.0):
+                return centre + side * o + forward * (shift + lean * o + f)
+            if style == 'bar':
+                lines += [[spot(o, -2), spot(o, 2)] for o in middle_ + np.arange(more_ + 1) - more_ / 2]
+            else:
+                lines.append([spot(middle_ - more_ / 2 - STRIPE / 2), spot(middle_ + more_ / 2 + STRIPE / 2)])
+        stripes[key] = style, shapely.MultiLineString(lines)
+        gone.update(own.tolist())
+        if is_new:
+            more.append((index, s))
+        else:
+            crossings[key] = 'striped'
+    lost = {bars[k] for k in gone}
+    print(len(stripes), 'zebra crossings made whole from', len(lost), 'single stripes,', len(more) - len(marks['zebras']), 'of them unknown to the map,', dict(tally), flush=True)
+    return {**marks, 'free': [one for k, one in enumerate(free) if k not in lost], 'crossings': crossings, 'zebras': more}, stripes
+
+
 def junctions(network, marks):
+    marks, stripes = zebras(network, marks)
     edges, net = network['edges'], rows.net(network)
     found = across.read(net, marks['crossings'])
     verdicts, zones, lines, waits, stops = dict(marks['crossings']), [], [], [], {}
     tally = Counter()
+    # The ground of stripes, on which nothing else is painted.
+    striped = [(shape.buffer(STRIPES, cap_style='flat').union(shape.buffer(0.8, cap_style='square')) if style == 'zebra' else shape.buffer(0.6, cap_style='square')).convex_hull for style, shape in stripes.values()]
+    striped_tree = STRtree(striped)
     for (index, s), (what, broken, thick) in found.items():
+        if broken and len(striped_tree.query(shapely.MultiLineString([np.asarray(line, float) for line in broken]), predicate='intersects')):
+            # Stripes or broken lines, but never both.
+            tally['striped instead'] += 1
+            verdicts[index, s] = 'seen'
+            continue
         tally[what] += 1
         verdicts[index, s] = 'bare' if what == 'bare' else 'seen'
         if not broken:
@@ -467,9 +697,12 @@ def junctions(network, marks):
     for k, edge in enumerate(edges):
         if edge['level'] == 0 and edge['rank'] >= 1:
             for s, sort, paint, *_ in edge['crossings']:
-                if verdicts.get((k, round(float(s), 1))) == 'striped' or 'zebra' in paint or sort == 'zebra':
+                if (k, round(float(s), 1)) not in stripes and (verdicts.get((k, round(float(s), 1))) == 'striped' or 'zebra' in paint or sort == 'zebra'):
                     zones.append(streets.ribbon(edge['line'], edge['off'] - edge['half'], edge['off'] + edge['half'], max(s - STRIPES, 0), min(s + STRIPES, edge['line'].length)))
+    zones += striped
     for index, s in marks['zebras']:
+        if (index, round(s, 1)) in stripes:
+            continue
         edge = edges[index]
         zones.append(streets.ribbon(edge['line'], edge['off'] - edge['half'], edge['off'] + edge['half'], max(s - STRIPES, 0), min(s + STRIPES, edge['line'].length)))
     zones = [zone for zone in zones if not zone.is_empty and zone.area > 1]
@@ -610,7 +843,7 @@ def junctions(network, marks):
         if any(taken.geometries[k].intersection(line).length > 0.6 * line.length for k in taken.query(middle, predicate='intersects')) or len(mouth_tree.query(middle, predicate='dwithin', distance=0.4)) and style != 'bar':
             lost[style] += 1
             continue
-        holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')] if style != 'furt' else []
+        holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')] if style != 'furt' else [striped[k] for k in striped_tree.query(line, predicate='intersects')]
         free += [(name, shapely.get_coordinates(part).astype(np.float32)) for name, part in (cut(style, line, shapely.union_all(holes)) if holes else [(style, line)])]
     print('single strokes that crossings explain', dict(lost), flush=True)
     free = beside_red(free, marks['red'])
@@ -620,7 +853,7 @@ def junctions(network, marks):
         lines += [(style, part) for part in (shapely.get_parts(line.difference(shapely.union_all(holes))) if holes else [line]) if part.geom_type == 'LineString' and part.length > 0.8]
     free += [(style, shapely.get_coordinates(line).astype(np.float32)) for style, line in lines]
 
-    return dict(rows=kept, free=free, crossings=verdicts, red=shapes, zones=zones, stops=stops)
+    return dict(rows=kept, free=free, crossings=verdicts, red=shapes, zones=zones, stops=stops, zebras=marks['zebras'], stripes=stripes)
 
 
 def beside_red(free, red):
