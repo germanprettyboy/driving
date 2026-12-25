@@ -2871,6 +2871,18 @@
      "point": true
     },
     {
+     "id": 230,
+     "name": "",
+     "type": "rickshaw",
+     "x": 2776,
+     "y": 2184,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
      "id": 231,
      "name": "",
      "type": "quad_bike_black",

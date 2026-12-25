@@ -3,25 +3,20 @@ import type { Arm, GameMap, Junction, Road } from '../map/types.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { Point } from '../physics/polygon.ts';
 
-/** What drivers need to know of a road. */
-export type Way = Pick<Road, 'path' | 'section' | 'oneway' | 'speed' | 'flares'> & { spec: Pick<Road['spec'], 'shared'> };
-
 /** Somewhere on a street, with the direction in which one drives: 1 along the line of the road, -1 against it. */
-export interface Spot<R extends Way = Way> {
-  road: R;
+export interface Spot {
+  road: Road;
   s: number;
   direction: 1 | -1;
 }
 
 /** The line in front of a junction. */
 export interface Gate {
-  junction: Point;
+  junction: Junction;
   /** What the signs there say. */
   control: Arm['control'];
   /** Set once a driver has stopped and looked. */
   passed: boolean;
-  /** Whether the lights are red; missing where there are none. */
-  red?: () => boolean;
 }
 
 export interface StreetPoint extends Point {
@@ -32,7 +27,7 @@ export interface StreetPoint extends Point {
 }
 
 /** Picks one of several ways out of a junction. `turn` is 0 for straight on, positive to the right, in radians. */
-export type Choice = <T extends { turn: number }>(options: readonly T[]) => T;
+export type Choice = (options: readonly { arm: Arm; turn: number }[]) => { arm: Arm; turn: number };
 
 export const STRAIGHT_ON: Choice = (options) => options.reduce((a, b) => (Math.abs(b.turn) < Math.abs(a.turn) ? b : a));
 
@@ -52,55 +47,7 @@ function turnBetween(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
-/**
- * Moves a way that follows streets into the lane that belongs to its direction. Parts off the street stay as they are.
- * `caution` is the speed in m/s in front of junctions where others have right of way, `junctionAt` tells whether a place lies in one.
- */
-export function moveIntoLanes<R extends Way>(
-  from: Point, way: readonly Point[], caution: number, streets: { at: (x: number, y: number, vx: number, vy: number, beside: number) => (Spot<R> & { offset: number }) | null; lane: (spot: Spot, hurry: boolean) => number },
-  junctionAt: (spot: Spot<R>) => { yields: boolean } | null,
-): (Point & { pace?: number })[] {
-  const moved: (Point & { pace?: number })[] = [];
-  let inside = false;
-  let a = from;
-  way.forEach((b, i) => {
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    const [dx, dy] = [(b.x - a.x) / length, (b.y - a.y) / length];
-    const parts = Math.max(Math.round(length / LANE_STEP), 1);
-    for (let k = 1; k <= parts && length > 1; k++) {
-      const [x, y] = [a.x + (dx * length * k) / parts, a.y + (dy * length * k) / parts];
-      const last = i === way.length - 1 && k === parts;
-      const spot = last ? null : streets.at(x, y, dx * 100, dy * 100, 0);
-      if (!spot) {
-        moved.push({ x, y });
-        continue;
-      }
-      const { road, s, direction, offset } = spot;
-      const along = road.path.at(s);
-      const crossing = Math.abs(along.dx * dx + along.dy * dy) < 0.8;
-      // Between two carriageways there is no way to the right lane.
-      const wrongSide = road.section.medianHalf > 0 && offset * direction < 0;
-      const arm = junctionAt(spot);
-      if (arm) {
-        const before = moved.at(-1);
-        if (!inside && before && arm.yields) before.pace = caution;
-        inside = true;
-        continue;
-      }
-      inside = false;
-      moved.push(crossing || wrongSide ? { x, y } : besideLane(road, s, streets.lane({ road, s, direction }, true)));
-    }
-    a = b;
-  });
-  return moved;
-}
-
-/** Streets for those who follow them instead of cutting across. */
-export interface StreetGuide extends Pick<Streets, 'spots' | 'walk' | 'lane' | 'inLane' | 'toJunction'> {
-  at(x: number, y: number, vx: number, vy: number, beside?: number): (Spot & { offset: number }) | null;
-}
-
-/** The streets of a map that was loaded at once. */
+/** The streets of a map, for those who follow them instead of cutting across. */
 export class Streets {
   private readonly roads: ReadonlyMap<number, Road>;
   private readonly stops = new Map<number, { s: number; junction: Junction }[]>();
@@ -109,7 +56,7 @@ export class Streets {
   private readonly ramps = new Map<number, { main: number; side: 1 | -1; kind: 'exit' | 'entry' }>();
   private readonly cells = new Map<number, { road: Road; s: number }[]>();
   /** Every so many metres of every street that cars use. */
-  readonly spots: readonly { road: Way; s: number; x: number; y: number }[];
+  readonly spots: readonly { road: Road; s: number; x: number; y: number }[];
 
   constructor({ roads, junctions, ramps, markings }: GameMap) {
     this.painted = markings.stops;
@@ -138,7 +85,7 @@ export class Streets {
   }
 
   /** The street at a place, or null off the road. `beside` is how far one may be from the kerb. */
-  at(x: number, y: number, vx: number, vy: number, beside = 2 * M): (Spot<Road> & { offset: number }) | null {
+  at(x: number, y: number, vx: number, vy: number, beside = 2 * M): (Spot & { offset: number }) | null {
     const seen = new Set<Road>();
     let best: { road: Road; s: number; offset: number } | null = null;
     let least = Infinity;
@@ -169,7 +116,7 @@ export class Streets {
   walk(start: Spot, distance: number, choose: Choice, offset?: (spot: Spot) => number): StreetPoint[] {
     const beside = offset ?? ((spot) => this.lane(spot));
     const points: StreetPoint[] = [];
-    let { road, s, direction } = start as Spot<Road>;
+    let { road, s, direction } = start;
     let gone = 0;
     let left: Junction | null = null;
     /** Rest of the junction behind, where nobody has a lane. */
@@ -185,7 +132,7 @@ export class Streets {
         s = road.path.fit(s + direction * stride);
         gone += stride;
         if (toEdge > 0.01) {
-          const spot: Spot<Road> = { road, s, direction };
+          const spot: Spot = { road, s, direction };
           const point: StreetPoint = { ...besideLane(road, s, beside(spot)), gone, spot };
           if (stop && arrival && toLine > 0.01 && stride > toLine - 0.01) point.gate = { junction: stop.junction, control: this.rightOfWay(arrival), passed: false };
           points.push(point);
@@ -216,12 +163,44 @@ export class Streets {
     return lanes.length > 0 ? lanes[hurry ? 0 : lanes.length - 1].offset : 0;
   }
 
-  /** See `moveIntoLanes`. */
+  /**
+   * Moves a way that follows streets into the lane that belongs to its direction. Parts off the street stay as they are.
+   * `caution` is the speed in m/s in front of junctions where others have right of way.
+   */
   inLane(from: Point, way: readonly Point[], caution: number): (Point & { pace?: number })[] {
-    return moveIntoLanes(from, way, caution, this, ({ road, s, direction }) => {
-      const arm = this.armAt(road, s, direction);
-      return arm && { yields: ['give_way', 'stop', 'none'].includes(this.rightOfWay(arm)) };
+    const moved: (Point & { pace?: number })[] = [];
+    let inside = false;
+    let a = from;
+    way.forEach((b, i) => {
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      const [dx, dy] = [(b.x - a.x) / length, (b.y - a.y) / length];
+      const parts = Math.max(Math.round(length / LANE_STEP), 1);
+      for (let k = 1; k <= parts && length > 1; k++) {
+        const [x, y] = [a.x + (dx * length * k) / parts, a.y + (dy * length * k) / parts];
+        const last = i === way.length - 1 && k === parts;
+        const spot = last ? null : this.at(x, y, dx * 100, dy * 100, 0);
+        if (!spot) {
+          moved.push({ x, y });
+          continue;
+        }
+        const { road, s, direction, offset } = spot;
+        const along = road.path.at(s);
+        const crossing = Math.abs(along.dx * dx + along.dy * dy) < 0.8;
+        // Between two carriageways there is no way to the right lane.
+        const wrongSide = road.section.medianHalf > 0 && offset * direction < 0;
+        const arm = this.armAt(road, s, direction);
+        if (arm) {
+          const before = moved.at(-1);
+          if (!inside && before && ['give_way', 'stop', 'none'].includes(this.rightOfWay(arm))) before.pace = caution;
+          inside = true;
+          continue;
+        }
+        inside = false;
+        moved.push(crossing || wrongSide ? { x, y } : besideLane(road, s, this.lane({ road, s, direction }, true)));
+      }
+      a = b;
     });
+    return moved;
   }
 
   /** The arm of a junction on which one arrives or leaves at this place, null between junctions. */
@@ -250,8 +229,8 @@ export class Streets {
   }
 
   /** Distance along the street to the nearest junction, in either direction. */
-  toJunction(road: Way, s: number): number {
-    return Math.min(...(this.stops.get((road as Road).id) ?? []).map((stop) => Math.abs(stop.s - s)), Infinity);
+  toJunction(road: Road, s: number): number {
+    return Math.min(...(this.stops.get(road.id) ?? []).map((stop) => Math.abs(stop.s - s)), Infinity);
   }
 
   private nextStop(road: Road, s: number, direction: 1 | -1, left: Junction | null): { junction: Junction; away: number } | null {
@@ -266,7 +245,7 @@ export class Streets {
   }
 
   /** Ways out of a junction that one may take, except back. */
-  private exits(junction: Junction, from: Spot<Road>): Arm[] {
+  private exits(junction: Junction, from: Spot): Arm[] {
     return junction.arms.filter((arm) => {
       const road = this.roads.get(arm.road);
       if (!road || (arm.road === from.road.id && arm.direction !== from.direction)) return false;

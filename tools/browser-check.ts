@@ -1,15 +1,14 @@
 // Plays the built game for a few seconds without a window and checks that it reacts.
 // Usage: npm run build && npm run test:browser [-- webkit]
 import { readdirSync } from 'node:fs';
-import { webkit, type Page } from 'playwright';
+import { chromium, webkit, type Page } from 'playwright';
 import { preview } from 'vite';
-import { launchChrome } from './chrome.ts';
 import { decodePng } from './png.ts';
 
 const useWebkit = process.argv[2] === 'webkit';
 const port = useWebkit ? 5197 : 5196;
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'error' });
-const browser = useWebkit ? await webkit.launch() : await launchChrome();
+const browser = useWebkit ? await webkit.launch() : await chromium.launch({ channel: 'chrome' });
 let failed = 0;
 
 function expect(what: string, ok: boolean): void {
@@ -61,10 +60,9 @@ try {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    // Drawing in software grumbles about the pictures that this check takes.
-    if ((message.type() === 'error' || message.type() === 'warning') && !message.text().includes('GPU stall due to ReadPixels')) errors.push(message.text());
+    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
   });
-  await page.goto(`http://localhost:${port}/?map=hopfenstadt`);
+  await page.goto(`http://localhost:${port}/`);
   await page.waitForFunction(() => window.game?.mode !== undefined, null, { timeout: 15000 });
   await frames(page, 3);
   expect('starts on the title screen', (await mode(page)) === 'title');
@@ -282,110 +280,6 @@ try {
   for (const style of await roofs()) shown.add(style);
   const known = readdirSync('assets/roofs').filter((file) => file.endsWith('.png')).length;
   expect(`every finished roof stands in the road yard or the roof yard (${shown.size} of ${known})`, shown.size === known);
-
-  // The big city, which loads while one drives.
-  await page.goto(`http://localhost:${port}/`);
-  await page.waitForFunction(() => window.game?.mode !== undefined, null, { timeout: 30000 });
-  await press(page, 'Enter');
-  const city = (): Promise<{ ready: boolean; drawn: boolean; tiles: number; cars: number; moving: number; trams: number; inside: boolean }> => page.evaluate(() => {
-    const { world, renderer } = window.game ?? {};
-    if (!world?.map.city || !renderer?.city) throw new Error('No city');
-    const { body } = world.player;
-    const { x, y } = renderer.camera;
-    const motorists = world.traffic?.motorists ?? [];
-    return {
-      ready: world.map.city.isReady(body.x, body.y), drawn: renderer.city.isComplete(x - 640, y - 360, x + 640, y + 360), tiles: world.map.city.ground.tiles.size,
-      cars: motorists.length, moving: motorists.filter(({ speed }) => speed > 2).length, trams: world.trams?.trams.length ?? 0, inside: renderer.city.inside,
-    };
-  });
-  const place = (x: number, y: number): Promise<void> => page.evaluate(([px, py]) => {
-    const game = window.game;
-    if (!game) return;
-    const { body } = game.world.player;
-    Object.assign(body, { x: px, y: py, previousX: px, previousY: py, vx: 0, vy: 0, spin: 0, up: false, span: false, under: false });
-    game.renderer.camera.jumpTo(body);
-  }, [x, y]);
-  expect('the big city opens and is drawn', (await city()).ready && await soon(page, async () => (await city()).drawn));
-  const parked = await car(page);
-  expect('one can drive there', await hold(page, ['KeyW'], async () => { const { x, y } = await car(page); return Math.hypot(x - parked.x, y - parked.y) > 60; }));
-  expect('other people drive around', await soon(page, async () => (await city()).moving >= 5));
-  await place(343571, 259174);
-  expect('a place five kilometres away loads', await soon(page, async () => (await city()).ready) && await soon(page, async () => (await city()).drawn));
-  expect('trams come by there', await soon(page, async () => (await city()).trams > 0));
-  const { tiles } = await city();
-  expect(`tiles left behind are dropped (${tiles} kept)`, tiles < 30);
-
-  // Night, looks and the small map.
-  const brightness = async (): Promise<number> => {
-    const picture = `data:image/png;base64,${(await page.screenshot()).toString('base64')}`;
-    return page.evaluate(async (source) => {
-      const image = new Image();
-      image.src = source;
-      await image.decode();
-      const canvas = new OffscreenCanvas(64, 36);
-      const pen = canvas.getContext('2d');
-      if (!pen) throw new Error('No canvas');
-      pen.drawImage(image, 0, 0, 64, 36);
-      // The middle, without HUD.
-      const { data } = pen.getImageData(16, 6, 32, 24);
-      return data.reduce((sum, value, i) => (i % 4 === 3 ? sum : sum + value), 0) / (data.length * 0.75);
-    }, picture);
-  };
-  const clock = async (hour: number): Promise<void> => {
-    await page.evaluate((to) => {
-      const { day } = window.game ?? {};
-      if (day) [day.time, day.weather, day.hour] = ['passing', 'dry', to];
-    }, hour);
-    await page.waitForTimeout(600);
-  };
-  await clock(13);
-  const noon = await brightness();
-  await clock(23);
-  const night = await brightness();
-  expect(`night is darker than noon, but not black (${Math.round(noon)} and ${Math.round(night)})`, night < noon * 0.65 && night > 6);
-  await press(page, 'KeyH');
-  expect('H sets the time of day', await soon(page, () => page.evaluate(() => window.game?.day.time === 'morning' && Math.abs(window.game.day.hour - 6.9) < 0.01)));
-  const seen = await page.evaluate(() => window.game?.renderer.look);
-  await press(page, 'KeyB');
-  expect('B changes the look', (await page.evaluate(() => window.game?.renderer.look)) !== seen);
-  const small = (): Promise<boolean | undefined> => page.evaluate(() => window.game?.minimap.root.visible);
-  const wasSmall = await small();
-  await press(page, 'KeyV');
-  expect('V folds the small map away', wasSmall === true && await soon(page, async () => (await small()) === false));
-  await press(page, 'KeyV');
-
-  // The map: zoom, a marker, a start picked on it, god mode, and the other city.
-  const look = (): Promise<{ metres: number; marked: boolean; god: boolean; x: number; y: number }> => page.evaluate(() => {
-    if (!window.game) throw new Error('No game');
-    const { chart, world } = window.game;
-    return { metres: chart.metres, marked: window.game.marker !== null, god: world.driver.invincible, x: world.player.body.x, y: world.player.body.y };
-  });
-  await press(page, 'KeyG');
-  expect('G makes the driver invincible', (await look()).god);
-  await press(page, 'KeyG');
-  await press(page, 'KeyM');
-  expect('M opens the map', (await mode(page)) === 'map');
-  const { metres, x: fromX, y: fromY } = await look();
-  await page.mouse.move(640, 360);
-  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 200);
-  expect('the wheel zooms out', await soon(page, async () => (await look()).metres > metres * 1.5));
-  await page.mouse.click(900, 250);
-  await page.getByRole('button', { name: 'Set marker' }).click();
-  expect('a marker can be set', (await look()).marked);
-  await press(page, 'KeyM');
-  expect('there is a way to the marker', await soon(page, () => page.evaluate(() => (window.game?.guide?.route?.length ?? 0) > 2000)));
-  await press(page, 'KeyM');
-  await page.mouse.click(400, 420);
-  await page.getByRole('button', { name: 'Drive from here' }).click();
-  expect('a click on the map puts the player there', await soon(page, async () => {
-    const { x, y } = await look();
-    return Math.hypot(x - fromX, y - fromY) > 2000 && (await city()).ready;
-  }));
-  await page.goto(`http://localhost:${port}/?map=heidelberg`);
-  await page.waitForFunction(() => window.game?.mode !== undefined, null, { timeout: 30000 });
-  await press(page, 'Enter');
-  expect('the second city opens and is drawn', (await city()).ready && await soon(page, async () => (await city()).drawn));
-
   expect('no errors or warnings in the console', errors.length === 0);
   for (const error of errors) console.log(`     ${error}`);
 } finally {

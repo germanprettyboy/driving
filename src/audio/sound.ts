@@ -4,7 +4,6 @@ import type { World } from '../sim/world.ts';
 import { engineVoice } from './engine-voice.ts';
 import { Rig } from './rig.ts';
 import { rotorVolume, sirenVoices } from './sirens.ts';
-import { heardAt, murmur, trainVoice, tramVoice } from './street-sounds.ts';
 
 const MASTER_VOLUME = 0.5;
 /** Crashes further away than this are silent, in px. */
@@ -24,8 +23,6 @@ export class Sound {
     };
     target.addEventListener('keydown', unlock);
     target.addEventListener('pointerdown', unlock);
-    // For a finger only lifting it counts as a wish of the player.
-    target.addEventListener('pointerup', unlock);
   }
 
   get muted(): boolean {
@@ -42,7 +39,7 @@ export class Sound {
     this.rig?.jumpTo(value || this.quiet ? 0 : MASTER_VOLUME);
   }
 
-  update(world: World, running: boolean, rain = 0): void {
+  update(world: World, running: boolean): void {
     const { rig } = this;
     if (!rig) return;
     if (!running) {
@@ -61,19 +58,8 @@ export class Sound {
     this.shifts = player.shifts;
     rig.setSirens(sirenVoices(world));
     rig.setRotor(rotorVolume(world));
-    rig.setTram(tramVoice(world));
-    rig.setTrain(trainVoice(world));
-    const around = murmur(world);
-    rig.setMurmur(around.volume, around.speed);
-    rig.setRain(rain);
     for (const event of world.events) {
       if (event.type === 'puncture') rig.burst();
-      if (event.type === 'horn' || event.type === 'bell' || event.type === 'whistle') {
-        const heard = heardAt(world, event.x, event.y, event.type === 'whistle' ? 450 : 75);
-        if (heard && event.type === 'horn') rig.horn(heard.near, heard.side, event.voice);
-        else if (heard && event.type === 'whistle') rig.whistle(heard.near, heard.side);
-        else if (heard) rig.bell(heard.near, heard.side);
-      }
       if (event.type !== 'crash') continue;
       const { x, y, force, involvesPlayer } = event;
       const near = involvesPlayer ? 1 : 1 - Math.hypot(x - body.x, y - body.y) / EARSHOT;

@@ -1,6 +1,5 @@
 import { clamp } from '../core/math.ts';
 import type { EngineVoice } from './engine-voice.ts';
-import type { TrainVoice, TramVoice } from './street-sounds.ts';
 import { SIREN_VOICES, type SirenVoice } from './sirens.ts';
 
 /** Distance between the ribs of an edge line, in px. */
@@ -30,18 +29,6 @@ export class Rig {
   private readonly rumbleVolume: GainNode;
   private readonly sirens: { horn: OscillatorNode; reed: OscillatorNode; tone: BiquadFilterNode; volume: GainNode; side: StereoPannerNode }[];
   private readonly rotorVolume: GainNode;
-  private readonly hum: OscillatorNode;
-  private readonly humVolume: GainNode;
-  private readonly squealTone: BiquadFilterNode;
-  private readonly squealVolume: GainNode;
-  private readonly tramSide: StereoPannerNode;
-  private readonly roarTone: BiquadFilterNode;
-  private readonly roarVolume: GainNode;
-  private readonly roarBeat: OscillatorNode;
-  private readonly roarSide: StereoPannerNode;
-  private readonly murmurTone: BiquadFilterNode;
-  private readonly murmurVolume: GainNode;
-  private readonly rainVolume: GainNode;
   private readonly noise: AudioBuffer;
   private lastCrash = 0;
 
@@ -93,33 +80,6 @@ export class Rig {
       return { horn, reed, tone, volume, side };
     });
 
-    // A tram: the hum of its motors, and flanges that sing in bends.
-    this.tramSide = context.createStereoPanner();
-    this.tramSide.connect(this.master);
-    const humTone = this.filter('lowpass', 2);
-    humTone.frequency.value = 520;
-    this.hum = this.oscillator('sawtooth', humTone);
-    this.humVolume = this.gain(0);
-    humTone.connect(this.humVolume).connect(this.tramSide);
-    this.squealTone = this.filter('bandpass', 26);
-    this.squealTone.frequency.value = 2350;
-    this.squealVolume = this.loopNoise(this.squealTone, this.tramSide);
-    // A train: the roar of its wheels, which swells with every joint of the rails.
-    this.roarSide = context.createStereoPanner();
-    this.roarSide.connect(this.master);
-    const swell = this.gain(0.72);
-    swell.connect(this.roarSide);
-    const thump = this.gain(0.28);
-    this.roarBeat = this.oscillator('sawtooth', thump);
-    thump.connect(swell.gain);
-    this.roarTone = this.filter('lowpass', 1.1);
-    this.roarVolume = this.loopNoise(this.roarTone, swell);
-    this.murmurTone = this.filter('lowpass', 0.7);
-    this.murmurVolume = this.loopNoise(this.murmurTone);
-    const rain = this.filter('bandpass', 0.35);
-    rain.frequency.value = 2600;
-    this.rainVolume = this.loopNoise(rain);
-
     // Blades chop the noise of the turbine.
     const wash = this.filter('lowpass', 0.8);
     wash.frequency.value = 340;
@@ -148,7 +108,7 @@ export class Rig {
 
   silence(): void {
     const loops = [this.engineVolume, this.motorVolume, this.breathVolume, this.screechVolume, this.roadVolume, this.windVolume, this.rumbleVolume,
-      this.rotorVolume, this.humVolume, this.squealVolume, this.roarVolume, this.murmurVolume, this.rainVolume, ...this.sirens.map(({ volume }) => volume)];
+      this.rotorVolume, ...this.sirens.map(({ volume }) => volume)];
     for (const { gain } of loops) this.glide(gain, 0, 0.04);
   }
 
@@ -199,107 +159,6 @@ export class Rig {
 
   setRotor(volume: number): void {
     this.glide(this.rotorVolume.gain, volume * 0.9, 0.1);
-  }
-
-  setTram(voice: TramVoice | null): void {
-    this.glide(this.humVolume.gain, voice?.volume ?? 0, 0.1);
-    this.glide(this.squealVolume.gain, (voice?.squeal ?? 0) * 9, 0.12);
-    if (!voice) return;
-    this.glide(this.hum.frequency, voice.hum, 0.08);
-    this.glide(this.squealTone.frequency, 2150 + voice.hum * 1.1, 0.2);
-    this.glide(this.tramSide.pan, voice.side, 0.1);
-  }
-
-  setTrain(voice: TrainVoice | null): void {
-    this.glide(this.roarVolume.gain, voice?.volume ?? 0, 0.12);
-    if (!voice) return;
-    this.glide(this.roarTone.frequency, 170 + voice.pace * 1500 * (0.35 + voice.volume), 0.15);
-    this.glide(this.roarBeat.frequency, voice.beat, 0.2);
-    this.glide(this.roarSide.pan, voice.side, 0.15);
-  }
-
-  /** Other people's cars. */
-  setMurmur(volume: number, speed: number): void {
-    this.glide(this.murmurVolume.gain, volume, 0.12);
-    this.glide(this.murmurTone.frequency, 210 + speed * 26, 0.15);
-  }
-
-  /** 1 in the heaviest rain. */
-  setRain(rain: number): void {
-    this.glide(this.rainVolume.gain, rain * 0.075, 0.4);
-  }
-
-  /** Two notes at once, a little different for every car. */
-  horn(near: number, side: number, voice: number): void {
-    const now = this.context.currentTime;
-    const length = 0.22 + ((voice * 13) % 5) * 0.09;
-    const volume = this.context.createGain();
-    volume.gain.setValueAtTime(0.0001, now);
-    volume.gain.linearRampToValueAtTime(near * 0.13, now + 0.015);
-    volume.gain.setValueAtTime(near * 0.13, now + length);
-    volume.gain.linearRampToValueAtTime(0.0001, now + length + 0.05);
-    const tone = this.filter('lowpass', 1);
-    tone.frequency.value = 900 + near * 2200;
-    const pan = this.context.createStereoPanner();
-    pan.pan.value = side;
-    const base = 330 + ((voice * 29) % 9) * 14;
-    for (const pitch of [base, base * 1.26]) {
-      const reed = this.context.createOscillator();
-      reed.type = 'square';
-      reed.frequency.value = pitch;
-      reed.connect(tone);
-      reed.start(now);
-      reed.stop(now + length + 0.06);
-    }
-    tone.connect(volume).connect(pan).connect(this.master);
-  }
-
-  /** The horns on the roof of a train, the high one first. */
-  whistle(near: number, side: number): void {
-    const pan = this.context.createStereoPanner();
-    pan.pan.value = side;
-    const tone = this.filter('lowpass', 1);
-    tone.frequency.value = 700 + near * 2600;
-    tone.connect(pan).connect(this.master);
-    for (const [pitch, after, seconds] of [[660, 0, 0.62], [370, 0.6, 0.85]]) {
-      const now = this.context.currentTime + after;
-      const volume = this.context.createGain();
-      volume.gain.setValueAtTime(0.0001, now);
-      volume.gain.linearRampToValueAtTime(near * 0.17, now + 0.05);
-      volume.gain.setValueAtTime(near * 0.17, now + seconds - 0.08);
-      volume.gain.linearRampToValueAtTime(0.0001, now + seconds);
-      volume.connect(tone);
-      for (const overtone of [1, 2.01, 3.02]) {
-        const reed = this.context.createOscillator();
-        reed.type = overtone === 1 ? 'sawtooth' : 'triangle';
-        reed.frequency.value = pitch * overtone;
-        reed.connect(volume);
-        reed.start(now);
-        reed.stop(now + seconds);
-      }
-    }
-  }
-
-  /** The bell under a tram: two strokes on bronze. */
-  bell(near: number, side: number): void {
-    const pan = this.context.createStereoPanner();
-    pan.pan.value = side;
-    pan.connect(this.master);
-    for (const stroke of [0, 0.19]) {
-      const now = this.context.currentTime + stroke;
-      // Overtones of a bell do not line up.
-      for (const [pitch, loud, seconds] of [[880, 1, 0.9], [1768, 0.55, 0.5], [2460, 0.4, 0.32], [3560, 0.22, 0.2]]) {
-        const tone = this.context.createOscillator();
-        tone.frequency.value = pitch;
-        const volume = this.context.createGain();
-        volume.gain.setValueAtTime(0, now);
-        volume.gain.linearRampToValueAtTime(near * loud * 0.13, now + 0.004);
-        volume.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
-        tone.connect(volume).connect(pan);
-        tone.start(now);
-        tone.stop(now + seconds);
-      }
-    }
   }
 
   /** A tyre bursts. */
@@ -407,12 +266,12 @@ export class Rig {
   }
 
   /** Endless noise through a filter. Returns its volume. */
-  private loopNoise(tone: BiquadFilterNode, target: AudioNode = this.master): GainNode {
+  private loopNoise(tone: BiquadFilterNode): GainNode {
     const source = this.context.createBufferSource();
     source.buffer = this.noise;
     source.loop = true;
     const volume = this.gain(0);
-    source.connect(tone).connect(volume).connect(target);
+    source.connect(tone).connect(volume).connect(this.master);
     source.start();
     return volume;
   }

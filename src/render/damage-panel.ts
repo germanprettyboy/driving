@@ -5,7 +5,7 @@ import type { Vehicle } from '../physics/vehicle.ts';
 import type { SimEvent } from '../sim/world.ts';
 import { pixelTexture } from './pixel-texture.ts';
 import type { SpriteLibrary } from './sprites.ts';
-import { insetsOf, type Box, type View } from './view.ts';
+import type { View } from './view.ts';
 import { drawPlan, freshlyHit, PLAN_LENGTH } from './wreck-art.ts';
 
 /** Seconds that the plan stays after the last impact, the last of them fading. */
@@ -22,7 +22,6 @@ const EDGE = 10;
 /** Plan of the player's car in the lower left corner, called up by impacts. */
 export class DamagePanel {
   readonly root = new Container();
-  readonly box: Box = { left: 0, top: 0, right: 0, bottom: 0 };
   /** Seconds until the plan is gone. */
   left = 0;
   private readonly sprites: SpriteLibrary;
@@ -42,10 +41,7 @@ export class DamagePanel {
   }
 
   place(view: View): void {
-    const { left, bottom, corner } = insetsOf(view);
-    const [x, y] = [EDGE + left, view.height - EDGE - bottom - corner];
-    this.root.position.set(x, y);
-    Object.assign(this.box, { left: x, top: y - PLAN_LENGTH * SCALE, right: x + PLAN_LENGTH * SCALE * 0.5, bottom: y });
+    this.root.position.set(EDGE, view.height - EDGE);
   }
 
   hide(): void {
@@ -78,7 +74,7 @@ export class DamagePanel {
     if (this.left === 0) this.root.visible = false;
     else if (bent || lit !== this.lit || !this.root.visible) this.redraw(vehicle, lit);
     this.lit = lit;
-    this.picture.alpha = clamp(this.left / FADE_SECONDS, 0, 1);
+    this.root.alpha = clamp(this.left / FADE_SECONDS, 0, 1);
   }
 
   private redraw({ spec, damage }: Vehicle, lit: boolean): void {

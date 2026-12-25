@@ -1,5 +1,5 @@
 import { clamp } from '../core/math.ts';
-import { onOtherLevel, passes, releaseBody, updateShape, type Body } from './body.ts';
+import { releaseBody, updateShape, type Body } from './body.ts';
 import { collide, type Manifold } from './collide.ts';
 import { SpatialGrid } from './grid.ts';
 import type { Polygon } from './polygon.ts';
@@ -240,17 +240,11 @@ export class Physics {
   /** Moves every body by one step and returns what hit what. */
   step(bodies: readonly Body[], dt: number): Impact[] {
     let fastest = 0;
-    let ghosts = 0;
     const awake: Body[] = [];
     for (const body of bodies) {
       body.previousX = body.x;
       body.previousY = body.y;
       body.previousAngle = body.angle;
-      if (body.ghost) {
-        this.idle.remove(body);
-        ghosts++;
-        continue;
-      }
       if (body.resting || body.inverseMass === 0) {
         if (!this.idle.has(body)) this.idle.insert(body, body.shape);
         continue;
@@ -260,9 +254,9 @@ export class Physics {
       fastest = Math.max(fastest, Math.hypot(body.vx, body.vy));
     }
     // Something was taken out of the world while it rested.
-    if (this.idle.size + awake.length + ghosts > bodies.length) {
+    if (this.idle.size + awake.length > bodies.length) {
       this.idle.clear();
-      for (const body of bodies) if (!body.ghost && (body.resting || body.inverseMass === 0)) this.idle.insert(body, body.shape);
+      for (const body of bodies) if (body.resting || body.inverseMass === 0) this.idle.insert(body, body.shape);
     }
     const pieces = clamp(Math.ceil((fastest * dt) / LONGEST_MOVE), 1, MOST_PIECES);
     const impacts: Impact[] = [];
@@ -286,15 +280,6 @@ export class Physics {
     return contacts.map(report);
   }
 
-  /** For cities that come and go in pieces. */
-  addFixed(shape: Polygon): void {
-    this.fixed.insert(shape, shape);
-  }
-
-  removeFixed(shape: Polygon): void {
-    this.fixed.remove(shape);
-  }
-
   /** Visits fixed shapes near a rectangle, for debug drawing and spawn checks. */
   queryFixed(minX: number, minY: number, maxX: number, maxY: number, visit: (shape: Polygon) => void): void {
     this.fixed.query(minX, minY, maxX, maxY, visit);
@@ -315,22 +300,18 @@ export class Physics {
     for (const body of active) {
       const { minX, minY, maxX, maxY } = body.shape;
       this.fixed.query(minX, minY, maxX, maxY, (shape) => {
-        if (passes(body, shape)) return;
         const manifold = collide(body.shape, shape);
         if (manifold) contacts.push(prepare(body, null, shape, manifold));
       });
       this.moving.query(minX, minY, maxX, maxY, (other) => {
         if (other === body) return;
         // Two active bodies find each other twice; keep one of the two hits.
-        if ((active.has(other) && other.id < body.id) || onOtherLevel(body, other)) return;
-        // The parts of a tram would push each other along in every bend, and signals keep trams apart.
-        if ((body.railed && other.railed) || body.tow === other || other.tow === body) return;
+        if (active.has(other) && other.id < body.id) return;
         const manifold = collide(body.shape, other.shape);
         if (manifold) contacts.push(prepare(body, other, other.shape, manifold));
       });
       const woken: Body[] = [];
       this.idle.query(minX, minY, maxX, maxY, (other) => {
-        if (onOtherLevel(body, other)) return;
         const manifold = collide(body.shape, other.shape);
         if (!manifold) return;
         // A hard hit tears anchored things loose, which gives them their mass.

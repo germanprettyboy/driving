@@ -2,25 +2,11 @@
 
 A retro top-down driving game for the browser. Drive, steal cars, cause trouble, get away.
 
-**Status:** milestone 1 of 7, plus crash damage, injuries, police, everyday traffic, trams, buses and trains. A hundred cars. Nobody on foot yet.
+**Status:** milestone 1 of 7, plus crash damage, injuries and police. A hundred cars in a city of 3000 x 800 metres. No other traffic and nobody on
+foot yet.
 
-**Two real cities at their real size, north up.** Munich, 34 x 30 km, everything inside the motorway ring and what lies around it. Heidelberg, 20 x 20 km, with the towns around it, the river
-valley and the wooded hills. They load piece by piece while you drive. Names of streets and shops are left out.
-
-- **Streets** with their real course, width, lanes, kerbs, arrows and white lines, read from official aerial photos and height models.
-- **Buildings:** 607,000 in Munich and 228,000 in Heidelberg, with their real roofs, heights, dormers, solar panels and colours.
-- **Green:** 5.9 million trees where the surveys found them, hedges, vineyards, fields in their own colours.
-- **Trams, buses and trains** on their real lines by the timetable of a working day: 30,000 trips a day in Munich.
-- **Hills** that slow a car down, and the weather of the past year, hour by hour.
-
-[docs/real-cities.md](docs/real-cities.md) says what comes from where, how exact it is and what is guessed.
-
-Map data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [Overture Maps Foundation](https://overturemaps.org); Datenquelle: Bayerische
-Vermessungsverwaltung – [www.geodaten.bayern.de](https://geodaten.bayern.de/opengeodata/) (CC BY 4.0); LGL-BW (2026) Datenlizenz Deutschland – Namensnennung – Version 2.0,
-[www.lgl-bw.de](https://www.lgl-bw.de); Landeshauptstadt München – GeodatenService and [opendata.muenchen.de](https://opendata.muenchen.de) ([dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0));
-timetables: DELFI e.V., [GTFS.de](https://gtfs.de) (CC BY 4.0); weather: [Deutscher Wetterdienst](https://www.dwd.de) (CC BY 4.0); all changed. The files in `public/munich` and `public/heidelberg` are databases
-made from them and stay under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), see [public/munich/README.md](public/munich/README.md) and
-[public/heidelberg/README.md](public/heidelberg/README.md).
+The city, Hopfenstadt, has three very long roads with six lanes each: an Autobahn of 4.5 km around three sides, a southern ring road
+of 2.2 km without a bend that closes the loop to almost 7 km, and a boulevard of 2.6 km through the middle.
 
 ## Start
 
@@ -39,21 +25,10 @@ In any other browser, open the address shown in the terminal.
 | Space | A or right shoulder | handbrake |
 | C | X (left button) | choose a car |
 | Esc or P | Start | menu |
-| M | Back | map: drag it, zoom with + and -, a wheel or two fingers; press on a place to start or set a marker there |
-| R | | back to start, or to another place with random start |
-| G | | god mode: neither driver nor car can be hurt |
-| V | | small map on or off |
-| H | | time of day: passing, morning, noon, evening, night |
-| J | | weather: changing, dry, rain |
-| B | | look of the picture |
-| X | | on the title screen: random start on or off |
-| L | | on the title screen: the other city |
+| R | | back to start |
 | + and - | | one star more or less |
 | N | | sound on or off |
 | T | | debug view and handling sliders |
-
-**On a phone or tablet** the controls for fingers appear by themselves: a stick or an old steering wheel at one thumb, pedals and handbrake at the other. The menu swaps the design and the sides
-and holds everything that has a key above. Held sideways, the screen shows more of the road.
 
 ## Cars and handling
 
@@ -84,38 +59,10 @@ grip, bent wheels, weak brakes, at worst a dead engine. Up to about 28 km/h agai
 - **Red vessels** grow from the corners while the driver is hurt. Eight quiet seconds and the pain fades, but not all of it comes back.
 - **Death** is five seconds of nothing, then a new start. The menu entry "blood" turns the red off, "repair and heal" makes everything good again.
 
-## Day, night and weather
-
-A day lasts 24 minutes, one minute per hour, and the game starts in the evening. H holds the clock at a time you like.
-
-- **Light:** street lamps, lit windows, shop fronts, signs, fires, traffic lights and every car light up the street around them. Headlights throw shadows, go out when the lamp is smashed,
-  and drivers switch them on one after another at dusk or when it rains. Police cars flash blue, the helicopter has a searchlight.
-- **Weather (J):** changing, dry, rain, snow, or "a year ago today": the weather that was measured in that city on this day of last year, at the hour of the game. Streets get wet and dry slowly,
-  snow stays lying. All that only changes sound and picture, not the grip.
-- **Looks (B):** natural, cinema, neon, noir, comic, tube, and plain, which switches moving clouds, water and leaves off for slow computers.
-
-All of this is in the menu too and is remembered.
-
-## Small map and way
-
-The small map in the corner shows more at speed. Set a marker on the big map (M): both maps then show the quickest way by car, the arrow at the top points along it, and a new way is found when you leave it.
-
-## Traffic, trams, buses and trains
-
-- **Drivers** keep right, keep their distance, sort themselves into lanes, indicate, give way and stop at red lights. Those who are hit stop with hazard lights on, then drive on if
-  the car still can. They make room for sirens and use the horn when somebody is in their way. How many there are follows the hour: thin at night, thickest at half past seven and at five, with up to 57 at a time.
-- **What drives:** the cars with a finished picture in eight colours, vans, post, minibuses, coaches, trucks, tankers, rubbish trucks, ambulances. `data/traffic.json`
-  holds their share and data sheets.
-- **Trams** run where and when the timetable says, in the lengths and widths of the real ones, and change ends or turn at the end of the line. They ring and brake for anything on the track, but
-  50 tonnes need a long way: whoever stays there gets shoved aside.
-- **Buses** drive their lines from stop to stop, many of them bent in the middle, open their doors and pull out again. They use their own lanes and stations.
-- **Trains** run on the railways, as long as the real ones, stop at platforms, whistle and stop for nobody.
-- The clock of the game is the clock of the timetable: hold it at night, and hardly anything runs.
-- The menu entry "traffic" switches all of them off and on.
-
 ## Police
 
-Two patrols drive around town, by the rules: right lane, speed limit, give way, stop signs. Racing past a patrol, hitting cars or street furniture and ramming the police bring stars; if no patrol sees it, somebody calls after a few seconds.
+Two patrols drive around town, by the rules: right lane, speed limit, give way, stop signs. Traffic lights are off for now, so the signs beside them
+count. Racing past a patrol, hitting cars or street furniture and ramming the police bring stars; if no patrol sees it, somebody calls after a few seconds.
 
 | Stars | Cars | What they do |
 | --- | --- | --- |
@@ -139,11 +86,9 @@ brings them back.
 ## Adding a map
 
 Create `maps/<id>/map.json` and `maps/<id>/map.tmj` (made with Tiled), then run `npm run check:maps`. No code is needed.
-[docs/maps.md](docs/maps.md) describes the format. Open such a map with `?map=<id>` at the end of the
-address: `hopfenstadt` is a small made-up city of 3000 x 800 m, `testyard` is a small course for driving, `roadyard` shows every road class and marking, `roofyard` the 40 city roofs,
+[docs/maps.md](docs/maps.md) describes the format. `maps/hopfenstadt` is the start map. Open the others with `?map=<id>` at the end of the
+address: `testyard` is a small course for driving, `roadyard` shows every road class and marking, `roofyard` the 40 city roofs,
 `propyard` the first set of props and trees, `propyard_plants`, `propyard_vehicles`, `propyard_town` and `propyard_works` the second.
-
-`munich` and `heidelberg` are no Tiled maps. [tools/munich/README.md](tools/munich/README.md) tells how they are made from map data.
 
 `npm run city` builds Hopfenstadt from the plan in `tools/city`: `streets.ts` holds the streets, `landmarks.ts` the buildings with a fixed
 place, `districts.ts` what fills the blocks. It stops if the map was changed in Tiled since; `npm run city -- --force` overwrites those changes.
@@ -170,8 +115,8 @@ alone. Finished art in `assets/cars`, `assets/props` and `assets/roofs` is never
 | `npm test` | tests for physics, damage, police, maps, camera and more; `UPDATE_PICTURES=1 npm test` renews the reference pictures of road markings |
 | `npm run build` | type check and production build into `dist` |
 | `npm run test:browser` | plays the build in Chrome without a window; `-- webkit` uses Safari's engine |
-| `npm run bench` | measures the frame rate of the build in a Chrome window; `-- 12 roadyard` for 12 seconds on another map, `-- 12 munich straight` along a motorway into town at 300 km/h, `-- 12 munich pursuit` with five stars |
+| `npm run bench` | measures the frame rate of the build in a Chrome window; `-- 12 roadyard` for 12 seconds on another map, `-- 12 hopfenstadt straight` along its longest road at 300 km/h, `-- 12 hopfenstadt pursuit` with five stars |
 | `npm run check:maps` | checks all maps |
-| `npm run city` | builds Hopfenstadt from its plan |
+| `npm run city` | builds the city from its plan |
 | `npm run map:picture -- hopfenstadt` | draws a whole map into `test-results` |
 | `npm run art` | regenerates sprites |

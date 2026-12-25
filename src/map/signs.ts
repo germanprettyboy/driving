@@ -2,9 +2,6 @@ import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import { arrivingOn, trafficLanes } from '../markings/approach.ts';
 import type { Layout } from '../markings/layout.ts';
 import { openingAt } from './flare.ts';
-import { SpatialGrid } from '../physics/grid.ts';
-import { boundsOf } from './junctions.ts';
-import { indexRoads } from './road-index.ts';
 import { insidePolygon } from './shape.ts';
 import type { Arm, Building, Junction, PropPlacement, Road } from './types.ts';
 
@@ -26,29 +23,14 @@ export function planSigns(layout: Layout, buildings: readonly Building[], props:
   const signs: PropPlacement[] = [];
   const { roads, junctions } = layout.input;
 
-  const standing = new SpatialGrid<PropPlacement>(320);
-  const stand = (prop: PropPlacement): void => standing.insert(prop, { minX: prop.x, minY: prop.y, maxX: prop.x, maxY: prop.y });
-  for (const prop of props) stand(prop);
-  const houses = new SpatialGrid<Building>(640);
-  for (const building of buildings) houses.insert(building, boundsOf(building.parts.flat()));
-  const index = indexRoads(roads);
-  const widest = Math.max(0, ...roads.map((road) => road.section.half + Math.max(0, ...road.flares.map(({ opening }) => opening))));
-
-  const isFree = (x: number, y: number): boolean => {
-    let free = true;
-    standing.query(x - APART, y - APART, x + APART, y + APART, (other) => {
-      if (Math.hypot(other.x - x, other.y - y) <= APART) free = false;
-    });
-    if (free) {
-      houses.query(x, y, x, y, ({ parts }) => {
-        if (parts.some((part) => insidePolygon(x, y, part))) free = false;
-      });
-    }
-    return free && index.near(x, y, x, y, widest + PLATE).every((road) => {
+  const isApart = (other: PropPlacement, x: number, y: number): boolean => Math.hypot(other.x - x, other.y - y) > APART;
+  const isFree = (x: number, y: number): boolean =>
+    props.every((other) => isApart(other, x, y)) && signs.every((other) => isApart(other, x, y)) &&
+    !buildings.some(({ parts }) => parts.some((part) => insidePolygon(x, y, part))) &&
+    roads.every((road) => {
       const { s, offset } = road.path.project(x, y);
       return Math.abs(offset) >= road.section.half + openingAt(road, s) + PLATE - 1;
     });
-  };
 
   /** Puts a sign beside the road for traffic in `direction`, at `s` or as close to it as `away` allows. */
   const put = (
@@ -62,9 +44,7 @@ export function planSigns(layout: Layout, buildings: readonly Building[], props:
       if (!isFree(x, y)) continue;
       const { dx, dy } = road.path.at(at);
       const heading = Math.atan2(dy * direction, dx * direction);
-      const sign = { kind: `sign_${kind}`, x, y, angle: along ? heading : heading + Math.PI / 2 };
-      signs.push(sign);
-      stand(sign);
+      signs.push({ kind: `sign_${kind}`, x, y, angle: along ? heading : heading + Math.PI / 2 });
       return;
     }
   };

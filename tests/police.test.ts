@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import policeData from '../data/police.json';
 import { parsePolice } from '../src/ai/rules.ts';
 import { Streets } from '../src/ai/streets.ts';
-import { MapTerrain } from '../src/ai/terrain.ts';
+import { Terrain } from '../src/ai/terrain.ts';
 import { TravelMap } from '../src/ai/travel-map.ts';
 import { STARS, Wanted } from '../src/ai/wanted.ts';
 import { sirenVoices } from '../src/audio/sirens.ts';
@@ -13,7 +13,7 @@ import { NO_INPUT } from '../src/physics/vehicle.ts';
 import { Chase, CITY } from './chase-lab.ts';
 
 const streets = new Streets(CITY);
-const terrain = new MapTerrain(CITY, CATALOG, []);
+const terrain = new Terrain(CITY, CATALOG, []);
 
 describe('wanted level', () => {
   it('reaches a star at a time, or several at once after something bad', () => {

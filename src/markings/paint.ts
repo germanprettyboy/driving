@@ -23,8 +23,6 @@ export interface Paint {
   /** Share of pixels worn off. */
   wear: number;
   hatch?: Hatch;
-  /** Road that it belongs to, where one can say. */
-  road?: number;
 }
 
 /** A painted line as traffic understands it. */
@@ -60,19 +58,17 @@ export function roadFrame(road: Road, s: number, offset: number, direction: 1 | 
 
 /** Collects paint and knows how worn it is. */
 export class Painter {
-  paints: Paint[] = [];
+  readonly paints: Paint[] = [];
   readonly lines: RoadLine[] = [];
   readonly stops: StopLine[] = [];
   readonly spec: MarkingSpec;
-  /** Road that is being painted. */
-  road: number | undefined;
 
   constructor(spec: MarkingSpec) {
     this.spec = spec;
   }
 
   add(points: Point[], colour: PaintColour, layer: number, wear = 0, hatch?: Hatch): void {
-    this.paints.push({ points, colour, layer, wear, ...(hatch && { hatch }), ...(this.road !== undefined && { road: this.road }) });
+    this.paints.push(hatch ? { points, colour, layer, wear, hatch } : { points, colour, layer, wear });
   }
 
   /** Paint is thinnest where wheels run. */
