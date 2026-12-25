@@ -294,12 +294,6 @@ def furnish(pack, G, noise):
         grid('patch', shape, 1.7, 1.6)
     for shape in shapes('substation'):
         grid('transformer', shape, 6, 6, 0.8)
-    for shape in shapes('farmland'):
-        if shape.area > 4000 and noise(round(shape.centroid.x), 5) < 0.22:
-            # A corner of the field with something sown in rows.
-            c = shape.representative_point()
-            crop = roll.choice(kinds('field'))
-            grid([crop], shape.intersection(c.buffer(26)), 4, 4, 1, gap=-0.1)
     borders = [('fence_mesh fence_planks barrier_red barrier_water barrier_red', 'construction', 0.5), ('fence_razor wall_concrete gate_steel', 'military', 0.35), ('fence_razor wall_concrete', 'barracks', 0.4),
                ('fence_planks gate_steel pillar_wood wall_dry_stone fence_ranch', 'farmyard', 0.4), ('fence_iron wall_capped wall_dry_stone wall_hedge_stone pillar_stone', 'cemetery', 0.3),
                ('railing fence_mesh pillar_steel', 'school', 0.25), ('railing fence_mesh', 'schoolyard', 0.3), ('fence_picket fence_planks gate_garden wall_hedge_stone', 'kindergarten', 0.4),

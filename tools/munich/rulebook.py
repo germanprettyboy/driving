@@ -49,6 +49,10 @@ LEANS, WIDEST = 1.3, 8.0
 ONCE = 100.0
 
 
+# No line runs over pieces of street this short between two junctions where nobody waits.
+BETWEEN = 10.0
+
+
 def wanted(edge):
     """Streets with lines that go along them."""
     return edge['rank'] >= 2 and edge['line'].length > 3 and not (6 in edge['control'] and edge['line'].length < 28) and bool(streets.wanted(edge))
@@ -347,6 +351,10 @@ def of_run(run, tally, told):
         for k in SEEN[0].query(path, predicate='dwithin', distance=1.3 if what == 'cycle' else 0.6):
             if shapely.distance(path, SEEN[0].geometries[k].interpolate(0.5, normalized=True)) < (1.3 if what == 'cycle' else 0.6):
                 told.add(int(k))
+        if path.length < BETWEEN and not any(waits) and sum(b - a for a, b, _ in seen) < 0.5 * path.length:
+            # A few metres between two parts of the same junction.
+            tally['inside junctions'] += path.length
+            continue
         legs.append((low, high, waits, path, stations, seen))
         total += sum(b - a for a, b, _ in seen)
     if not legs:

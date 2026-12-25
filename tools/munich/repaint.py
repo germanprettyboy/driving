@@ -27,6 +27,8 @@ from stream import Stream
 PAINT = {STYLES.index(name) for name in ('centre', 'centre_solid', 'lane', 'lane_solid', 'edge', 'motorway_lane', 'motorway_edge', 'stop', 'yield', 'furt', 'zebra', 'rural_edge', 'rural_centre', 'cycle_line', 'block_line',
                                          'motorway_left', 'rural_lane', 'cycle_solid', 'warn', 'rural_warn', 'guide', 'bar', 'motorway_block', 'junction_line', 'cycle_furt')}
 CYCLE, PAVEMENT = SURFACES.index('cycle'), SURFACES.index('pavement')
+# Rows of crops in the corners of fields: they stood there by chance, and no photo shows any.
+GONE = {k for k, name in enumerate(bake.furnish.KINDS) if name.startswith('field_')}
 OLD = {}
 
 
@@ -67,6 +69,28 @@ class Tile:
     def skip_stroke(self):
         self.k += 2
         self.skip_line()
+
+    def skip_house(self):
+        self.k += 4
+        self.k += 1 + 3 * int(self.values[self.k])
+        for _ in range(self.next()):
+            for _ in range(self.next()):
+                if self.next() < 0:
+                    self.k += 2
+        for _ in range(self.next()):
+            what = self.next()
+            self.k += 1
+            for _ in range(self.next() if what >= 8 else 1):
+                self.k += 1 + int(self.values[self.k])
+
+    def skip_symbol(self):
+        self.k += 5
+
+    def skip_tree(self):
+        self.k += 3
+
+    def skip_prop(self):
+        self.k += 4
 
 
 def number(value):
@@ -127,7 +151,16 @@ def renew(place):
         tile = Tile(whole[end - size:end])
         ground = tile.items(tile.skip_patch)
         strokes = tile.items(tile.skip_stroke)
-        rest = tile.data[tile.at[tile.k]:]
+        # Things that no longer belong into any city, by name.
+        first = tile.at[tile.k]
+        for skip in (tile.skip_symbol, tile.skip_house, tile.skip_tree):
+            for _ in range(tile.next()):
+                skip()
+        middle = tile.at[tile.k]
+        things = tile.items(tile.skip_prop)
+        stay = [data for code, data in things if code >> 1 not in GONE]
+        count['things gone'] += len(things) - len(stay)
+        rest = tile.data[first:middle] + number(len(stay)) + b''.join(stay) + tile.data[tile.at[tile.k]:]
         # Red ground.
         parts = [data for _, data in ground]
         for old, new in zip((patch(shape, x, y) for shape in before), (patch(shape, x, y) for shape in now)):

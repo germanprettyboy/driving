@@ -782,6 +782,14 @@ def parked(pack, G, noise):
         pack.cars.append(places[k][:3])
 
 
+def less(shape, other):
+    """What is left of a shape without another one, also if one of them has a border that crosses itself by a hair."""
+    try:
+        return shape.difference(other)
+    except shapely.errors.GEOSException:
+        return shapely.difference(shapely.make_valid(shape).buffer(0), shapely.make_valid(other).buffer(0), grid_size=0.005)
+
+
 def pavements(pack, G):
     """What is left of the street space beside the asphalt: pavement where the map knows one, a verge elsewhere."""
     edges = G['edges']
@@ -815,17 +823,17 @@ def pavements(pack, G):
         whole = union(rings).intersection(space)
         if bare:
             # Beyond the grass beside one carriageway there may be the pavement of the other one.
-            whole = whole.difference(union(bare).difference(union(walked)) if walked else union(bare))
+            whole = less(whole, less(union(bare), union(walked)) if walked else union(bare))
         paved.append(whole)
     if fallback:
         whole = union(fallback)
         if narrow:
-            whole = whole.difference(union(narrow))
-        paved.append(whole.difference(gather([G['houses'][index] for index in pack.houses if G['house'][index][0] != CANOPY])) if len(pack.houses) else whole)
-    walks = union(paved).difference(streets) if paved else EMPTY
+            whole = less(whole, union(narrow))
+        paved.append(less(whole, gather([G['houses'][index] for index in pack.houses if G['house'][index][0] != CANOPY])) if len(pack.houses) else whole)
+    walks = less(union(paved), streets) if paved else EMPTY
     # Slivers between the asphalt and a border that was drawn a little differently.
     walks = walks.buffer(-0.12).buffer(0.17, join_style='mitre')
-    verge = space.difference(gather([streets, walks], 0.01)) if not space.is_empty else EMPTY
-    thin = verge.difference(verge.buffer(-0.45).buffer(0.6, join_style='mitre'))
+    verge = less(space, gather([streets, walks], 0.01)) if not space.is_empty else EMPTY
+    thin = less(verge, verge.buffer(-0.45).buffer(0.6, join_style='mitre'))
     walks = union([walks, thin.intersection(union(rings))]) if rings else walks
     return walks.simplify(0.05), verge

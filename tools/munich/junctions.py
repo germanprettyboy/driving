@@ -57,8 +57,9 @@ CAR = 7.0
 # The usual colour of streets on the photos, and what tells red paint from bricks and earth once these are grey: more red than green and hardly more green than blue. Tried on 24 places judged by eye.
 ASPHALT = {'heidelberg': [(159, 156, 152)], 'munich': [(188, 187, 172), (133, 132, 128)]}
 PAINT = 0.17, 0.036
-# A tenth of a red car shines redder than this, and no red street does. Tried on 46 places judged by eye.
+# A tenth of a red car shines redder than this, and fresh paint does too. But what is larger than two cars in a row is paint, if it is about as red everywhere and not as red as a roof. Tried on 80 places judged by eye.
 GLOSS = 0.54
+WIDER, SAME, ROOF = 36.0, 0.26, 0.58
 SHINES, UNSURE, PAINTED = 0, 1, 2
 # Ground that lies in a lane for bicycles with so much of its area is no bricks, but red often ends with the mouth of a side street, so that there every place counts on its own. Shade makes everything bluer, and grey a
 # little greener at the same rate: a place is red by its red without that share of its blue.
@@ -238,6 +239,8 @@ def sort_of(shape):
     """What red ground is: PAINTED asphalt; perhaps bricks or earth, which are rather brown, with more green than blue, or paint in the shade, which is rather blue; or a red CAR, which shines."""
     seen = hues(shape)
     if any(more >= PAINT[0] and brown <= PAINT[1] and gloss <= GLOSS for more, brown, gloss, _ in seen):
+        return PAINTED
+    if shape.area >= WIDER and any(PAINT[0] <= more <= ROOF and brown <= PAINT[1] and gloss - more <= SAME for more, brown, gloss, _ in seen):
         return PAINTED
     return UNSURE if any(gloss <= GLOSS for _, _, gloss, _ in seen) else SHINES
 

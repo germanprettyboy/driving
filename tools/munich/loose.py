@@ -40,11 +40,15 @@ TOUCHES, AHEAD = 1.2, 9.0
 # In towns nothing is painted so close to a kerb, along most of a line. Rails shine: what runs so close beside the middle of a tram track is no paint.
 KERB, RAILS = 0.7, 0.95
 # Lines with both ends in the open have to be that long, and those with one of them.
-FLOATS, HANGS = 25.0, 9.0
+FLOATS, HANGS = 45.0, 16.0
 # The cosine of the angle up to which a line runs along a street.
 ALIKE = 0.93
 # The one up to which a bar lies across it, how close the bars of a hatched area follow each other, and how many are too few for one.
 ACROSS, NEXT, FEW = 0.35, 4.0, 3
+# Two lines at least so long and so far apart across a street are a crossing.
+CROSSING, APART = 5.0, (1.5, 6.0)
+# Cosine of the angle up to which a bar runs along a street.
+SAME_WAY = 0.97
 WITHOUT_GAPS = ('centre_solid', 'lane_solid', 'edge', 'motorway_edge', 'motorway_left', 'rural_edge', 'cycle_solid')
 ALONG = ('centre', 'lane', 'motorway_lane', 'rural_lane', 'rural_centre', 'warn', 'rural_warn', 'junction_line', 'motorway_block', 'block_line', 'cycle_line', 'guide')
 
@@ -188,6 +192,36 @@ def spelled(job):
     return drawn
 
 
+def dotted(drawn, rest, roads):
+    """Two lines side by side across a street are a crossing at traffic lights. The gaps in them are as small as a dot of the photo, so that they look like lines without gaps there."""
+    lines = [(n, k, shapely.LineString(points)) for n, parts in enumerate(drawn) for k, (name, points) in enumerate(parts) if name == 'edge' and len(points) > 1]
+    lines = [item for item in lines if item[2].length >= CROSSING]
+    if not lines:
+        return drawn
+    shapes = [line for *_, line in lines]
+    others = shapes + [line for style, points in rest if style == 'furt' and (line := shapely.LineString(np.asarray(points, float))).length >= CROSSING]
+    tree, axes = STRtree(others), roads.geometries
+
+    def way(line):
+        (ax, ay), (bx, by) = line.coords[0], line.coords[-1]
+        return np.array((bx - ax, by - ay)) / max(np.hypot(bx - ax, by - ay), 1e-6)
+
+    changed = [list(parts) for parts in drawn]
+    for n, k, line in lines:
+        own, middle = way(line), line.interpolate(0.5, normalized=True)
+        road = axes[roads.nearest(middle)]
+        s = road.project(middle)
+        if abs(own @ way(shapely.LineString([road.interpolate(max(s - 2, 0)), road.interpolate(s + 2)]))) > 0.8 or road.distance(middle) > 12:
+            continue
+        for other in tree.query(line, predicate='dwithin', distance=APART[1]):
+            partner = others[other]
+            if partner is not line and abs(own @ way(partner)) > 0.985 and APART[0] <= partner.distance(middle) <= APART[1]:
+                changed[n][k] = ('furt', changed[n][k][1])
+                break
+    print('lines without gaps that are crossings', sum(a[0] != b[0] for one, two in zip(drawn, changed) for a, b in zip(one, two)), flush=True)
+    return changed
+
+
 def whole(network, free):
     """The loose strokes along streets, and those that follow each other as lines in the patterns of the rules."""
     lines, rest = [], []
@@ -206,6 +240,7 @@ def whole(network, free):
     jobs = [job(lines, chain, float(one)) for chain, one in zip(found, least)]
     with Pool(int(os.environ.get('WORKERS', 4))) as pool:
         drawn = pool.map(spelled, jobs, chunksize=16)
+    drawn = dotted(drawn, rest, roads)
     count, long = Counter(name for parts in drawn for name, _ in parts), Counter()
     for parts in drawn:
         for name, points in parts:
@@ -235,6 +270,15 @@ def depths(roads, half, points):
     which, near = roads.query(points, predicate='dwithin', distance=float(half.max()))
     np.maximum.at(result, which, half[near] - shapely.distance(points[which], roads.geometries[near]))
     return result
+
+
+def lies_along(bar, roads):
+    """Whether a thick bar runs the same way as its street, where the lines of the rules are."""
+    middle, way = bar.interpolate(0.5, normalized=True), np.subtract(bar.coords[-1], bar.coords[0])
+    axis = roads.geometries[roads.nearest(middle)]
+    s = axis.project(middle)
+    c, d = (np.array(axis.interpolate(min(max(s + by, 0), axis.length)).coords[0]) for by in (-2, 2))
+    return abs(way @ (d - c)) > SAME_WAY * np.hypot(*way) * math.dist(c, d)
 
 
 def leans(bar, roads, half):
@@ -353,7 +397,7 @@ def clean(network, free, fixed, grounds):
     if bars:
         shapes = [shapely.LineString(np.asarray(rest[k][1], float)) for k in bars]
         beside = Counter(STRtree(shapes).query(shapes, predicate='dwithin', distance=NEXT)[0].tolist())
-        alone = {k for n, (k, bar) in enumerate(zip(bars, shapes)) if beside[n] <= FEW and leans(bar, roads, half)}
+        alone = {k for n, (k, bar) in enumerate(zip(bars, shapes)) if beside[n] <= FEW and leans(bar, roads, half) or lies_along(bar, roads)}
         tally['bars askew and alone'] = len(alone)
         rest = [item for k, item in enumerate(rest) if k not in alone]
     print('loose lines', usual, 'left', len(kept), dict(tally), 'ends in the open', int((~met).sum()), 'of', len(met), flush=True)
