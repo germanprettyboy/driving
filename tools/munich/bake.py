@@ -1774,7 +1774,7 @@ def write(pack):
             for k in np.sort(line_tree.query(wide, predicate='intersects')):
                 style, level, line = pack.strokes[k]
                 # A dashed line keeps its rhythm across tiles, so it is not cut.
-                strokes += [(style, level, part) for part in ([line] if line.length < 120 else shapely.get_parts(line.intersection(wide))) if part.geom_type == 'LineString']
+                strokes += [(style, level, part) for part in ([line] if line.length < 120 else shapely.get_parts(line.intersection(wide))) if part.geom_type == 'LineString' and part.length > 0.2]
             out.put(len(strokes))
             for style, level, line in strokes:
                 out.put(style, level)

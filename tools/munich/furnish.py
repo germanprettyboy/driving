@@ -46,8 +46,8 @@ BOATS = kinds('boat -boat_wreck -boat_trailer -boat_barge -boat_jetski')
 RAILS = 'rails_stack sleepers_stack handcar buffer_stop level_crossing_gate rail_track_tram pallet_stack container containers_stack'
 WOODS = 'log -log_truck -log_seats log_birch branches stump log_pile rock_mossy heap_leaves tree_fallen fern deer fox mud leaves tree_dead bush_dry'
 # Lies flat on the ground, so cars roll over it.
-DIRTY = 'puddle oil crack asphalt_patch litter -litter_bin leaves tyre_marks'
-WORN = 'asphalt_patch crack'
+DIRTY = 'puddle oil crack litter -litter_bin leaves tyre_marks'
+WORN = 'crack'
 
 
 class Room:
