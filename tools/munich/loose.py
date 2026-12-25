@@ -36,11 +36,15 @@ BIG, SMALL, BORDER = 1.4, 2.2, 0.4
 # How far apart two lines are that cannot both be there, and for how many metres, or how much of the shorter one, they have to run beside each other. Lines that cross each other do not.
 TWICE, BESIDE, MOSTLY = 0.9, 3.0, 0.6
 # An end of a line touches something if it lies that close to it, or if that lies so far straight ahead: a line without gaps goes on up to there.
-TOUCHES, AHEAD = 1.2, 5.0
+TOUCHES, AHEAD = 1.2, 9.0
 # In towns nothing is painted so close to a kerb, along most of a line. Rails shine: what runs so close beside the middle of a tram track is no paint.
 KERB, RAILS = 0.7, 0.95
 # Lines with both ends in the open have to be that long, and those with one of them.
-FLOATS, HANGS = 14.0, 4.0
+FLOATS, HANGS = 25.0, 9.0
+# The cosine of the angle up to which a line runs along a street.
+ALIKE = 0.93
+# The one up to which a bar lies across it, how close the bars of a hatched area follow each other, and how many are too few for one.
+ACROSS, NEXT, FEW = 0.35, 4.0, 3
 WITHOUT_GAPS = ('centre_solid', 'lane_solid', 'edge', 'motorway_edge', 'motorway_left', 'rural_edge', 'cycle_solid')
 ALONG = ('centre', 'lane', 'motorway_lane', 'rural_lane', 'rural_centre', 'warn', 'rural_warn', 'junction_line', 'motorway_block', 'block_line', 'cycle_line', 'guide')
 
@@ -211,7 +215,7 @@ def whole(network, free):
     return rest + [(name, np.asarray(points, dtype=np.float32)) for parts in drawn for name, points in parts]
 
 
-def left_of(style, line, others, shortest=HANGS):
+def left_of(style, line, others, shortest=4.0):
     """What is left of a line without the parts beside which another one runs: [line]. Broken ones keep whole strokes, those without gaps have to be at least so long."""
     band = line.buffer(TWICE, cap_style='flat')
     others = [other for other in others if other.intersection(band).length > min(BESIDE, MOSTLY * line.length)]
@@ -231,6 +235,35 @@ def depths(roads, half, points):
     which, near = roads.query(points, predicate='dwithin', distance=float(half.max()))
     np.maximum.at(result, which, half[near] - shapely.distance(points[which], roads.geometries[near]))
     return result
+
+
+def leans(bar, roads, half):
+    """Whether a bar lies on no street that it crosses at a right angle, more or less."""
+    middle, way = bar.interpolate(0.5, normalized=True), np.subtract(bar.coords[-1], bar.coords[0])
+    for k in roads.query(middle, predicate='dwithin', distance=12):
+        axis = roads.geometries[k]
+        if axis.distance(middle) <= half[k] + 0.5:
+            s = axis.project(middle)
+            c, d = (np.array(axis.interpolate(min(max(s + by, 0), axis.length)).coords[0]) for by in (-2, 2))
+            if abs(way @ (d - c)) < ACROSS * np.hypot(*way) * math.dist(c, d):
+                return False
+    return True
+
+
+def askew(line, roads, half):
+    """Whether a straight line runs neither along nor across any of the streets on which it lies."""
+    a, b = np.array(line.coords[0]), np.array(line.coords[-1])
+    if math.dist(a, b) < 0.97 * line.length:
+        return False
+    middle, turns = shapely.Point((a + b) / 2), []
+    for k in roads.query(middle, predicate='dwithin', distance=12):
+        axis = roads.geometries[k]
+        if axis.distance(middle) > half[k] + 0.5:
+            continue
+        s = axis.project(middle)
+        c, d = (np.array(axis.interpolate(min(max(s + by, 0), axis.length)).coords[0]) for by in (-2, 2))
+        turns.append(abs((b - a) @ (d - c)) / max(math.dist(a, b) * math.dist(c, d), 1e-6))
+    return bool(turns) and max(turns) < ALIKE
 
 
 def clean(network, free, fixed, grounds):
@@ -258,6 +291,8 @@ def clean(network, free, fixed, grounds):
             tally['tram rails'] += 1
         elif town[roads.nearest(points[len(points) // 2])] and (depths(roads, half, points) < KERB).mean() > MOSTLY:
             tally['gutters'] += 1
+        elif askew(line, roads, half):
+            tally['askew'] += 1
         else:
             kept.append((style, line))
     lines = kept
@@ -279,6 +314,10 @@ def clean(network, free, fixed, grounds):
         met = depths(roads, half, ends) < TOUCHES
         met[ground_tree.query(ends, predicate='dwithin', distance=TOUCHES)[0]] = True
         which, other = tree.query(ends, predicate='dwithin', distance=TOUCHES)
+        met[which[other != first + which // 2]] = True
+        # Between the strokes of a broken line and what follows lies one gap.
+        spare = np.repeat([comb.PATTERNS[style][1] if style in comb.PATTERNS else 0.0 for style, _ in kept], 2)
+        which, other = tree.query(ends, predicate='dwithin', distance=TOUCHES + spare)
         met[which[other != first + which // 2]] = True
         # What lies straight ahead.
         led = np.zeros(len(ends))
@@ -309,5 +348,13 @@ def clean(network, free, fixed, grounds):
         same, kept = len(result) == len(kept), result
         if same:
             break
+    # Thick bars lie across a lane, where drivers wait, or side by side in a hatched area.
+    bars = [k for k, (style, _) in enumerate(rest) if style == 'bar']
+    if bars:
+        shapes = [shapely.LineString(np.asarray(rest[k][1], float)) for k in bars]
+        beside = Counter(STRtree(shapes).query(shapes, predicate='dwithin', distance=NEXT)[0].tolist())
+        alone = {k for n, (k, bar) in enumerate(zip(bars, shapes)) if beside[n] <= FEW and leans(bar, roads, half)}
+        tally['bars askew and alone'] = len(alone)
+        rest = [item for k, item in enumerate(rest) if k not in alone]
     print('loose lines', usual, 'left', len(kept), dict(tally), 'ends in the open', int((~met).sum()), 'of', len(met), flush=True)
     return rest + [(style, shapely.get_coordinates(line).astype(np.float32)) for style, line in kept]

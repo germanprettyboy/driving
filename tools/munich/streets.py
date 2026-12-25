@@ -457,92 +457,33 @@ def red_parts(pack, G, line):
 
 
 def markings(pack, G, noise, ARROWS):
+    """Everything that is painted on the streets. The lines come from rulebook.py and junctions.py, this adds red ground on bridges, bicycles, arrows and where people cross."""
     edges = G['edges']
-    near = pack.near_edges
-    if len(near) == 0:
-        return
-    lines = [G['lines'][index] for index in near]
-    tree = STRtree(lines)
-    for index in near:
+    for index in pack.near_edges:
         edge = edges[index]
         line, length, level = edge['line'], edge['line'].length, edge['level']
-        rank, half, off = edge['rank'], edge['half'], edge['off']
-        paints = wanted(edge)
-        known, beyond = G['seen'].get(int(index), ({}, []))
-        if rank < 1 or length < 1.5:
+        if edge['rank'] < 1 or length < 1.5:
             continue
-        # Where people cross, nothing else is painted.
-        free_ground = [G['free_ground'][k] for k in G['free_ground_tree'].query(edge['axis'], predicate='dwithin', distance=half)] if level == 0 else []
-        free_ground = union(free_ground) if free_ground else None
-        inside = 6 in edge['control'] and length < 28
+        known, _ = G['seen'].get(int(index), ({}, []))
         real = [len(G['arms'][key]) > 2 for key in (edge['a'], edge['b'])]
         free = [control == 3 or edge['kind'] == 'motorway' or not real[end] for end, control in enumerate(edge['control'])]
         start = 0 if free[0] else edge['clear'][0] + 0.8
         waits = [real[end] and edge['control'][end] in (1, 2, 4) and not (end == 0 and edge['oneway']) for end in (0, 1)]
         end = length if free[1] else length - (edge['stop'][1] if waits[1] else edge['clear'][1] + 0.8)
-        first = edge['stop'][0] if waits[0] else start
-        # What the photo shows, lies where it was seen.
-        for low, high, style, places, offsets, begin in [span for spans in known.values() for span in spans if span[2] not in (None, 'seen', 'course')] + [(low, high, style, *rest) for style, low, high, *rest in beyond]:
-            drawn = beside(line, Course(places, offsets), max(begin, 0.0), high)
-            if drawn is not None:
-                pack.stroke(style, shapely.simplify(drawn if free_ground is None else drawn.difference(free_ground), 0.03), level)
-        if paints and not inside and end - start > 3:
-            others = [k for k in tree.query(line, predicate='dwithin', distance=half + abs(off) + 9) if near[k] != index and edges[near[k]]['level'] == level]
-            crossing = [edges[near[k]]['axis'].buffer(edges[near[k]]['half'] - 0.2, **FLAT) for k in others
-                        if edges[near[k]]['rank'] >= rank and not goes_on(edge, edges[near[k]]) and not (rank == 9 and edges[near[k]]['rank'] == 9)]
-            # Where a slip road leaves or joins, only the line on its side is open.
-            slips = [k for k in others if rank == 9 and edges[near[k]]['rank'] == 8 or rank in (5, 6, 7) and edges[near[k]]['link'] and not edge['link']]
-            hole = union([*crossing, *([free_ground] if free_ground is not None else [])]) if crossing or free_ground is not None else None
-            open_ = union([edges[near[k]]['axis'].buffer(edges[near[k]]['half'] + 0.3, **FLAT) for k in slips]) if slips else None
-            for number, (name, what, offset, sure) in enumerate(paints):
-                if not sure and not any(span[2] == 'course' for span in known.get(number, [])):
+        if not (6 in edge['control'] and length < 28) and end - start > 3:
+            for number, (name, what, offset, sure) in enumerate(wanted(edge)):
+                if what != 'cycle' or not sure and not any(span[2] == 'course' for span in known.get(number, [])):
                     continue
-                pieces = [(name, start, end)]
-                if what == 'mid' and name in ('centre', 'rural_centre') or what == 'lane' and rank < 8:
-                    solid = 'centre_solid' if what == 'mid' else 'lane_solid'
-                    ahead = offset > edge['mid'] - 0.01
-                    long_ = min(28 if rank >= 5 else 18, (end - start) / 2)
-                    pieces = []
-                    a, b = start, end
-                    if waits[1] and edge['control'][1] in (1, 4) and (what == 'mid' or ahead):
-                        pieces.append((solid, end - long_, end))
-                        b = end - long_
-                    if waits[0] and edge['control'][0] in (1, 4) and (what == 'mid' or not ahead):
-                        pieces.append((solid, first, first + long_))
-                        a = first + long_
-                    pieces.append((name, a, b))
-                spans = known.get(number, [])
-                course = matched(G, index, name, what, offset)
-                on = [span for span in spans if span[2] in ('course', 'seen')]
-                if on and what in ('left', 'right', 'cycle'):
-                    course = Course(on[0][3], on[0][4])
-                if what == 'cycle':
-                    if level > 0:
-                        painted(pack, G, edge, offset, course, start, end)
-                    riders(pack, edge, offset, start, end, real, ARROWS.index('bicycle'))
-                if on and what in ('left', 'right'):
-                    # The photo says where it lies, but no line runs across the mouth of a big street.
-                    pieces = [(name, low, high) for low, high, style, *_ in on if style == 'course']
-                else:
-                    pieces, course = without(pieces, spans), led(spans, course)
-                for style, low, high in pieces:
-                    drawn = beside(line, course, low, high)
-                    if drawn is None:
-                        continue
-                    if hole is not None:
-                        drawn = drawn.difference(hole)
-                    if open_ is not None and what in ('right', 'left'):
-                        drawn = drawn.difference(open_)
-                    pack.stroke(style, shapely.simplify(drawn, 0.03), level)
-        for at_end in (1, 0):
-            if waits[at_end] and (int(index), at_end) not in G['waits']:
-                bar(pack, edge, at_end, free_ground)
+                on = [span for span in known.get(number, []) if span[2] in ('course', 'seen')]
+                if level > 0:
+                    painted(pack, G, edge, offset, Course(on[0][3], on[0][4]) if on else matched(G, index, name, what, offset), start, end)
+                riders(pack, edge, offset, start, end, real, ARROWS.index('bicycle'))
         for way, foot, lane, mask, size in edge['arrows']:
             mid = edge['mid'] if way == 0 else -edge['mid']
             (x, y), angle = spot(line, foot if way == 0 else length - foot, mid + (lane + 0.5) * edge['lane'], backwards=way == 1)
             pack.symbols.append((ARROWS.index(MASKS[mask] + ('_long' if size > 5 else '')), level, x, y, angle))
         crossings(pack, edge, int(index))
-    # The lines between lanes run through from one end of a road to the other, over many streets of the map.
+    # Every line runs through from one junction to the next, over many streets of the map.
     for k in pack.near(G['rows_tree']):
         style, level, line = G['rows'][k]
         pack.stroke(style, line, level)

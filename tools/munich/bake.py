@@ -101,6 +101,14 @@ def noise(*numbers):
     return x - math.floor(x)
 
 
+def minus(shape, other):
+    """What is left of one shape without another. Borders that touch themselves by a hair stop the exact way; then both are made valid on a fine grid."""
+    try:
+        return shape.difference(other)
+    except shapely.errors.GEOSException:
+        return shapely.set_precision(shapely.difference(shapely.make_valid(shape), shapely.make_valid(other), grid_size=0.001), 0, mode='pointwise')
+
+
 def polygons(shape):
     return [part for part in shapely.get_parts(shape) if part.geom_type == 'Polygon'] if shape.geom_type != 'Polygon' else [shape]
 
@@ -1177,7 +1185,7 @@ def paths(pack):
             pack.footways[name, cycle, tone] = shape
             # On pavements and squares only cycle paths stand out.
             if not cycle:
-                shape = shape.difference(pack.pavement if name == 'gravel' else squares)
+                shape = minus(shape, pack.pavement if name == 'gravel' else squares)
             if cycle:
                 shape = shape.difference(pack.roadway)
         elif lvl > 0 and not pack.bare.is_empty:
@@ -1731,6 +1739,47 @@ def clip(shape, rect):
         return shapely.intersection(shapely.make_valid(shape), rect, grid_size=0.02)
 
 
+def put_rings(out, shape, origin):
+    parts_ = [whole((shapely.get_coordinates(ring)[:-1] - origin) * PIXELS, True) for part in polygons(shape) if part.area > 0.04 for ring in (part.exterior, *part.interiors)]
+    # Slivers may be nothing but a line once they are drawn.
+    parts_ = [points for points in parts_ if len(points) > 2]
+    out.put(len(parts_))
+    for points in parts_:
+        out.line(points)
+
+
+def put_strokes(out, strokes_, line_tree, x, y):
+    """The strokes that a tile at x, y needs, of all those of a pack."""
+    wide = box(x - 6, y - 6, x + TILE + 6, y + TILE + 6)
+    strokes = []
+    for k in np.sort(line_tree.query(wide, predicate='intersects')):
+        style, level, line = strokes_[k]
+        # A dashed line keeps its rhythm across tiles, so it is not cut.
+        strokes += [(style, level, part) for part in ([line] if line.length < 120 else shapely.get_parts(line.intersection(wide))) if part.geom_type == 'LineString' and part.length > 0.2]
+    out.put(len(strokes))
+    for style, level, line in strokes:
+        out.put(style, level)
+        out.line((shapely.get_coordinates(line) - (x, y)) * PIXELS)
+
+
+def put_lanes(out, near_edges, x, y):
+    """The streets whose middle lies in a tile."""
+    inside = lambda px, py: x <= px < x + TILE and y <= py < y + TILE
+    lanes = [index for index in near_edges if (G['rank'][index] >= 1 or G['busways'][index]) and inside(*G['middle'][index])]
+    out.put(len(lanes))
+    for index in lanes:
+        edge = G['edges'][index]
+        flags = int(edge['oneway']) + 2 * int(edge['link']) + 4 * int(edge['round']) + 8 * int(any(deep > 0.9 for deep in edge['bays'])) + 16 * int(edge['town']) + 32 * int(G['blind'][index, 0]) + 64 * int(G['blind'][index, 1]) + 128 * int(edge['bus'] or G['busways'][index])
+        out.put(int(index), int(edge['a']), int(edge['b']), NAMES.index(edge['kind']), flags, edge['level'], edge['fore'], edge['back'], *(round(edge[name] * PIXELS) for name in ('lane', 'half', 'off', 'mid')),
+                int(edge['speed']), *edge['control'], *(round(v * PIXELS) for v in edge['stop']), *(round(v * PIXELS) for v in edge['clear']), *(v + 1 for v in edge['group']), *edge['phase'])
+        for turns in edge['turns']:
+            out.put(len(turns), *turns)
+        rise = np.rint(G['rise'][index] / hills.STEP).astype(np.int64)
+        out.put(len(rise))
+        out.raw(np.diff(rise, prepend=0))
+        out.line((shapely.get_coordinates(edge['line']) - (x, y)) * PIXELS)
+
+
 def write(pack):
     tiles = []
     shapes = np.array([item[4] for item in pack.ground], dtype=object)
@@ -1754,12 +1803,7 @@ def write(pack):
             out = Stream()
 
             def rings(shape):
-                parts_ = [whole((shapely.get_coordinates(ring)[:-1] - origin) * PIXELS, True) for part in polygons(shape) if part.area > 0.04 for ring in (part.exterior, *part.interiors)]
-                # Slivers may be nothing but a line once they are drawn.
-                parts_ = [points for points in parts_ if len(points) > 2]
-                out.put(len(parts_))
-                for points in parts_:
-                    out.line(points)
+                put_rings(out, shape, origin)
 
             found = sorted(shape_tree.query(rect, predicate='intersects'), key=lambda k: (pack.ground[k][0], k))
             pieces = [(pack.ground[k], clip(shapes[k], rect)) for k in found]
@@ -1769,16 +1813,7 @@ def write(pack):
                 out.put(surface, level, int(kerbed), tone)
                 rings(piece)
 
-            wide = box(x - 6, y - 6, x + TILE + 6, y + TILE + 6)
-            strokes = []
-            for k in np.sort(line_tree.query(wide, predicate='intersects')):
-                style, level, line = pack.strokes[k]
-                # A dashed line keeps its rhythm across tiles, so it is not cut.
-                strokes += [(style, level, part) for part in ([line] if line.length < 120 else shapely.get_parts(line.intersection(wide))) if part.geom_type == 'LineString' and part.length > 0.2]
-            out.put(len(strokes))
-            for style, level, line in strokes:
-                out.put(style, level)
-                out.line((shapely.get_coordinates(line) - origin) * PIXELS)
+            put_strokes(out, pack.strokes, line_tree, x, y)
 
             inside = lambda px, py: x <= px < x + TILE and y <= py < y + TILE
             symbols = [item for item in pack.symbols if x - 9 <= item[2] < x + TILE + 9 and y - 9 <= item[3] < y + TILE + 9]
@@ -1826,19 +1861,7 @@ def write(pack):
             out.put(needles(woods, pack, x, y))
             out.raw(hills.packed(land_[row, column]))
 
-            lanes = [index for index in pack.near_edges if (G['rank'][index] >= 1 or G['busways'][index]) and inside(*G['middle'][index])]
-            out.put(len(lanes))
-            for index in lanes:
-                edge = G['edges'][index]
-                flags = int(edge['oneway']) + 2 * int(edge['link']) + 4 * int(edge['round']) + 8 * int(any(deep > 0.9 for deep in edge['bays'])) + 16 * int(edge['town']) + 32 * int(G['blind'][index, 0]) + 64 * int(G['blind'][index, 1]) + 128 * int(edge['bus'] or G['busways'][index])
-                out.put(int(index), int(edge['a']), int(edge['b']), NAMES.index(edge['kind']), flags, edge['level'], edge['fore'], edge['back'], *(round(edge[name] * PIXELS) for name in ('lane', 'half', 'off', 'mid')),
-                        int(edge['speed']), *edge['control'], *(round(v * PIXELS) for v in edge['stop']), *(round(v * PIXELS) for v in edge['clear']), *(v + 1 for v in edge['group']), *edge['phase'])
-                for turns in edge['turns']:
-                    out.put(len(turns), *turns)
-                rise = np.rint(G['rise'][index] / hills.STEP).astype(np.int64)
-                out.put(len(rise))
-                out.raw(np.diff(rise, prepend=0))
-                out.line((shapely.get_coordinates(edge['line']) - origin) * PIXELS)
+            put_lanes(out, pack.near_edges, x, y)
             tracks = [index for index in pack.near(G['tracks_tree']) if inside(*G['tracks'][index]['middle'])] if G['tracks'] else []
             out.put(len(tracks))
             for index in tracks:
