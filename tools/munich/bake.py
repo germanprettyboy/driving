@@ -274,6 +274,8 @@ def load():
     G['blind'], G['rise'] = flow.blind(network['edges']), hills.along(network['edges'])
     G['busways'] = busways(network['edges'])
     G['seen'], G['verdicts'], G['gone'] = marks['lines'], marks['crossings'], set(marks['gone'])
+    for index, s in marks['zebras']:
+        network['edges'][index]['crossings'].append((s, 'zebra', 'zebra', False, ''))
     G['loose'] = [(style, shapely.LineString(points)) for style, points in marks['free']]
     G['loose_tree'] = STRtree([line for _, line in G['loose']])
     for name in ('red', 'green'):

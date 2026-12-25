@@ -203,6 +203,10 @@ NEAR = 0.75
 HOLE = 13.0
 # So far from the edge of the asphalt a bright line may be a kerb.
 KERB = 0.55
+# A line without gaps that begins and ends on open asphalt within so many metres is a seam, unless it shines like fresh paint.
+CRUMB, FRESH = 12.0, 0.3
+# Kerbs and crash barriers run so close beside a line at the edge.
+BESIDE = 1.25
 
 
 def reach(edge):
@@ -234,7 +238,7 @@ def joined(lines, photo, edge, name, offset):
         if high - max(low, 0) < 0.5:
             continue
         places, offsets = item.course()
-        result.append([max(low, 0), high, style, places, offsets, max(item.first, 0) if item.style in PATTERNS else max(item.low, 0)])
+        result.append([max(low, 0), high, style, places, offsets, max(item.first, 0) if item.style in PATTERNS else max(item.low, 0), item.share])
     # What lies between them, before the first and behind the last.
     whole = []
     at = 0.0
@@ -249,7 +253,7 @@ def joined(lines, photo, edge, name, offset):
             seen = photo.at(points + normals * aside[:, None])
             share = float(np.nan_to_num(seen, nan=0.0).mean())
             if share > 0.6 and until - at > HOLE:
-                whole.append([at, until, None, None, None, 0.0])
+                whole.append([at, until, None, None, None, 0.0, 0.0])
             elif before and after and before[2] == after[2] and until - at < 60:
                 # It goes on behind a tree as it began.
                 before[1] = until
@@ -266,7 +270,15 @@ def joined(lines, photo, edge, name, offset):
         if after:
             whole.append(after)
             at = after[1]
-    return whole
+    kept = []
+    for k, item in enumerate(whole):
+        if item[2] in SOLID and item[1] - item[0] < CRUMB and item[6] < FRESH and 0 < k < len(whole) - 1 and whole[k - 1][2] is None and whole[k + 1][2] is None:
+            item = [*item[:2], None, None, None, 0.0, 0.0]
+        if kept and item[2] is None and kept[-1][2] is None:
+            kept[-1][1] = item[1]
+        else:
+            kept.append(item)
+    return [item[:6] for item in kept]
 
 
 def street(edge, near, photo):
@@ -289,13 +301,21 @@ def street(edge, near, photo):
             break
         far = [abs(item.offset - offset) for _, _, offset in places]
         n = int(np.argmin(far))
-        free = 1.1 if places[n][0] == 'mid' and len(places) == 1 else NEAR
+        # Broken lines in the middle of a street are meant even where the map is a metre off.
+        free = 1.2 if places[n][0] == 'mid' and (len(places) == 1 or item.style in PATTERNS) else NEAR
         if far[n] < min(free, 0.36 * edge['lane'] + 0.2):
             claims[n].append(k)
+    solid = [k for k in good if lines[k].style == 'solid']
+
+    def outer(k, others):
+        """Whether a line without gaps runs close beside another one, on the side of the kerb."""
+        item = lines[k]
+        return item.style == 'solid' and any(m != k and lines[m].style in ('solid', None) and 0.45 < abs(item.offset - lines[m].offset) < BESIDE and abs(item.offset - edge['off']) > abs(lines[m].offset - edge['off'])
+                                             and (item.offset - edge['off']) * (lines[m].offset - edge['off']) > 0 and min(item.high, lines[m].high) - max(item.low, lines[m].low) > 0.4 * item.span for m in others)
     for n, (what, members, offset) in enumerate(places):
-        # Of lines side by side the longer one is meant.
+        # Of lines side by side the longer one is meant, or the one that is not the kerb.
         chosen = []
-        for k in sorted(claims[n], key=lambda k: -lines[k].paint * (1.5 if lines[k].style else 1)):
+        for k in sorted(claims[n], key=lambda k: -lines[k].paint * (1.5 if lines[k].style else 1) * (0.4 if outer(k, [m for m in solid if lines[m].share > 0.7 * lines[k].share]) else 1)):
             if all(min(lines[k].high, lines[m].high) - max(lines[k].low, lines[m].low) < 1.5 for m in chosen):
                 chosen.append(k)
         sure = rules[members[0]][3]
@@ -307,7 +327,7 @@ def street(edge, near, photo):
             aside = rules[k][2] - offset
             known[k] = [(low, high, style, at, None if off is None else off + aside, first) for low, high, style, at, off, first in found]
         taken.update(chosen)
-    extra = []
+    extra, kerbs = [], []
     low, high = edge['off'] - edge['half'] + KERB, edge['off'] + edge['half'] - KERB
     for k in good:
         item = lines[k]
@@ -316,12 +336,13 @@ def street(edge, near, photo):
         total = item.paint
         if item.style == 'solid' and (item.span < 8 or item.share < 0.1) or item.style != 'solid' and (item.runs < 3 or item.share < 0.08) or total < 4:
             continue
-        # A line right beside another one is its shadow.
-        if any(abs(item.offset - lines[m].offset) < 0.5 and min(item.high, lines[m].high) - max(item.low, lines[m].low) > 0.5 * item.span for m in taken):
+        # A line right beside another one is its shadow, or the kerb.
+        if any(abs(item.offset - lines[m].offset) < 0.5 and min(item.high, lines[m].high) - max(item.low, lines[m].low) > 0.5 * item.span for m in taken) or outer(k, taken):
+            kerbs.append(k)
             continue
         extra.append(({'solid': 'edge'}.get(item.style, item.style), max(item.low, 0), min(item.high, edge['line'].length), *item.course(), max(item.first, 0) if item.style in PATTERNS else max(item.low, 0)))
         taken.add(k)
-    return known, extra, [arrow, *(used[k] for k in taken)]
+    return known, extra, [arrow, *(used[k] for k in [*taken, *kerbs])]
 
 
 def walked(chain, parts):
@@ -380,6 +401,28 @@ class Street:
         return abs(math.sin(math.atan2(b.y - a.y, b.x - a.x) - heading(points)))
 
 
+class Tracks:
+    """Where people cycle beside the streets, and which way."""
+
+    def __init__(self, network):
+        known = [(line, 2.1 if kind == 'beside' else 1.6) for kind, line, level in cycle.known_lines(network) if level == 0]
+        self.lines, self.half = [line for line, _ in known], [half for _, half in known]
+        self.tree = STRtree(self.lines) if self.lines else None
+
+    def along(self, points):
+        """Whether a line lies on such a track and runs along it."""
+        if not self.lines:
+            return False
+        middle = shapely.Point(points.mean(axis=0))
+        for k in self.tree.query(middle, predicate='dwithin', distance=4):
+            if self.lines[k].distance(middle) < self.half[k]:
+                at = self.lines[k].project(middle)
+                a, b = self.lines[k].interpolate(max(at - 1, 0)), self.lines[k].interpolate(at + 1)
+                if abs(math.sin(math.atan2(b.y - a.y, b.x - a.x) - heading(points))) < 0.2:
+                    return True
+        return False
+
+
 def hatched(parts):
     """Groups of at least three strokes side by side, as on areas that nobody may drive on: numbers of the strokes."""
     ends = parts[:, :4].astype(float).reshape(-1, 2, 2)
@@ -406,8 +449,45 @@ def hatched(parts):
     return [use[label == k] for k in np.flatnonzero(size >= 3)]
 
 
-def loose(parts, ground, stops):
-    """Lines that belong to no street: where people and bicycles cross, broken lines that lead over a junction, hatched areas. [(style, points)]"""
+def striped(parts):
+    """Zebra crossings: at least four strokes of the same length side by side, about a metre from one to the next. Numbers of the strokes of each."""
+    ends = parts[:, :4].astype(float).reshape(-1, 2, 2)
+    way = ends[:, 1] - ends[:, 0]
+    length = np.hypot(*way.T)
+    use = np.flatnonzero((length > 1.7) & (length < 6.5) & (parts[:, 4] > 0.09))
+    if len(use) < 4:
+        return []
+    middle, unit = ends[use].mean(axis=1), way[use] / length[use, None]
+    pairs = cKDTree(middle).query_pairs(1.8, output_type='ndarray')
+    if not len(pairs):
+        return []
+    a, b = pairs.T
+    d = middle[b] - middle[a]
+    turn = np.abs(unit[a][:, 0] * unit[b][:, 1] - unit[a][:, 1] * unit[b][:, 0])
+    apart = np.abs(d[:, 0] * unit[a][:, 1] - d[:, 1] * unit[a][:, 0])
+    along = np.abs((d * unit[a]).sum(axis=1))
+    # Two photos may both show the same stripe.
+    good = (turn < 0.14) & ((apart < 0.3) | (apart > 0.7) & (apart < 1.45)) & (along < 0.8) & (np.abs(length[use][a] - length[use][b]) < 0.4 * length[use][a])
+    count = len(use)
+    groups, label = connected_components(csr_matrix((np.ones(good.sum()), (a[good], b[good])), shape=(count, count)), directed=False)
+    found = []
+    for k in np.flatnonzero(np.bincount(label, minlength=groups) >= 4):
+        ids = np.flatnonzero(label == k)
+        forward = unit[ids[np.argmax(length[use][ids])]]
+        off = np.sort((middle[ids] - middle[ids[0]]) @ np.array((-forward[1], forward[0])))
+        off = off[np.concatenate(([True], np.diff(off) > 0.4))]
+        gaps = np.diff(off)
+        if len(off) >= 4 and 0.8 < np.median(gaps) < 1.3 and np.mean(np.abs(gaps - np.median(gaps)) < 0.25) >= 0.6:
+            found.append(use[ids])
+    return found
+
+
+# No bar of a hatched area is longer.
+LONG = 11.0
+
+
+def loose(parts, ground, stops, tracks):
+    """Lines that belong to no street: where people and bicycles cross, broken lines that lead over a junction, on tracks for bicycles, hatched areas. [(style, points)]"""
     result = []
     if len(parts) < 2:
         return result
@@ -425,8 +505,18 @@ def loose(parts, ground, stops):
     middles = [shapely.LineString(points) for _, points, _, _ in lines]
     tree = STRtree(middles) if middles else None
     for k, (item, points, ids, s) in enumerate(lines):
+        if item.whole and item.span > LONG:
+            left[ids] = False
         where = ground.across(points)
         if where is None:
+            # Beyond the streets only what shines like paint, and runs along a track.
+            if item.share > FRESH and item.span > (6 if item.whole else 9) and tracks.along(points):
+                way = shapely.LineString(points)
+                scale = way.length / max(s[-1], 0.1)
+                for a, b in [(0, s[-1])] if item.whole else zip(item.starts, item.ends):
+                    if b - a > 0.6:
+                        result.append(('edge', shapely.get_coordinates(shapely.line_interpolate_point(way, np.array([a, b]) * scale)) if not item.whole or len(points) == 2 else points))
+                left[ids] = False
             continue
         # The edge of the pavement is bright as well.
         rim = np.mean(shapely.distance(shapely.points(np.linspace(points[0], points[-1], 6)), ground.rim) < KERB) > 0.6
@@ -494,6 +584,7 @@ def ready(network, found):
     W['points'] = (all_[:, :2] + all_[:, 2:4]).astype(float) / 2
     W['stroke_tree'] = cKDTree(W['points'])
     W['photo'] = Photo(found)
+    W['tracks'] = Tracks(network)
     decks = [edges[k]['axis'].buffer(edges[k]['half'] + 0.5, cap_style='flat') for k in whole if edges[k]['level'] > 0]
     W['decks'] = STRtree(decks) if decks else None
 
@@ -508,13 +599,30 @@ def pack(place):
     points = W['points'][near]
     near = near[((points > corner - 60) & (points < corner + area.PACK + 60)).all(axis=1)]
     if not len(near):
-        return place, {}, []
+        return place, {}, [], []
     parts, points = W['strokes'][near], W['points'][near]
     level = np.zeros(len(near), dtype=bool)
     if W['decks'] is not None:
         level[W['decks'].query(shapely.points(points), predicate='intersects')[0]] = True
     tree = STRtree(shapely.points(points))
     left = np.ones(len(near), dtype=bool)
+    zebras = []
+    for ids in striped(parts):
+        if level[ids].any():
+            continue
+        (x, y), stripe = points[ids].mean(axis=0), parts[ids[np.argmax(np.hypot(parts[ids, 2] - parts[ids, 0], parts[ids, 3] - parts[ids, 1]))], :4]
+        turn, best = math.atan2(stripe[3] - stripe[1], stripe[2] - stripe[0]), None
+        for k in W['tree'].query(shapely.Point(x, y), predicate='dwithin', distance=12):
+            index, edge = which[k], edges[which[k]]
+            s = edge['line'].project(shapely.Point(x, y))
+            (ox, oy), angle = streets.spot(edge['line'], s, edge['off'])
+            if edge['level'] == 0 and math.dist((ox, oy), (x, y)) < edge['half'] and abs(math.sin(angle - turn)) < 0.45 and (best is None or edge['rank'] > edges[best[0]]['rank']):
+                best = (int(index), float(s))
+        if best is None:
+            continue
+        left[ids] = False
+        if corner[0] <= x < corner[0] + area.PACK and corner[1] <= y < corner[1] + area.PACK:
+            zebras.append((*best, float(x), float(y)))
     lines = {}
     for index in sorted(mine, key=lambda k: (-edges[k]['rank'], k)):
         edge = edges[index]
@@ -529,21 +637,31 @@ def pack(place):
     around = [edges[which[k]] for k in W['tree'].query(square, predicate='intersects')]
     around = [edge for edge in around if edge['level'] == 0]
     if not around:
-        return place, lines, []
+        return place, lines, [], zebras
     rest = np.flatnonzero(left & ~level & ((points >= corner) & (points < corner + area.PACK)).all(axis=1))
     stops = [np.array(stop) for edge in around for end in (0, 1) if (stop := streets.waiting(edge, end)) is not None]
-    return place, lines, loose(parts[rest], Street(around), stops)
+    return place, lines, loose(parts[rest], Street(around), stops, W['tracks']), zebras
 
 
-def verdicts(edges, which, free, photo):
-    """For every place where people cross on foot, if the photo tells: whether its lines were seen, so that they are drawn already, or whether the asphalt is bare. (street, metres) -> what."""
+def verdicts(edges, which, free, zebras, photo):
+    """
+    For every place where people cross on foot, if the photo tells: whether it has stripes, whether its lines were seen, so that they are drawn already, or whether the asphalt is bare. (street, metres) -> what.
+    And the zebra crossings that the map does not know: (street, metres).
+    """
     painted = [shapely.LineString(points) for style, points in free if style == 'furt']
     tree = STRtree(painted) if painted else None
-    result = {}
+    result, news = {}, []
+    stripes = cKDTree([(x, y) for *_, x, y in zebras]) if zebras else None
+    taken = np.zeros(len(zebras), dtype=bool)
     for index in which:
         edge = edges[index]
         for s, *_ in edge['crossings']:
             (x, y), angle = streets.spot(edge['line'], s, edge['off'])
+            close = stripes.query_ball_point((x, y), max(edge['half'], 5.0)) if stripes else []
+            if close:
+                taken[close] = True
+                result[int(index), round(float(s), 1)] = 'striped'
+                continue
             across = shapely.LineString([(x - math.sin(angle) * side * (edge['half'] - 0.5), y + math.cos(angle) * side * (edge['half'] - 0.5)) for side in (-1, 1)])
             seen = cycle.beside_line(across, painted, tree, 3.6) if tree else []
             if any(share > 0.4 for _, _, share in seen):
@@ -553,7 +671,12 @@ def verdicts(edges, which, free, photo):
             forward = np.array((math.cos(angle), math.sin(angle)))
             if np.nan_to_num(photo.at(np.concatenate((points + 1.9 * forward, points - 1.9 * forward))), nan=0.0).mean() > 0.75:
                 result[int(index), round(float(s), 1)] = 'bare'
-    return result
+    for k in np.flatnonzero(~taken):
+        index, s, x, y = zebras[k]
+        # Some are found in pieces.
+        if not any(math.dist((x, y), other) < 6 for _, _, other in news):
+            news.append((index, s, (x, y)))
+    return result, [(index, s) for index, s, _ in news]
 
 
 def main():
@@ -566,22 +689,23 @@ def main():
     edges, photo = W['edges'], W['photo']
     print('ready', len(W['strokes']), 'strokes', round(time.time() - started), 's', flush=True)
     places = sorted({tuple(place) for place in np.floor(W['points'] / area.PACK).astype(int).tolist()})
-    lines, free = {}, []
+    lines, free, zebras = {}, [], []
     with Pool(int(os.environ.get('WORKERS', 4))) as pool:
-        for _, more, loose_ in pool.imap_unordered(pack, places, chunksize=1):
+        for _, more, loose_, stripes in pool.imap_unordered(pack, places, chunksize=1):
             lines.update(more)
             free += loose_
+            zebras += stripes
     print('lines', round(time.time() - started), 's', flush=True)
     ground = [edges[k]['axis'].buffer(edges[k]['half'], quad_segs=3) for k in W['which'] if edges[k]['level'] == 0 and edges[k]['rank'] >= 2]
     coloured = {name: [shape for _, _, shapes in found.values() for what, shape in shapes if what == name] for name in ('red', 'green')}
-    red = cycle.tidy(coloured['red'], 3)
+    red = cycle.tidy(coloured['red'], 3, 2.3)
     paint = cycle.Paint(red)
     more, hidden, tally = cycle.crossings(network, free, photo, paint, ground)
     free += [('furt', shapely.get_coordinates(line)) for line in more]
     hidden += cycle.lanes(network, photo, paint)
-    steps = verdicts(edges, W['which'], free, photo)
+    steps, news = verdicts(edges, W['which'], free, zebras, photo)
     tracks, gone = cycle.tracks(network)
-    result = dict(lines=lines, free=[(style, points.astype(np.float32)) for style, points in free], crossings=steps, red=red + hidden, green=cycle.tidy(coloured['green'], 14), tracks=tracks, gone=gone)
+    result = dict(lines=lines, free=[(style, points.astype(np.float32)) for style, points in free], crossings=steps, zebras=news, red=red + hidden, green=cycle.tidy(coloured['green'], 14, 2.3), tracks=tracks, gone=gone)
     with open(os.path.join(CACHE, 'markings.pickle'), 'wb') as file:
         pickle.dump(result, file)
     report(edges, result, tally)
@@ -597,7 +721,7 @@ def report(edges, result, tally):
         for style, low, high, *_ in more:
             extra[style] += high - low
     print('km of lines seen', {name: round(value / 1000, 1) for name, value in length.most_common()}, 'and beyond the rules', {name: round(value / 1000, 1) for name, value in extra.most_common()})
-    print('loose lines', Counter(style for style, _ in result['free']), 'crossings on foot', Counter(result['crossings'].values()), 'by bicycle', dict(tally))
+    print('loose lines', Counter(style for style, _ in result['free']), 'crossings on foot', Counter(result['crossings'].values()), 'zebras that the map does not know', len(result['zebras']), 'by bicycle', dict(tally))
     print('red', round(sum(shape.area for shape in result['red'])), 'm2 in', len(result['red']), 'green', round(sum(shape.area for shape in result['green'])), 'm2, tracks of the city', round(sum(line.length for line, _ in result['tracks']) / 1000), 'km for', len(result['gone']), 'paths')
 
 

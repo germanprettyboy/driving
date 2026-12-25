@@ -3,6 +3,7 @@
 Sources: the map; for Munich also the tracks that the city maintains (opendata.muenchen.de, "Radverkehrsanlagen im Straßenunterhalt", Datenlizenz Deutschland - Namensnennung - Version 2.0), whose lines lie
 within half a metre of the real ones; and the official aerial photos at 0.2 m to a pixel. Red paint is far more colourful than anything else on a street, so its outline can be cut out of the photo, wherever it
 lies on a street or beside a known track: roofs, awnings and cars are red as well."""
+import math
 import os
 import zipfile
 from collections import Counter
@@ -47,6 +48,8 @@ def facilities():
 
 # Pixels that are red like the paint of cycle tracks: how much more red than grey, and not as yellow as bricks nor as bright as the paint of cars.
 RED, BRICK, GAUDY = 0.2, 0.14, 1.05
+# Beside such ones worn paint counts as well, and in the shade whatever is so much redder than the asphalt around it.
+WORN, SHADED = 0.13, 0.085
 # Green ones, which are hardly greener than grey, but evenly so.
 GREEN = 0.055
 
@@ -90,16 +93,32 @@ def surfaces(picture, cell, road, near):
     """Coloured surfaces of a square: [(what, shape)]. `road` and `near` are the pixels of carriageways and of what lies beside a known track, both without houses."""
     red, yellow, green, light = tint(picture)
     allowed = road | near
-    # In the shade everything is bluer: count from the asphalt that lies in the shade as well.
     usual = np.median(light[road & (light > 90)]) if (road & (light > 90)).any() else 180
     dark = light < 0.62 * usual
-    base = np.median(red[road & dark]) if (road & dark).sum() > 400 else -0.3
+    # In the shade everything is bluer: count from the asphalt around that lies in the shade as well, without the grain of single pixels.
+    shade = (dark & road).astype(np.float32)
+    share = ndimage.uniform_filter(shade, 61)
+    base = np.where(share > 0.03, ndimage.uniform_filter(red * shade, 61) / np.maximum(share, 0.03), -0.2)
+    soft = ndimage.uniform_filter(red, 5)
     found = []
-    is_red = np.where(dark, red - base > 0.3, (red > RED) & (yellow < BRICK) & (red < GAUDY)) & allowed
-    for name, here, least in (('red', is_red, 3.0), ('green', (green > GREEN) & (green < 0.16) & (yellow < 0.2) & (yellow > 0.02) & ~dark & near, 14.0)):
+    sure = ~dark & (red > RED) & (yellow < BRICK) & (red < GAUDY) & allowed
+    # Where the shade ends the light is mixed.
+    deep = ndimage.binary_erosion(dark, iterations=3)
+    maybe = np.where(dark, deep & (soft - base > SHADED), (soft > WORN) & (ndimage.uniform_filter(yellow, 5) < BRICK) & (red < GAUDY)) & allowed
+    for name, here, least in (('red', sure | maybe, 3.0), ('green', (green > GREEN) & (green < 0.16) & (yellow < 0.2) & (yellow > 0.02) & ~dark & near, 14.0)):
         if here.sum() < 40:
             continue
-        if name == 'green':
+        if name == 'red':
+            labels, count = ndimage.label(here)
+            # Nobody paints single spots in the shade: red goes on there from where the sun shows it.
+            good = np.bincount(labels.ravel(), weights=sure.ravel(), minlength=count + 1) >= 25
+            good[0] = False
+            groups, number = ndimage.label(ndimage.binary_dilation(here, iterations=7))
+            started = np.zeros(number + 1, dtype=bool)
+            started[np.unique(groups[good[labels]])] = True
+            started[0] = False
+            here &= started[groups]
+        else:
             # Grass is rough and greener, the asphalt even.
             rough = np.sqrt(np.maximum(ndimage.uniform_filter(light ** 2, 7) - ndimage.uniform_filter(light, 7) ** 2, 0))
             here = ndimage.uniform_filter(here.astype(np.float32), 5) > 0.6
@@ -110,16 +129,23 @@ def surfaces(picture, cell, road, near):
         labels, count = ndimage.label(here)
         if not count:
             continue
+        # White signs cut a strip into pieces, which count together.
+        groups, number = ndimage.label(ndimage.binary_dilation(here, iterations=6))
+        together = np.bincount(groups.ravel(), weights=here.ravel(), minlength=number + 1) / FINE ** 2
         keep = np.zeros(count + 1, dtype=bool)
         for k, where in enumerate(ndimage.find_objects(labels), 1):
             own = labels[where] == k
             area = own.sum() / FINE ** 2
-            if area < least:
+            if area < least and (name != 'red' or area < 1 or together[groups[where][own][0]] < 1.6 * least):
                 continue
             rows, columns = np.nonzero(own)
             spread = np.sqrt(np.linalg.eigvalsh(np.cov(rows, columns))[::-1].clip(1e-3) * 12) / FINE if len(rows) > 3 else (0, 0)
-            # A red car is five metres long and two wide.
-            if name == 'red' and area < 13 and spread[0] < 6 and 1.3 < spread[1] < 2.6 and (red[where][own] > 0.62).mean() > 0.4:
+            # Paint is even, a red car full of windows and reflections.
+            lit = light[where][own & ~dark[where]]
+            if name == 'red' and area < 14 and spread[0] < 7 and len(lit) >= 25 and lit.std() > 0.13 * lit.mean():
+                continue
+            # In the shade only what looks like a strip counts by itself.
+            if name == 'red' and not sure[where][own].any() and (spread[0] < 4 or spread[0] < 2.2 * spread[1]):
                 continue
             # Neither a red square nor a roof: paint for bicycles is a strip, however it bends.
             if name == 'red' and area > 30 and ndimage.distance_transform_edt(np.pad(own, 1)).max() > 3.6 * FINE:
@@ -179,9 +205,46 @@ def strip(line, low, high):
     return moved.buffer(half, **FLAT) if not moved.is_empty and half > 0.05 else shapely.Polygon()
 
 
-def tidy(shapes, least):
-    """Shapes from several squares as one, without seams, dents of single pixels and corners that nobody painted."""
+def direction(shape):
+    """Which way a shape runs, and how long and wide it is."""
+    c = shapely.get_coordinates(shapely.minimum_rotated_rectangle(shape))
+    a, b = c[1] - c[0], c[2] - c[1]
+    long_, wide = np.hypot(*a), np.hypot(*b)
+    if long_ < wide:
+        a, long_, wide = b, wide, long_
+    return a / max(long_, 1e-6), long_, wide
+
+
+def spans(shapes, reach):
+    """What lies between pieces of the same strip: white signs, a cyclist, a manhole."""
+    tree = STRtree(shapes)
+    found = []
+    for i, j in zip(*tree.query(shapes, predicate='dwithin', distance=reach)):
+        if i >= j:
+            continue
+        a, b = shapes[i], shapes[j]
+        p, q = shapely.get_coordinates(shapely.shortest_line(a, b))
+        gap = math.dist(p, q)
+        middle = (np.array(p) + q) / 2
+        near = shapely.Point(middle).buffer(gap / 2 + 1.4)
+        ends = [a.intersection(near), b.intersection(near)]
+        if min(end.area for end in ends) < 0.5:
+            continue
+        way = shapely.get_coordinates(ends[1].centroid)[0] - shapely.get_coordinates(ends[0].centroid)[0]
+        way = way / max(np.hypot(*way), 1e-6)
+        # Two lanes side by side stay two.
+        if any(long_ > 1.8 * wide and abs(way[0] * run[1] - way[1] * run[0]) > 0.45 for run, long_, wide in map(direction, (a, b))):
+            continue
+        found.append(shapely.convex_hull(shapely.union_all(ends)))
+    return found
+
+
+def tidy(shapes, least, reach=0.0):
+    """Shapes from several squares as one, without seams, dents of single pixels and corners that nobody painted. Pieces of a strip that lie closer than `reach` to each other become one."""
     whole = shapely.union_all([shape if shape.is_valid else shape.buffer(0) for shape in shapes], grid_size=0.01) if shapes else shapely.Polygon()
+    if reach and not whole.is_empty:
+        parts = [part for part in shapely.get_parts(whole) if part.geom_type == 'Polygon']
+        whole = shapely.union_all([*parts, *spans(parts, reach)], grid_size=0.01)
     whole = whole.buffer(0.35, quad_segs=2).buffer(-0.7, quad_segs=2).buffer(0.37, quad_segs=2)
     return [shapely.simplify(part, 0.16) for part in shapely.get_parts(whole) if part.geom_type == 'Polygon' and part.area > least]
 

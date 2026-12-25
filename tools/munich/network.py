@@ -210,7 +210,7 @@ def main():
     with open(os.path.join(CACHE, 'osm.pickle'), 'rb') as file:
         base = pickle.load(file)
     box = shapely.box(LEFT - 300, TOP - 300, RIGHT + 300, BOTTOM + 300)
-    built = shapely.STRtree(shapely.points([(x, y) for x, y in houses_near(base)]))
+    built = shapely.STRtree([shape for _, shape, tags in base['areas'] if 'building' in tags and shape.area > 40])
     drive, degree = [], defaultdict(int)
     walks, rails, trams = [], [], []
     for number_, refs, coords, tags in base['lines']:
@@ -325,11 +325,6 @@ def read_paint(edges, places, marks, rails, trams, paths, bays):
     report(edges)
 
 
-def houses_near(base):
-    """One point per building, to tell town from country."""
-    return [shape.representative_point().coords[0] for _, shape, tags in base['areas'] if 'building' in tags and shape.area > 40]
-
-
 def is_town(tags, line, built):
     zone = tags.get('zone:traffic', tags.get('maxspeed:type', ''))
     if 'urban' in zone:
@@ -341,10 +336,13 @@ def is_town(tags, line, built):
         return False
     if tags.get('sidewalk') in ('both', 'left', 'right') or 0 < speed <= 30:
         return True
-    count = max(int(line.length / 40), 1)
+    # Lamps stand along the streets of towns, also where trees or a square lie between the street and the houses.
+    if tags.get('lit', 'no') not in ('no', 'disused'):
+        return True
+    count = max(int(line.length / 20), 1)
     probes = [line.interpolate((k + 0.5) / count, normalized=True) for k in range(count)]
-    hits = built.query(probes, predicate='dwithin', distance=45)[0]
-    return len(set(hits)) > 0.5 * count
+    hits = built.query(probes, predicate='dwithin', distance=35)[0]
+    return len(set(hits)) > (0.5 if 'lit' not in tags else 0.7) * count
 
 
 def lower(edges, places, tracks):

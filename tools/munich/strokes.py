@@ -4,7 +4,7 @@ A stroke is a narrow place that is brighter than what lies on both sides of it. 
 read by itself. Then the strokes of all of them become one list, and a small neural network (judge.py) looks at each place on every photo and says how likely it is paint. What looks like a stroke but
 belongs to no line, a bicycle, a scratch, the frame of a windscreen, is left out later: paint on streets is regular.
 
-`python3 strokes.py` reads what has not been read yet, `python3 strokes.py judge` only repeats the second half."""
+`python3 strokes.py` reads what has not been read yet, `python3 strokes.py judge` only repeats the second half, `python3 strokes.py colour` only reads the coloured surfaces again."""
 import math
 import os
 import pickle
@@ -229,18 +229,75 @@ def open_road(picture, road):
     return np.packbits(inner.reshape(CELL, FINE, CELL, FINE).mean(axis=(1, 3)) > 0.6)
 
 
+def masks(cell, roads, zones, houses):
+    """Pixels of carriageways and of what lies beside a known track, both without houses."""
+    road, near = cycle.mask_of(roads, cell), cycle.mask_of(zones, cell)
+    if len(houses):
+        built = ndimage.binary_dilation(cycle.mask_of(houses, cell), iterations=2)
+        road, near = road & ~built, near & ~built
+    return road, near
+
+
+def coloured(job):
+    """(square, its coloured surfaces)."""
+    cell, *shapes = job
+    picture = sharp.colours(cell, 0)
+    return cell, cycle.surfaces(picture, cell, *masks(cell, *shapes)) if picture is not None else []
+
+
 def read(job):
     """What one photo of a square shows: (square, strokes, open square metres, coloured surfaces)."""
     cell, roads, zones, houses, source = job
     picture = sharp.colours(cell, source)
     if picture is None:
         return cell, None, None, []
-    road, near = cycle.mask_of(roads, cell), cycle.mask_of(zones, cell)
-    if len(houses):
-        built = ndimage.binary_dilation(cycle.mask_of(houses, cell), iterations=2)
-        road, near = road & ~built, near & ~built
+    road, near = masks(cell, roads, zones, houses)
     # What counts as red or green is known for the first photo of each city.
     return cell, of_square(picture, cell, road | near), open_road(picture, road | near), cycle.surfaces(picture, cell, road, near) if source == 0 else []
+
+
+# Strokes shorter than this (in pixels) are taken as they are.
+WHOLE = 21
+
+
+def split(picture, strokes):
+    """Strokes of a photo, in pixels, without the gaps in them: between two strokes of a broken line there is often a seam or a shimmer that holds them together, but it is much weaker than paint."""
+    way = strokes[:, 2:4] - strokes[:, :2]
+    length = np.hypot(*way.T)
+    long_ = np.flatnonzero(length > WHOLE)
+    if not len(long_):
+        return strokes
+    light = ndimage.gaussian_filter(np.asarray(picture).min(axis=-1).astype(np.float32), 0.5)
+    count = np.floor(length[long_]).astype(int) + 1
+    own = np.repeat(np.arange(len(long_)), count)
+    first = np.concatenate(([0], np.cumsum(count)))
+    t = np.arange(len(own)) - first[own]
+    unit = way[long_] / length[long_, None]
+    x, y = strokes[long_[own], 0] + unit[own, 0] * t, strokes[long_[own], 1] + unit[own, 1] * t
+
+    def at(off):
+        return ndimage.map_coordinates(light, (y + unit[own, 0] * off, x - unit[own, 1] * off), order=1, mode='nearest')
+    paint = np.maximum.reduce([(at(off - 0.5) + at(off + 0.5)) / 2 for off in (-0.5, 0, 0.5)])
+    beside = np.maximum((at(-2.5) + at(-3.3)) / 2, (at(2.5) + at(3.3)) / 2)
+    share = (paint - beside) / np.maximum(beside, 20)
+    result = [strokes[length <= WHOLE]]
+    for k, number in enumerate(long_):
+        profile = ndimage.uniform_filter1d(share[first[k]:first[k + 1]], 3, mode='nearest')
+        # Worn paint counts where all paint around is worn.
+        here, around = (ndimage.percentile_filter(profile, 80, size=min(size, len(profile)), mode='nearest') for size in (61, 141))
+        dark = profile < np.maximum(0.4 * here, 0.27 * around)
+        # Neither hair cracks nor crumbs.
+        dark = ndimage.binary_opening(dark, np.ones(6, dtype=bool))
+        edges = np.flatnonzero(np.diff(np.concatenate(([True], dark, [True])).astype(np.int8)))
+        runs = [(low, high) for low, high in edges.reshape(-1, 2) if high - low >= 5]
+        if not runs or not dark.any():
+            result.append(strokes[number][None])
+            continue
+        for low, high in runs:
+            piece = strokes[number].copy()
+            piece[:2], piece[2:4] = strokes[number, :2] + unit[k] * low, strokes[number, :2] + unit[k] * min(high, length[number])
+            result.append(piece[None])
+    return np.concatenate(result)
 
 
 def union(first, second):
@@ -279,8 +336,10 @@ def union(first, second):
 def judged(job):
     """All strokes of a square, of all photos: x0, y0, x1, y1 in metres of the game, how much speaks for paint, bent, and the square metres that are open to view on at least one photo."""
     cell, readings = job
-    parts = [sharp.pixels(strokes[:, :4].reshape(-1, 2), cell).reshape(-1, 4) if strokes is not None else np.zeros((0, 4)) for strokes, _ in readings]
-    parts = [np.column_stack((px, strokes[:, 4:6])) if strokes is not None else np.zeros((0, 6)) for px, (strokes, _) in zip(parts, readings)]
+    parts, pictures = [], []
+    for k, (strokes, _) in enumerate(readings):
+        pictures.append(sharp.colours(cell, k) if strokes is not None else None)
+        parts.append(split(pictures[k], np.column_stack((sharp.pixels(strokes[:, :4].reshape(-1, 2), cell).reshape(-1, 4), strokes[:, 4:6])).astype(float)) if strokes is not None and len(strokes) else np.zeros((0, 6)))
     all_ = union(*parts) if len(parts) > 1 else np.column_stack((parts[0][:, :4], parts[0][:, 5], parts[0][:, 4]))
     sources = [k for k, (strokes, _) in enumerate(readings) if strokes is not None]
     views = [np.unpackbits(readings[k][1]).reshape(CELL, CELL).astype(bool) for k in sources]
@@ -297,7 +356,7 @@ def judged(job):
             # First where a stroke was seen, then on the other photo, unless it is out of the question already.
             here = (contrast[:, n] == 0) & (np.nan_to_num(odds, nan=-9).max(axis=1) > -2) if again else contrast[:, n] > 0
             if here.any():
-                odds[here, n] = judge.odds(sharp.colours(cell, k), all_[here, :4])
+                odds[here, n] = judge.odds(pictures[k], all_[here, :4])
     value = judge.value(contrast, odds, clear)
     good = value >= 0.03
     ends = sharp.metres(all_[good, :4].reshape(-1, 2), cell).reshape(-1, 4)
@@ -319,7 +378,28 @@ def save(name, data):
     os.rename(file + '.part', file)
 
 
+def colour():
+    """Reads the coloured surfaces again and puts them in place of the old ones."""
+    started = time.time()
+    network, houses, result = load('network.pickle'), load('houses.pickle')['walls'], load('strokes.pickle')
+    name = f'seen-{sharp.SOURCES[0][0]}.pickle'
+    found = load(name)
+    # Only where people are known to cycle, or where something was seen before.
+    jobs = (job for job in cycle.jobs_of(network, houses, set(found)) if len(job[2]) or found[job[0]][2])
+    with Pool(int(os.environ.get('WORKERS', 4))) as pool:
+        for cell, shapes in pool.imap_unordered(coloured, jobs, chunksize=4):
+            found[cell] = (*found[cell][:2], shapes)
+            if cell in result:
+                result[cell] = (*result[cell][:2], shapes)
+    save(name, found)
+    save('strokes.pickle', result)
+    print({what: round(sum(shape.area for _, _, shapes in result.values() for each, shape in shapes if each == what)) for what in ('red', 'green')}, 'm2', round(time.time() - started), 's', flush=True)
+
+
 def main():
+    if 'colour' in sys.argv:
+        colour()
+        return
     readings = []
     network = houses = None
     for source, (folder, *_) in enumerate(sharp.SOURCES):

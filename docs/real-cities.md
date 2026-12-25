@@ -87,7 +87,7 @@ direction that the photo shows. Colours of meadows, fields, water, sports ground
 
 ## Weather, light, traffic
 
-The weather of the past year from the stations nearest to both cities: rain, snow, cloud, wind and fog, hour by hour. The game takes the day that lies one year back; the menu can change that. Traffic follows the curve of a working day: thin at night, thick at half past seven
+The weather of the past year from the stations nearest to both cities: rain, snow, cloud, wind and fog, hour by hour. The menu entry "weather: a year ago today" shows the day that lies one year back, at the hour of the game; without it showers come and go by chance. Traffic follows the curve of a working day: thin at night, thick at half past seven
 and at five. That curve comes from counts in German towns, not from Munich itself, whose counts are not open.
 
 ## The two small neural networks

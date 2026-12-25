@@ -2,11 +2,18 @@
 
 A retro top-down driving game for the browser. Drive, steal cars, cause trouble, get away.
 
-**Status:** milestone 1 of 7, plus crash damage, injuries, police, everyday traffic and trams. A hundred cars. Nobody on foot yet.
+**Status:** milestone 1 of 7, plus crash damage, injuries, police, everyday traffic, trams, buses and trains. A hundred cars. Nobody on foot yet.
 
-**Two real cities at their real size.** Munich, 34 x 30 km, everything inside the motorway ring and what lies around it, north up. Every street with its real course and
-lanes, 430,000 houses, parks, lakes, the river, railway yards, bridges to drive over and under, tunnels to drive into, 190 km of tram track. It loads piece by
-piece while you drive. Heidelberg, 20 x 20 km, with the towns around it, the river valley and the wooded hills. Names of streets and shops are left out.
+**Two real cities at their real size, north up.** Munich, 34 x 30 km, everything inside the motorway ring and what lies around it. Heidelberg, 20 x 20 km, with the towns around it, the river
+valley and the wooded hills. They load piece by piece while you drive. Names of streets and shops are left out.
+
+- **Streets** with their real course, width, lanes, kerbs, arrows and white lines, read from official aerial photos and height models.
+- **Buildings:** 607,000 in Munich and 228,000 in Heidelberg, with their real roofs, heights, dormers, solar panels and colours.
+- **Green:** 5.9 million trees where the surveys found them, hedges, vineyards, fields in their own colours.
+- **Trams, buses and trains** on their real lines by the timetable of a working day: 30,000 trips a day in Munich.
+- **Hills** that slow a car down, and the weather of the past year, hour by hour.
+
+[docs/real-cities.md](docs/real-cities.md) says what comes from where, how exact it is and what is guessed.
 
 Map data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [Overture Maps Foundation](https://overturemaps.org); Datenquelle: Bayerische
 Vermessungsverwaltung – [www.geodaten.bayern.de](https://geodaten.bayern.de/opengeodata/) (CC BY 4.0); LGL-BW (2026) Datenlizenz Deutschland – Namensnennung – Version 2.0,
@@ -45,6 +52,9 @@ In any other browser, open the address shown in the terminal.
 | N | | sound on or off |
 | T | | debug view and handling sliders |
 
+**On a phone or tablet** the controls for fingers appear by themselves: a stick or an old steering wheel at one thumb, pedals and handbrake at the other. The menu swaps the design and the sides
+and holds everything that has a key above. Held sideways, the screen shows more of the road.
+
 ## Cars and handling
 
 `data/cars.json` holds the data sheet of every car: power, weight, sprint, stopping distance, top speed, driven wheels, size and outline.
@@ -79,7 +89,8 @@ A day lasts 24 minutes, one minute per hour, and the game starts in the evening.
 
 - **Light:** street lamps, lit windows, shop fronts, signs, fires, traffic lights and every car light up the street around them. Headlights throw shadows, go out when the lamp is smashed,
   and drivers switch them on one after another at dusk or when it rains. Police cars flash blue, the helicopter has a searchlight.
-- **Weather:** showers come and go, streets get wet and dry slowly. Water only changes sound and picture, not the grip.
+- **Weather (J):** changing, dry, rain, snow, or "a year ago today": the weather that was measured in that city on this day of last year, at the hour of the game. Streets get wet and dry slowly,
+  snow stays lying. All that only changes sound and picture, not the grip.
 - **Looks (B):** natural, cinema, neon, noir, comic, tube, and plain, which switches moving clouds, water and leaves off for slow computers.
 
 All of this is in the menu too and is remembered.
@@ -88,15 +99,18 @@ All of this is in the menu too and is remembered.
 
 The small map in the corner shows more at speed. Set a marker on the big map (M): both maps then show the quickest way by car, the arrow at the top points along it, and a new way is found when you leave it.
 
-## Traffic and trams
+## Traffic, trams, buses and trains
 
 - **Drivers** keep right, keep their distance, sort themselves into lanes, indicate, give way and stop at red lights. Those who are hit stop with hazard lights on, then drive on if
-  the car still can. They make room for sirens and use the horn when somebody is in their way. Up to 44 at a time, fewer in side streets.
-- **What drives:** the cars with a finished picture in eight colours, vans, post, minibuses, buses, coaches, trucks, tankers, rubbish trucks, ambulances. `data/traffic.json`
+  the car still can. They make room for sirens and use the horn when somebody is in their way. How many there are follows the hour: thin at night, thickest at half past seven and at five, with up to 57 at a time.
+- **What drives:** the cars with a finished picture in eight colours, vans, post, minibuses, coaches, trucks, tankers, rubbish trucks, ambulances. `data/traffic.json`
   holds their share and data sheets.
-- **Trams** follow the real tracks in both directions and stop at the real stops. They ring and brake for anything on the track, but 30 tonnes need a long way: whoever stays
-  there gets shoved aside. In bends they are slow and squeal.
-- The menu entry "traffic" switches both off and on.
+- **Trams** run where and when the timetable says, in the lengths and widths of the real ones, and change ends or turn at the end of the line. They ring and brake for anything on the track, but
+  50 tonnes need a long way: whoever stays there gets shoved aside.
+- **Buses** drive their lines from stop to stop, many of them bent in the middle, open their doors and pull out again. They use their own lanes and stations.
+- **Trains** run on the railways, as long as the real ones, stop at platforms, whistle and stop for nobody.
+- The clock of the game is the clock of the timetable: hold it at night, and hardly anything runs.
+- The menu entry "traffic" switches all of them off and on.
 
 ## Police
 

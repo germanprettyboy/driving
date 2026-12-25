@@ -580,6 +580,11 @@ def lanes_for_people(pack, G):
                         found, across = paths[k], turn
         painted = 'zebra' if 'zebra' in paint or sort == 'zebra' or sort in ('uncontrolled', 'marked') and paint in ('', 'yes') and edge['speed'] <= 50 else \
             'furt' if sort == 'traffic_signals' and paint != 'no' or paint in ('dashes', 'lines', 'yes', 'dots') or 'dashes' in paint else None
+        verdict = G['verdicts'].get((index, round(float(s), 1)))
+        if verdict == 'striped':
+            painted = 'zebra'
+        elif verdict == 'bare' and 'zebra' not in paint and sort != 'zebra':
+            painted = None
         c, n = math.cos(across), math.sin(across)
         lean = max(abs(math.sin(across - angle)), 0.6)
         low, high = (edge['off'] - edge['half']) / lean, (edge['off'] + edge['half']) / lean
@@ -587,7 +592,7 @@ def lanes_for_people(pack, G):
             for side in (1, -1):
                 (ix, iy), turn = spot(edge['line'], s, edge['mid'], side * 3.4)
                 pack.islands.append(shapely.LineString([(ix - math.cos(turn) * 0.9, iy - math.sin(turn) * 0.9), (ix + math.cos(turn) * 0.9, iy + math.sin(turn) * 0.9)]).buffer(0.85, quad_segs=3))
-        if painted is None or painted == 'furt' and (index, round(float(s), 1)) in G['verdicts']:
+        if painted is None or painted == 'furt' and verdict:
             # The photo shows its lines, which are drawn like all others, or that there are none.
             continue
         cut = shapely.LineString([(x + c * low, y + n * low), (x + c * high, y + n * high)]).intersection(pack.carriage)
