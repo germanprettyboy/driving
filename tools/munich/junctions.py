@@ -33,6 +33,7 @@ import sharp
 import streets
 import survey
 from area import CACHE, CITY
+from origin import Origin
 
 # Broken lines go on with their next whole stroke behind a crossing: strokes and gaps, metres.
 PERIODS = {'centre': (3, 6), 'lane': (3, 6), 'motorway_lane': (6, 12), 'rural_lane': (4, 8), 'rural_centre': (4, 8), 'cycle_line': (1, 1), 'block_line': (3, 3), 'motorway_block': (6, 6), 'warn': (3, 1.5),
@@ -1029,11 +1030,16 @@ def junctions(network, marks):
     for style, line in crossed:
         holes = [zones[k] for k in zone_tree.query(line, predicate='intersects')]
         lines += [(style, part) for part in (shapely.get_parts(line.difference(shapely.union_all(holes))) if holes else [line]) if part.geom_type == 'LineString' and part.length > 0.8]
+    ends_at = [*zones, *told, *(ground for level, ground in wedges if level == 0)]
+    kept = loose.onward(network, kept, [(style, shapely.get_coordinates(line)) for style, line in lines], ends_at)
     fixed = [shapely.LineString(points) for style, level, points in kept if level == 0 and style != 'bar'] + [line for _, line in lines]
-    free = loose.clean(network, loose.whole(network, free) + seen, fixed, [*zones, *told, *(ground for level, ground in wedges if level == 0)])
+    free = loose.clean(network, loose.whole(network, free) + seen, fixed, ends_at)
     free += [(style, shapely.get_coordinates(line).astype(np.float32)) for style, line in lines]
 
-    return dict(rows=kept, free=free, crossings=verdicts, red=shapes, zones=zones, stops=stops, zebras=marks['zebras'], stripes=stripes, lines=marks['lines'], wedges=wedges, open=list(loose.OPEN))
+    told_by = Origin()
+    origin = dict(rows=told_by.of([(style, points) for style, _, points in kept]), free=told_by.of(free))
+    print('lines by origin', {name: dict(Counter(list_)) for name, list_ in origin.items()}, flush=True)
+    return dict(rows=kept, free=free, origin=origin, crossings=verdicts, red=shapes, zones=zones, stops=stops, zebras=marks['zebras'], stripes=stripes, lines=marks['lines'], wedges=wedges, open=list(loose.OPEN))
 
 
 def beside_red(free, red):

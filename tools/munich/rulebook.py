@@ -49,6 +49,8 @@ LEANS, WIDEST = 1.3, 8.0
 ONCE = 100.0
 
 
+# A small street with lanes narrower than that has no line in the middle.
+NARROW = 2.75
 # No line runs over pieces of street this short between two junctions where nobody waits.
 BETWEEN = 10.0
 
@@ -155,15 +157,15 @@ def sections(long, seen, usual, solid):
 
 
 def beats(low, high, name, seen, before):
-    """Where the strokes of a broken line begin between two places. They keep the rhythm of the photo, or that of the part `before` them, which ends there with a stroke."""
+    """Where the strokes of a broken line begin between two places. They keep the rhythm of the photo, or go on one gap after the part `before` them, which ends there with a stroke."""
     dash, gap = PATTERNS[name]
     period = dash + gap
     ours = [(begin, end - begin) for begin, end, other in seen if other == name and end > low and begin < high]
-    if ours:
+    if before is not None:
+        first = before + gap
+    elif ours:
         turns = np.array([begin for begin, _ in ours]) * math.tau / period
         first = math.atan2(*(np.array([much for _, much in ours]) @ np.column_stack((np.sin(turns), np.cos(turns))))) * period / math.tau
-    elif before is not None:
-        first = before + gap
     else:
         fits = max(math.floor((high - low + gap) / period), 1)
         first = low + max((high - low - (fits * period - gap)) / 2, 0)
@@ -259,19 +261,9 @@ def along(path, shapes, least=0.3):
     return result
 
 
-def chosen(line, seen):
-    """Which legs of a line in the middle of a small street are painted: those of which most was seen, and short ones in front of junctions. `seen` holds (from, to, metres of paint) for each leg."""
-    result = []
-    for low, high, metres, strokes in seen:
-        if metres >= MOST * (high - low):
-            result.append((low, high))
-            continue
-        # One that begins or ends at a junction, as far as it was seen.
-        for begin, end in ((strokes[0][0], strokes[0][1]), (strokes[-1][0], strokes[-1][1])) if strokes else ():
-            if end - begin >= SHORT and (begin < 6 or high - low - end < 6):
-                result.append((low, low + end) if begin < 6 else (low + begin, high))
-                break
-    return result
+def chosen(legs):
+    """Which legs of a line in the middle of a small street are painted, whole from junction to junction: those of which most was seen. `legs` holds (from, to, metres of paint)."""
+    return [(low, high) for low, high, metres in legs if metres >= MOST * (high - low)]
 
 
 def runs_of(pieces):
@@ -366,7 +358,8 @@ def of_run(run, tally, told):
         tally['ways without'] += long
         return result
     if what == 'mid' and not first.sure:
-        parts = chosen(line, [(low, high, sum(b - a for a, b, _ in seen), sorted(seen)) for low, high, *_, seen in legs])
+        # Where cars cannot pass each other in lanes of their own, nobody paints one.
+        parts = chosen([(low, high, sum(b - a for a, b, _ in seen)) for low, high, *_, seen in legs]) if max(piece.edge['lane'] for piece in run) >= NARROW else []
         tally['small streets without'] += long - sum(high - low for low, high in parts)
         again = []
         for low, high in parts:

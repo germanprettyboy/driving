@@ -39,14 +39,20 @@ TWICE, BESIDE, MOSTLY = 0.9, 3.0, 0.6
 TOUCHES, AHEAD = 1.2, 9.0
 # In towns nothing is painted so close to a kerb, along most of a line. Rails shine: what runs so close beside the middle of a tram track is no paint.
 KERB, RAILS = 0.7, 0.95
-# Lines with both ends in the open have to be that long, and those with one of them.
-FLOATS, HANGS = 45.0, 16.0
+# Lines with both ends in the open have to be that long, those with one of them, and those without gaps, which are mostly gutters if they end in the middle of a street.
+FLOATS, HANGS, EDGES = 45.0, 16.0, 45.0
 # The cosine of the angle up to which a line runs along a street.
 ALIKE = 0.93
 # The one up to which a bar lies across it, how close the bars of a hatched area follow each other, and how many are too few for one.
 ACROSS, NEXT, FEW = 0.35, 4.0, 3
 # Two lines at least so long and so far apart across a street are a crossing.
 CROSSING, APART = 5.0, (1.5, 6.0)
+# Lines that end in the middle of a street go on beside its axis up to the next junction, at most so far, in steps of so many metres.
+ON, PACE = 150.0, 1.0
+# Lines of the rules are led on over so many metres, and those shorter than a crumb left out if nothing is near.
+REACH, CRUMB = 40.0, 10.0
+# What one line does changes what the next one can end at, so all of them are looked at so many times at most.
+TURNS = 12
 # How many ends of loose lines lie in the open, and how many there are, for gate.py.
 OPEN = [0, 0]
 # Cosine of the angle up to which a bar runs along a street.
@@ -114,7 +120,7 @@ def job(lines, chain, least=BIG):
     return points, found, least
 
 
-def longer(points, more):
+def beyond_ends(points, more):
     """The line and what lies straight ahead of both of its ends."""
     line = shapely.LineString(points)
     (ax, ay), (bx, by) = outwards(line, 0), outwards(line, 1)
@@ -152,7 +158,7 @@ def believed(light, begins, dash, gap, found):
 def spelled(job):
     """One line as the photo shows it, in the patterns of the rules: [(style, points)]. A `job` is a line, from where to where on it strokes were found, and how bright it has to be if it has no gaps."""
     points, found, least = job
-    line = shapely.simplify(longer(points, FURTHER), 0.12)
+    line = shapely.simplify(beyond_ends(points, FURTHER), 0.12)
     steps = np.arange(-9, 10) * 0.1
     s, both, _, good = comb.view(line, steps)
     middle = len(steps) // 2
@@ -318,6 +324,165 @@ def askew(line, roads, half):
     return bool(turns) and max(turns) < ALIKE
 
 
+class Course:
+    """How streets run, to lead lines along them."""
+
+    def __init__(self, edges):
+        self.edges, self.roads = edges, STRtree([edge['axis'] for edge in edges])
+        self.half = np.array([edge['half'] for edge in edges])
+
+    def under(self, point, way):
+        """The street on which a place lies and that runs the same way as a line there: (street, how far along it, 1 or -1 for with it or against it, its own direction)."""
+        best = None
+        for k in self.roads.query(shapely.Point(point), predicate='dwithin', distance=float(self.half.max())):
+            axis = self.edges[k]['axis']
+            away = axis.distance(shapely.Point(point))
+            if away > self.half[k] + 0.3 or best and away >= best[0]:
+                continue
+            s = axis.project(shapely.Point(point))
+            a, b = (np.array(axis.interpolate(min(max(s + by, 0), axis.length)).coords[0]) for by in (-1, 1))
+            along = (b - a) / max(np.hypot(*(b - a)), 1e-6)
+            if abs(along @ way) > SAME_WAY:
+                best = away, k, s, 1 if along @ way > 0 else -1, along
+        return best and best[1:]
+
+    def ahead(self, k, s, sign):
+        """How far it is to the next junction, or to where drivers wait in front of it: [metres], negative if it begins behind that place."""
+        edge, end = self.edges[k], 1 if sign > 0 else 0
+        rest = edge['axis'].length - s if end else s
+        return [rest - away for away in {float(edge['clear'][end]), float(edge['stop'][end])} if away > 0.05]
+
+    def at_junction(self, point, way, room):
+        """Whether a line ends where a junction begins, on any of the streets that run its way there."""
+        place = shapely.Point(point)
+        for k in self.roads.query(place, predicate='dwithin', distance=float(self.half.max())):
+            axis = self.edges[k]['axis']
+            if axis.distance(place) > self.half[k] + 0.3:
+                continue
+            s = axis.project(place)
+            a, b = (np.array(axis.interpolate(min(max(s + by, 0), axis.length)).coords[0]) for by in (-1, 1))
+            along = (b - a) / max(np.hypot(*(b - a)), 1e-6) @ way
+            if abs(along) > ALIKE and any(-TOUCHES <= rest <= room for rest in self.ahead(k, s, 1 if along > 0 else -1)):
+                return True
+        return False
+
+    def lead(self, point, way, stops):
+        """The way of a line beside the axis up to the next junction or until `stops` says that it touches something: points, or None if it gets nowhere."""
+        path, point, way = [np.array(point)], np.array(point), np.array(way)
+        for _ in range(int(ON / PACE)):
+            found = self.under(point, way)
+            if not found:
+                return None
+            k, s, sign, along = found
+            rests = self.ahead(k, s, sign)
+            if any(-TOUCHES <= rest <= PACE for rest in rests):
+                return path
+            if rests and max(rests) < 0:
+                return None
+            way = along * sign
+            point = point + way * PACE
+            path.append(point)
+            if stops(point, len(path) * PACE):
+                return path
+        return None
+
+
+def anchored(kept, fixed, course, grounds, ground_tree=None, leading=True):
+    """
+    Which ends of the loose lines `kept` touch something: another line, a border of the asphalt, a crossing, a red strip or a hatched area, or lie where a junction begins. The two ends of each line follow each
+    other. A broken line touches what lies so close ahead that no further stroke has room. For the others it tells on which way they get to something, None if on none.
+    """
+    ground_tree, roads, half = STRtree(grounds) if ground_tree is None else ground_tree, course.roads, course.half
+    all_ = [*fixed, *(line for _, line in kept)]
+    tree, first = STRtree(all_), len(fixed)
+    ends = np.array([shapely.Point(line.coords[at]) for _, line in kept for at in (0, -1)], dtype=object)
+    met = depths(roads, half, ends) < TOUCHES
+    met[ground_tree.query(ends, predicate='dwithin', distance=TOUCHES)[0]] = True
+    # Between the strokes of a broken line and what follows lies one gap.
+    spare = np.repeat([comb.PATTERNS[style][1] if style in comb.PATTERNS else 0.0 for style, _ in kept], 2)
+    which, other = tree.query(ends, predicate='dwithin', distance=TOUCHES + spare)
+    met[which[other != first + which // 2]] = True
+    # A line without gaps goes on as a broken one after the gap of that.
+    begins = [(shapely.Point(line.coords[at]), comb.PATTERNS[style][1]) for style, line in kept if style in comb.PATTERNS for at in (0, -1)]
+    if begins:
+        follow = STRtree([place for place, _ in begins])
+        for n in np.flatnonzero(~met):
+            place, way = ends[n], np.array(outwards(kept[n // 2][1], n % 2))
+            for k in follow.query(place, predicate='dwithin', distance=TOUCHES + max(gap for _, gap in begins)):
+                to = np.subtract(begins[k][0].coords[0], place.coords[0])
+                if 0.05 < np.hypot(*to) <= TOUCHES + begins[k][1] and to @ way > 0.9 * np.hypot(*to):
+                    met[n] = True
+                    break
+    led, steps = [None] * len(ends), np.arange(0.5, AHEAD + 0.1, 0.25)
+    for n in np.flatnonzero(~met):
+        style, line = kept[n // 2]
+        room, way = sum(comb.PATTERNS.get(style, (0, TOUCHES))), np.array(outwards(line, n % 2))
+        if course.at_junction(ends[n].coords[0], way, room):
+            met[n] = True
+            continue
+        path = shapely.LineString(ends[n].coords[0] + way * steps[:, None])
+        hits = [ends[n].distance(part) for k in tree.query(path, predicate='intersects') if k != first + n // 2 and not (part := path.intersection(all_[k])).is_empty]
+        hits += [ends[n].distance(path.intersection(grounds[k])) for k in ground_tree.query(path, predicate='intersects')]
+        out = np.flatnonzero(depths(roads, half, shapely.points(shapely.get_coordinates(path))) < 0.4)
+        hits += [steps[out[0]]] if len(out) else []
+        if hits:
+            met[n] = min(hits) < room
+            led[n] = None if met[n] else [np.array(ends[n].coords[0]), np.array(ends[n].coords[0]) + way * min(hits)]
+        elif leading:
+            def stops(point, far):
+                place = shapely.Point(point)
+                return far > 2 and (any(k != first + n // 2 for k in tree.query(place, predicate='dwithin', distance=TOUCHES)) or len(ground_tree.query(place, predicate='dwithin', distance=TOUCHES)) > 0)
+
+            led[n] = course.lead(ends[n].coords[0], way, stops)
+            if led[n] is not None and len(led[n]) * PACE < room:
+                met[n], led[n] = True, None
+    return met, led
+
+
+def onward(network, rows, free, grounds):
+    """Lines of the rules, [(style, level, points)], that end in the open although the next line, border or junction is near: they go on up to there. None is left out but crumbs between two holes."""
+    edges = [edge for edge in network['edges'] if edge['level'] == 0 and edge['rank'] >= 1 and not edge['tunnel']]
+    course, ground_tree, tally = Course(edges), STRtree(grounds), Counter()
+    mine = [k for k, (style, level, points) in enumerate(rows) if level == 0 and len(points) > 1 and (style in ALONG or style in WITHOUT_GAPS)]
+    others = set(range(len(rows))) - set(mine)
+    fixed = [shapely.LineString(np.asarray(rows[k][2], float)) for k in others if len(rows[k][2]) > 1 and rows[k][0] != 'bar'] + [shapely.LineString(np.asarray(points, float)) for style, points in free if style == 'furt' and len(points) > 1]
+    lines = [(rows[k][0], shapely.LineString(np.asarray(rows[k][2], float))) for k in mine]
+    for turn in range(3):
+        met, led = anchored(lines, fixed, course, grounds, ground_tree)
+        result, changed = [], 0
+        for k, (style, line) in enumerate(lines):
+            ways = [None if way is None or (long := shapely.LineString(way)).length > REACH else long for way in led[2 * k:2 * k + 2]]
+            if not met[2 * k:2 * k + 2].any() and ways == [None, None] and line.length < CRUMB:
+                tally['crumbs'] += 1
+                changed += 1
+                continue
+            line, more = longer(style, line, ways)
+            tally['led on'] += more
+            changed += more
+            result.append((style, line))
+        lines = result
+        if not changed:
+            break
+    print('lines of the rules', len(mine), dict(tally), flush=True)
+    return [rows[k] for k in sorted(others)] + [(style, 0, shapely.get_coordinates(line).astype(np.float32)) for style, line in lines]
+
+
+def longer(style, line, ways):
+    """A line with more at its beginning and its end, `ways` as lines that lead away from it or None, and how often it got longer. Broken ones grow by whole strokes, so that the rhythm stays."""
+    c, more = shapely.get_coordinates(line), 0
+    for end, long in enumerate(ways):
+        if long is None or long.length < 0.1:
+            continue
+        if style in comb.PATTERNS:
+            by = long.length // sum(comb.PATTERNS[style]) * sum(comb.PATTERNS[style])
+            if by < 0.1:
+                continue
+            long = shapely.ops.substring(long, 0, by)
+        way = shapely.get_coordinates(long)
+        c, more = np.concatenate((c, way[1:])) if end else np.concatenate((way[:0:-1], c)), more + 1
+    return shapely.LineString(c), more
+
+
 def clean(network, free, fixed, grounds):
     """
     Loose lines without those that are painted twice, cut down to a crumb or that begin and end nowhere. `fixed` are all lines that the rules paint and `grounds` whatever a line may end at. Lines without gaps are
@@ -358,48 +523,27 @@ def clean(network, free, fixed, grounds):
         kept += [(style, part) for part in left_of(style, line, [parts[n][1] for n in own.query(line, predicate='dwithin', distance=TWICE) if n < k])]
     tally['beside each other'] = len(parts) - len(kept)
     shapely.prepare(grounds)
-    ground_tree = STRtree(grounds)
-    for turn in range(3):
-        all_ = [*fixed, *(line for _, line in kept)]
-        tree, first = STRtree(all_), len(fixed)
-        ends = np.array([shapely.Point(line.coords[at]) for _, line in kept for at in (0, -1)], dtype=object)
-        met = depths(roads, half, ends) < TOUCHES
-        met[ground_tree.query(ends, predicate='dwithin', distance=TOUCHES)[0]] = True
-        which, other = tree.query(ends, predicate='dwithin', distance=TOUCHES)
-        met[which[other != first + which // 2]] = True
-        # Between the strokes of a broken line and what follows lies one gap.
-        spare = np.repeat([comb.PATTERNS[style][1] if style in comb.PATTERNS else 0.0 for style, _ in kept], 2)
-        which, other = tree.query(ends, predicate='dwithin', distance=TOUCHES + spare)
-        met[which[other != first + which // 2]] = True
-        # What lies straight ahead.
-        led = np.zeros(len(ends))
-        steps = np.arange(0.5, AHEAD + 0.1, 0.25)
-        for n in np.flatnonzero(~met):
-            style, line = kept[n // 2]
-            way = np.array(outwards(line, n % 2))
-            ray = ends[n].coords[0] + way * steps[:, None]
-            path = shapely.LineString(ray)
-            hits = [ends[n].distance(part) for k in tree.query(path, predicate='intersects') if k != first + n // 2 and not (part := path.intersection(all_[k])).is_empty]
-            hits += [ends[n].distance(path.intersection(grounds[k])) for k in ground_tree.query(path, predicate='intersects')]
-            out = np.flatnonzero(depths(roads, half, shapely.points(ray)) < 0.4)
-            hits += [steps[out[0]]] if len(out) else []
-            if hits:
-                met[n], led[n] = True, min(hits)
-        some = met.reshape(-1, 2).sum(axis=1)
-        result = []
+    ground_tree, course, gone = STRtree(grounds), Course(edges), Counter()
+    for turn in range(TURNS):
+        met, led = anchored(kept, fixed, course, grounds, ground_tree)
+        result, changed = [], False
         for k, (style, line) in enumerate(kept):
-            if some[k] == 0 and line.length < FLOATS or some[k] == 1 and line.length < HANGS:
+            ways = [way if way is None else shapely.LineString(way) for way in led[2 * k:2 * k + 2]]
+            lost = sum(not met[2 * k + end] and ways[end] is None for end in (0, 1))
+            if lost == 2 and line.length < FLOATS or lost and line.length < (HANGS if style in comb.PATTERNS else EDGES):
                 tally['begin and end nowhere'] += 1
+                gone[style] += line.length
+                changed = True
                 continue
-            if style in WITHOUT_GAPS and led[2 * k:2 * k + 2].any():
-                c = shapely.get_coordinates(line)
-                a, b = (np.array(outwards(line, end)) * led[2 * k + end] for end in (0, 1))
-                line = shapely.LineString(np.concatenate(([c[0] + a] if led[2 * k] else c[:0], c, [c[-1] + b] if led[2 * k + 1] else c[:0])))
-                tally['led on'] += 1
+            line, more = longer(style, line, ways)
+            tally['led on'] += more
+            changed |= more > 0
             result.append((style, line))
-        same, kept = len(result) == len(kept), result
-        if same:
+        kept = result
+        if not changed:
             break
+    met, _ = anchored(kept, fixed, course, grounds, ground_tree, leading=False)
+    print('metres of loose lines left out', {name: round(float(value)) for name, value in gone.most_common()}, flush=True)
     # Thick bars lie across a lane, where drivers wait, or side by side in a hatched area.
     bars = [k for k, (style, _) in enumerate(rest) if style == 'bar']
     if bars:
