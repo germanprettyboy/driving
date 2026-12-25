@@ -32,6 +32,8 @@ export interface GroundPatch {
   kerbed: boolean;
   /** Belongs to a street. Where two of them meet, neither has a kerb. */
   street: boolean;
+  /** The kerb of a street stops where it leads in here, as on ways for buses and trams. */
+  open: boolean;
   /** How its measured colour differs from the usual one of its surface, see `toneOf`, and which way its rows run, see `wayOf`; 0 where nobody measured. */
   tone: number;
   rings: Rings;
@@ -303,7 +305,7 @@ function readTile(bytes: Uint8Array, index: CityIndex, column: number, row: numb
   const ground = from.list((): GroundPatch => {
     const [surface, level, edge, tone] = [index.surfaces[from.number()], from.number() as 0, from.number(), from.number()];
     const rings = from.rings();
-    return { surface, level, kerbed: (edge & 1) > 0, street: (edge & 2) > 0, tone, rings, bounds: boundsOfRings(rings) };
+    return { surface, level, kerbed: (edge & 1) > 0, street: (edge & 2) > 0, open: (edge & 4) > 0, tone, rings, bounds: boundsOfRings(rings) };
   });
   const strokes = from.list((): Stroke => {
     const [style, level, points] = [index.styles[from.number()], from.number() as 0, from.line()];

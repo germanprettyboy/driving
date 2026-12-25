@@ -68,7 +68,7 @@ describe('what stands in the way', () => {
   });
 
   it('lamps do not stand in the street', () => {
-    const street = { surface: 'asphalt', level: 0 as const, kerbed: true, street: true, tone: 0, rings: [ring([0, 96], [500, 96], [500, 104], [0, 104])], bounds: boundsOfRings([ring([0, 96], [500, 104])]) };
+    const street = { surface: 'asphalt', level: 0 as const, kerbed: true, street: true, open: false, tone: 0, rings: [ring([0, 96], [500, 96], [500, 104], [0, 104])], bounds: boundsOfRings([ring([0, 96], [500, 104])]) };
     const lamp = (y: number): Tile['props'][number] => ({ kind: LAMP, raised: false, x: 50 * M, y: y * M, angle: 0 });
     const made = tile({ ground: [street], props: [lamp(100), lamp(105)] });
     settleTile(made, index, CATALOG.props, SIZE);
@@ -139,7 +139,7 @@ describe('pictures of the city', () => {
     expect(toneOf(tone)?.map((factor) => +factor.toFixed(1))).toEqual([1.5, 1, 0.5]);
     expect(toneOf(0)).toBeNull();
     const rings = [ring([0, 0], [25, 0], [25, 25], [0, 25])];
-    const drawer = new CityDrawer(tile({ ground: [{ surface: 'asphalt', level: 0, kerbed: false, street: true, tone: 1 + (31 | (15 << 5)), rings, bounds: boundsOfRings(rings) }] }), SIZE, art);
+    const drawer = new CityDrawer(tile({ ground: [{ surface: 'asphalt', level: 0, kerbed: false, street: true, open: false, tone: 1 + (31 | (15 << 5)), rings, bounds: boundsOfRings(rings) }] }), SIZE, art);
     const value = at(drawer.ground(0, 0), 12, 12);
     expect((value & 255) / ((value >> 16) & 255)).toBeCloseTo(3, 0);
   });

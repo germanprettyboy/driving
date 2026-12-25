@@ -265,7 +265,7 @@ export class CityDrawer {
     const map = new Canvas(canvas.size + 2 * margin, canvas.left - margin, canvas.top - margin, true, false);
     const { labels, size } = map;
     const mark = (rings: readonly Int32Array[], label: number): void => map.fill(rings, (at, from, to) => labels.fill(label, at, at + to - from));
-    for (const { street, kerbed, level, rings, bounds } of this.tile.ground) if (street && kerbed && level !== height && canvas.touches(bounds, margin)) mark(rings, 255);
+    for (const { street, kerbed, open, level, rings, bounds } of this.tile.ground) if ((street && kerbed && level !== height || open && level === height) && canvas.touches(bounds, margin)) mark(rings, 255);
     streets.forEach(({ rings }, i) => mark(rings, (i % 254) + 1));
     streets.forEach(({ surface, rings }, i) => {
       const own = (i % 254) + 1;

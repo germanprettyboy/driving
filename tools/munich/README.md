@@ -31,6 +31,7 @@ python3 strokes.py          # every white line that the photos show; "judge" rep
 python3 arrows.py           # every arrow on the ground, as signposts for the lanes
 python3 network.py          # once more, now that lines and arrows tell where the lanes are; "paint" repeats only the second half: arrows, turn lanes and what follows from them
 python3 marking.py          # which strokes are lines of a street, which are crossings, islands, cycle lanes
+python3 junctions.py        # what the rules want at junctions: crossings, stop lines, red strips for bicycles, and which single strokes make no sense
 python3 boats.py            # boats at jetties and banks
 python3 timetable.py        # every tram of a working day, public/<city>/trams.json
 python3 trains.py           # every train, trains.json
@@ -66,6 +67,8 @@ A third city needs a line in `area.py`, one in `CITIES` in `src/config.ts`, a `R
 | `arrows.py`, `reader.py` | arrows on lanes: read with stencils and with a small neural network (`arrow-net.npz`), gaps filled by the rules of road marking |
 | `strokes.py`, `judge.py` | every white stroke on the photos; a second network (`line-net.npz`) says how much each looks like paint |
 | `marking.py`, `rows.py`, `cycle.py` | puts strokes together to lines of a street; reads each line from junction to junction as a whole, so that none has holes or slants; cycle tracks and lanes, red and green surfaces |
+| `junctions.py`, `across.py` | the rules for road markings at junctions and crossings; reads across a street where broken lines and stop lines lie; red strips with straight borders |
+| `workers.py` | spreads long work over the cores; what is done stays done if a program is stopped or a worker dies |
 | `hatch.py` | finds hatched areas between the directions of a road; only to count them so far |
 | `boats.py` | boats at jetties and banks, as the photo shows them |
 | `flow.py` | which streets lead nowhere, so that no driver is sent into them |

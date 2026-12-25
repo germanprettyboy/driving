@@ -30,7 +30,21 @@ The licences ask for the names on the title screen and in the `README.md` files.
 
 **Lanes and widths.** The number of lanes comes from the map (known for all motorways, 95 of 100 km of main streets, 15 of 100 km of side streets) and is checked against the photo where the road is wide enough. On motorways,
 trunk roads and all streets with more than one lane for a direction `lanes.py` finds the white lines and moves the road onto them. It does not trust single strokes: it looks for the rhythm of dashes and gaps along the whole street, and
-arrows on the ground tell on which side of a line a lane lies. LANES
+arrows on the ground tell on which side of a line a lane lies. Widths in the middle of all places measured, and in brackets the range of eight out of ten:
+
+| Road | Lanes for a direction | km of it, Munich and Heidelberg | Width of a lane |
+| --- | --- | --- | --- |
+| Motorway | 2 | 113 and 83 | 3.80 m (3.70 to 3.90) |
+| | 3 | 138 and 19 | 3.70 m (3.60 to 3.85) |
+| | 4 | 58 and 2 | 3.65 m (3.60 to 3.85) |
+| | 5 to 7 | 21 and 0 | 3.70 m (3.50 to 3.80) |
+| Ramp | 1 | 74 and 27 | 4.55 m (4.10 to 5.15) |
+| | 2 | 55 and 12 | 3.60 m (3.55 to 3.80) |
+| Trunk road | 2 | 50 and 23 | 3.35 m in Munich, 3.50 m in Heidelberg |
+| Main street | 1 for each direction | 310 and 205 | 3.25 to 3.50 m |
+| | 2 | 238 and 30 | 3.25 m (3.00 to 3.60) |
+
+Hard shoulders are up to 3.60 m wide, and there is none where the photo shows none. All lanes of a piece of street share one width in the game; lines of unequal lanes are painted where they really lie.
 
 **Kerbs.** A kerb is a step of about 12 cm. The height model with 1 m between its points cannot show the step, but it shows the gutter: the place where the ground stops falling and begins to rise. `gutter.py` takes cross sections every
 metre and puts them on top of each other along a street, until the step stands out from the noise. Checked against the raw laser points of 122 streets in Munich, half of the kerbs found lie within 0.2 m, three of four within 0.4 m,
@@ -56,15 +70,19 @@ roads 4 and 8, 4 and 2 as a warning; streets in towns 3 and 6, 3 and 1.5 as a wa
 Streets in towns seldom have lines at the edge, and bright kerbs look like them. There the photo alone decides, by how much brighter the line is than the asphalt and than what lies behind it, by its width (painted lines look 0.32 to 0.52 m wide on
 the photo, kerbs 0.5 to 0.8 m) and by the second network. On 129 pieces of street that were judged by eye this was right on 127.
 
-Zebra crossings are painted where the photo shows stripes, and where the map says so outright.
+**The rules decide what is painted, the photo decides where.** `junctions.py` applies the rules for markings (RMS, StVO) to every junction. Lines between lanes end at the stop line, nothing runs through a crossing, a crossing at traffic
+lights has two broken lines, the stop line lies about 1.25 m in front of it. Where exactly they lie is read across the street on the photo (`across.py`). A red strip for bicycles always has broken lines on both sides where it crosses a street. Single
+strokes that no rule explains are left out: a broken line across a street needs a partner beside it and somebody who crosses there. If the photo clearly shows bare asphalt, as in many zones with a speed limit of 30 km/h, it stays bare.
+Zebra crossings are painted where the photo shows stripes, and where the map says so outright. Hatched areas are painted as the photo shows them, but drivers do not yet steer around them.
 
-**Cycle tracks and lanes.** Munich publishes its own, about half a metre exact; they replace those of the map. Which lanes have a red or pale green surface is measured on the photo, but only on and beside streets, as roofs and tennis courts are red too. For
-Heidelberg the map and the photo have to do; the portal of the city was out of reach.
+**Cycle tracks and lanes.** Munich publishes its own, about half a metre exact; they replace those of the map. Which lanes have a red or pale green surface is measured on the photo, but only on and beside streets, as roofs and tennis courts are red too. Bricks
+give themselves away by their brown, cars by their shine. For Heidelberg the map and the photo have to do: its [geoportal](https://geoweb.heidelberg.de/geoportal/) allows private use only, and its portal for open data had no valid certificate on
+25 December 2026.
 
 **Parked cars** stand where the city counts places (Munich) or where the map says that parking is allowed, as many as the photo shows at that kerb, but none within 15 m of a bus stop, on crossings and in front of drives.
 
-**Does all this lead somewhere?** `flow.py` follows every street in both directions. Streets that lead nowhere in a direction are marked, and drivers leave them alone. Nearly all of them are ordinary dead ends; a few dozen
-one-way streets end in rest areas or car parks.
+**Does all this lead somewhere?** `flow.py` follows every street in both directions. Streets that lead nowhere in a direction are marked, and drivers leave them alone: 11,876 pieces with 476 km in Munich, 5,172 with 247 km in Heidelberg. Nearly
+all of them are ordinary dead ends; 55 and 23 are one-way streets that end in rest areas or car parks.
 
 ## Buildings
 
@@ -77,6 +95,7 @@ texture. Walls are not visible from above, so their colour does not matter.
 ## Bridges, tunnels, hills
 
 Outlines of bridges come from the map, their railings, arches, trusses, pylons and cables are drawn by kind and measured where they can be seen from above. Cars drive over and under them.
+Boats and jetties are found on the photo (`boats.py`): about two thirds of the boats, with their length, width and direction. Large passenger ships are missing.
 
 The ground has its real height: streets rise and fall, cars are slower uphill, and slopes are shaded. Streets with a speed limit of 80 km/h or more are capped at 8 %, others at 25 %, because
 the height model shows cuttings and bridge ramps as cliffs. In the far south-west corner of Munich (1.5 km²) the numbers for heights run full at 655.35 m; the ground is level there.
@@ -96,6 +115,7 @@ from the rails and the street and was compared with photos (`gates.py`). They cl
 
 About 4.4 million trees in Munich and 1.5 million in Heidelberg stand where the survey found a crown, with its height and width. Hedges are measured in height and width, bushes fill the scrub. Rows of vines follow the
 direction that the photo shows. Colours of meadows, fields, water, sports grounds, gravel and pavement are measured, field by field, and moved a little towards the palette of the game.
+East of Heidelberg a corner of 2.7 km² lies in Hesse, where the photo of Baden-Württemberg is white; there map and heights have to do.
 
 ## Weather, light, traffic
 

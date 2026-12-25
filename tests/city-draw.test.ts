@@ -36,7 +36,7 @@ describe('kerbs', () => {
   const [KERB, GUTTER] = [0xaaaaaa, 0x606060];
   const stones = { ground: new Map([['grass', plain(4, 0xff00ff00)], ['asphalt', plain(4, 0xff808080)], ['kerb', plain(4, 0xff000000 + KERB)], ['gutter', plain(4, 0xff000000 + GUTTER)]]), props: new Map() };
   const patch = (left: number, top: number, right: number, bottom: number, more: Partial<GroundPatch> = {}): GroundPatch =>
-    ({ surface: 'asphalt', level: 0, kerbed: true, street: true, tone: 0, rings: [Int32Array.of(left, top, right, top, right, bottom, left, bottom)], bounds: { minX: left, minY: top, maxX: right, maxY: bottom }, ...more });
+    ({ surface: 'asphalt', level: 0, kerbed: true, street: true, open: false, tone: 0, rings: [Int32Array.of(left, top, right, top, right, bottom, left, bottom)], bounds: { minX: left, minY: top, maxX: right, maxY: bottom }, ...more });
   const drawn = (ground: GroundPatch[], left = 0, more: Partial<Tile> = {}): ((x: number, y: number) => number) => {
     const picture = new CityDrawer({ ...tile(0, []), ground, ...more }, SIZE, stones as never).ground(left, 0);
     return (x, y) => picture[y * BLOCK + x - left] & 0xffffff;

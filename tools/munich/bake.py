@@ -53,6 +53,8 @@ ARROWS += ['bicycle', 'wheelchair']
 MARGIN = 2
 # Ground is written with a number: 1 if it has a kerb, and this more if it is a street, which has no kerb towards other streets.
 STREET = 2
+# And this more if the kerb of a street stops where it leads into it: ways for buses and trams.
+OPEN = 4
 G = {}
 
 # How land use is drawn, and in which order. Built-up areas are not here: their yards are measured on the photo, see `yards`.
@@ -741,6 +743,11 @@ def yards(pack):
         pack.add(0.8, 'concrete' if light else 'asphalt', rest, tone=0 if light else tone_of((1.06, 1.06, 1.06), 1))
 
 
+def is_strand(edge):
+    """A lane that only buses use, often together with trams."""
+    return edge['bus'] and edge['rank'] == 0
+
+
 def corners(pack, near, shapes, surface, kerbed, shade):
     """Rounded corners where streets meet: closing gaps narrower than the radius, but only near the junction. They belong to the side street that they widen."""
     edges = G['edges']
@@ -761,7 +768,8 @@ def corners(pack, near, shapes, surface, kerbed, shade):
             best = max(arms, key=lambda index: edges[index]['rank'])
             top = edges[best]
             here = top['level']
-            mine = [shapes[position[index]] for index in arms if index in position and edges[index]['level'] == here]
+            # Ways for buses and trams come as single lanes close to each other, and between those no corner is rounded.
+            mine = [shapes[position[index]] for index in arms if index in position and edges[index]['level'] == here and not is_strand(edges[index])]
             if len(mine) < 2:
                 continue
             small = min(edges[index]['rank'] for index in arms)
@@ -844,6 +852,7 @@ def roads(pack):
     round_ = corners(pack, near, shapes, surface, kerbed, shade) if len(near) else {}
     here = level == 0
     small = here & (rank == 0)
+    strand = here & np.array([is_strand(edges[index]) for index in near], dtype=bool)
     if here.any():
         filled = [shape for (lvl, *_), list_ in round_.items() if lvl == 0 for shape in list_]
         pack.main = union(list(shapes[here & (rank > 0)]))
@@ -855,7 +864,8 @@ def roads(pack):
         base = {0: 7, 1: 20, -1: 40}[lvl]
         groups = defaultdict(list)
         for k in np.flatnonzero(level == lvl):
-            groups[surface[k], bool(kerbed[k]), shade[k] if surface[k] in SHADED else 1.0, bare_tone.get(k, 0)].append(shapes[k])
+            if not strand[k]:
+                groups[surface[k], bool(kerbed[k]), shade[k] if surface[k] in SHADED else 1.0, bare_tone.get(k, 0)].append(shapes[k])
         for (at, name, main, tint), list_ in round_.items():
             if at == lvl:
                 groups[name, main, tint if name in SHADED else 1.0, 0] += list_
@@ -867,7 +877,11 @@ def roads(pack):
     medians(pack, shapes, rank, here)
     strolls(pack, near, surface, shade)
     walks, verge = streets.pavements(pack, G)
-    # Small roads that lead across the pavement do not interrupt it.
+    # Small roads that lead across the pavement do not interrupt it, but ways for buses and trams do. Nothing is left between two of their lanes.
+    if strand.any():
+        lanes = union(list(shapes[strand])).buffer(1.3, quad_segs=2).buffer(-1.3, quad_segs=2)
+        pack.add(7.8, 'asphalt', lanes.simplify(0.05), 0, STREET + OPEN)
+        walks = walks.difference(lanes)
     pack.pavement = walks
     pack.add(8, 'pavement', walks, 0)
     if math.hypot(pack.x + PACK / 2, pack.y + PACK / 2) < 5600:
