@@ -947,14 +947,15 @@ def seldom(pack, zones, strew, roll):
 
 
 def trains(pack, G, room, noise, roll):
-    """Trains on the wide yards, where nobody has to cross."""
+    """Trains on the wide yards, where nobody has to cross and no other train comes."""
     yards = [shape.buffer(0) for shape in pack.zones.get('railway', [])]
     if not yards:
         return
     ground = shapely.union_all(yards, grid_size=0.01).buffer(-3)
     if ground.is_empty:
         return
-    crossing = pack.carriage.buffer(6)
+    busy = [G['served'].geometries[k] for k in G['served'].query(ground, predicate='intersects')]
+    crossing = shapely.union_all([pack.carriage.buffer(6), *(line.intersection(ground).buffer(3.4) for line in busy)])
     people = kinds('wagon_passenger')
     engines = kinds('wagon_loco wagon_eloco')
     freight = kinds('wagon -wagon_passenger -wagon_loco -wagon_eloco')

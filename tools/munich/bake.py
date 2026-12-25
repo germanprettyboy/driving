@@ -743,6 +743,13 @@ def yards(pack):
         pack.add(0.8, 'concrete' if light else 'asphalt', rest, tone=0 if light else tone_of((1.06, 1.06, 1.06), 1))
 
 
+def served():
+    """Where the trains of the timetable run: nothing may stand there. The file is written before the packs are."""
+    with open(os.path.join(OUT, 'trains.json')) as file:
+        lines = [np.cumsum(np.reshape(track[1:], (-1, 2)), axis=0) / PIXELS + (LEFT, TOP) for track in json.load(file)['tracks']]
+    return STRtree([shapely.LineString(line) for line in lines])
+
+
 def is_strand(edge):
     """A lane that only buses use, often together with trams."""
     return edge['bus'] and edge['rank'] == 0
@@ -885,7 +892,9 @@ def roads(pack):
     if strand.any():
         lanes = union(list(shapes[strand])).buffer(1.3, quad_segs=2).buffer(-1.3, quad_segs=2)
         beside = pack.roadway.intersection(lanes.buffer(5))
-        lanes = union([lanes, *polygons(union([lanes, beside]).buffer(1.3, quad_segs=2).buffer(-1.3, quad_segs=2).difference(beside).intersection(lanes.buffer(2.6)))])
+        gaps = polygons(union([lanes, beside]).buffer(1.3, quad_segs=2).buffer(-1.3, quad_segs=2).difference(beside).intersection(lanes.buffer(2.6)).difference(lanes))
+        # The tips of islands stay.
+        lanes = union([lanes, *(gap for gap in gaps if gap.intersection(walks).area < 0.5 * gap.area)])
         pack.add(7.8, 'asphalt', lanes.simplify(0.05), 0, STREET + OPEN)
         walks = walks.difference(lanes)
     pack.pavement = walks
@@ -1188,11 +1197,15 @@ def paths(pack):
                     places, right = kerb.frame(edge['line'], (np.arange(6) + 0.5) / 6 * edge['line'].length)
                     if len(np.unique(own.query(shapely.points(places + right * (at + 0.8)), predicate='dwithin', distance=4)[0])) > 2:
                         continue
-                lanes[edge['level'], 'cycle' if streets.is_red(pack, G, edge['line'], at + 0.8) else 'asphalt'].append(streets.ribbon(edge['line'], at, at + 1.6, edge['clear'][0], edge['line'].length - edge['clear'][1]))
+                from_, to = edge['clear'][0], edge['line'].length - edge['clear'][1]
+                lanes[edge['level'], 'asphalt'].append(streets.ribbon(edge['line'], at, at + 1.6, from_, to))
+                for start, stop in streets.red_runs(pack, G, edge['line'], at + 0.8):
+                    if min(stop, to) - max(start, from_) > 1:
+                        lanes[edge['level'], 'cycle'].append(streets.ribbon(edge['line'], at, at + 1.6, max(start, from_), min(stop, to)))
     for (lvl, name), list_ in lanes.items():
         where = union(list_).intersection(pack.deck_walks if lvl else pack.pavement)
         if not where.is_empty:
-            pack.add(19.6 if lvl else 8.6, name, where, lvl, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else 0)
+            pack.add((19.6 if lvl else 8.6) + 0.01 * (name == 'cycle'), name, where, lvl, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else 0)
     side_by_side(pack)
     for index in pack.near(G['platforms_tree']):
         shape, tags = G['platforms'][index]
@@ -1235,15 +1248,16 @@ def side_by_side(pack):
             wide = min(1.7, start + path_width(path) / 2 - 0.6)
             if wide < 0.9:
                 continue
-            red = any(streets.is_red(pack, G, line, side * (start - wide / 2 + more)) for more in (0, 0.5, -0.5))
+            red = max((streets.red_runs(pack, G, line, side * (start - wide / 2 + more)) for more in (0, 0.5, -0.5)), key=lambda runs: sum(stop - start for start, stop in runs))
             low, high = sorted((side * start, side * (start - wide)))
-            found[level, 'cycle' if red else 'asphalt'].append(streets.ribbon(line, low, high))
+            found[level, 'asphalt'].append(streets.ribbon(line, low, high))
+            found[level, 'cycle'] += [streets.ribbon(line, low, high, *run) for run in red]
     for (level, name), shapes in found.items():
         shape = union(shapes).buffer(0.3, join_style='mitre').buffer(-0.3, join_style='mitre').simplify(0.05)
         if level == 0:
             shape = shape.difference(pack.roadway) if not pack.roadway.is_empty else shape
             pack.footways[name, 'beside', 0] = shape
-        pack.add(8.55 if level == 0 else 21.6, name, shape, level, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else 0)
+        pack.add((8.55 if level == 0 else 21.6) + 0.01 * (name == 'cycle'), name, shape, level, tone=tone_of((1.12, 1.12, 1.12), 1) if name == 'asphalt' else 0)
 
 
 def lots(pack):
@@ -1906,6 +1920,7 @@ def prepare():
     load()
     G['middle'] = shapely.get_coordinates(shapely.line_interpolate_point(G['lines'], 0.5, normalized=True))
     G['tracks'] = tracks.build(G)
+    G['served'] = served()
     G['tracks_tree'] = STRtree([track['line'] for track in G['tracks']])
     G['blocks'] = dense_blocks()
     G['blocks_tree'] = STRtree(G['blocks'])

@@ -412,12 +412,13 @@ def is_red(pack, G, line, beside=0.0):
     return bool(r - g > 8 and r - b > 14)
 
 
-def red_parts(pack, G, line):
-    """The parts of a cycle path that are red on the photo, the line itself if it is red all along."""
+def red_runs(pack, G, line, beside=0.0):
+    """From where to where a cycle path is red on the photo, in metres along its line. Many are red only where cars cross them."""
     if pack.look is None or line.length < 12:
-        return [line] if is_red(pack, G, line) else []
+        return [(0.0, line.length)] if is_red(pack, G, line, beside) else []
     s = np.arange(0.5, line.length, 1.0)
-    points, _, _ = frame(line, s)
+    points, right, _ = frame(line, s)
+    points = points + right * beside
     c = pack.look.at(points) / np.median(G['street_colours'], axis=0)
     light = c.mean(axis=1)
     seen = np.isfinite(light) & shapely.contains_xy(pack.region, points)
@@ -438,10 +439,14 @@ def red_parts(pack, G, line):
         for start, stop in zip(edges[::2], edges[1::2]):
             if stop - start < shortest and (start > 0 or stop < len(there)):
                 there[start:stop] = not value
-    if there.all():
-        return [line]
     ends = np.flatnonzero(np.diff(np.concatenate(([False], there, [False])).astype(int)))
-    return [shapely.ops.substring(line, max(s[start] - 0.5, 0), min(s[stop - 1] + 0.5, line.length)) for start, stop in zip(ends[::2], ends[1::2])]
+    return [(max(s[start] - 0.5, 0.0) if start else 0.0, s[stop - 1] + 0.5 if stop < len(s) else line.length) for start, stop in zip(ends[::2], ends[1::2])]
+
+
+def red_parts(pack, G, line):
+    """The parts of a cycle path that are red on the photo, the line itself if it is red all along."""
+    runs = red_runs(pack, G, line)
+    return [line] if runs == [(0.0, line.length)] else [shapely.ops.substring(line, *run) for run in runs]
 
 
 def markings(pack, G, noise, ARROWS):
