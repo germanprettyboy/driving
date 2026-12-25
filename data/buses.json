@@ -1,0 +1,20 @@
+{
+  "about": "Buses with a timetable. Lengths, weights and engines are typical values of such vehicles from public data sheets; roofs as they look on the official aerial photos. Which kind serves which line is known in general only: the busy city lines run with articulated buses, some with a trailer, the quiet and the regional ones with short buses (docs/real-cities.md).",
+  "kinds": {
+    "long": { "name": "Articulated bus", "length_m": 10.5, "power_hp": 360, "mass_kg": 11200, "zero_to_100_s": 36, "stop_from_100_m": 56, "top_speed_kmh": 85, "drive": "RWD", "handling": 2, "durability": 9, "doors_m": [4.2, 0.1], "rear": { "length_m": 6.5, "mass_kg": 5800, "reach_m": 0.55, "gap_m": 0.55, "axle_m": 3.9, "joint": "bellows", "doors_m": [0.6] } },
+    "short": { "name": "City bus", "length_m": 12, "power_hp": 300, "mass_kg": 11800, "zero_to_100_s": 32, "stop_from_100_m": 56, "top_speed_kmh": 90, "drive": "RWD", "handling": 2, "durability": 9, "doors_m": [4.8, 0.2, -4.0] },
+    "pair": { "name": "City bus with trailer", "length_m": 12, "power_hp": 360, "mass_kg": 12200, "zero_to_100_s": 40, "stop_from_100_m": 57, "top_speed_kmh": 80, "drive": "RWD", "handling": 2, "durability": 9, "doors_m": [4.8, 0.2, -4.0], "rear": { "length_m": 9.8, "mass_kg": 7000, "reach_m": 0.25, "gap_m": 1.05, "axle_m": 6.1, "joint": "bar", "doors_m": [2.6, -2.4] } }
+  },
+  "width_m": 2.55,
+  "liveries": ["blue", "orange", "white"],
+  "munich": [
+    { "lines": "5\\d|6[0238]", "buses": { "long blue": 8, "pair blue": 2, "short blue": 1 } },
+    { "lines": "6\\d|1\\d\\d|X\\d\\d|N\\d\\d", "buses": { "short blue": 6, "long blue": 4 } },
+    { "lines": ".*", "buses": { "bus_teal_white": 3, "bus_green_cream": 2, "bus_blue_white": 3, "short white": 3, "bus_purple_white": 1 } }
+  ],
+  "heidelberg": [
+    { "lines": "3[1-5]", "buses": { "long orange": 5, "short orange": 3 } },
+    { "lines": "[234]\\d[A-Z]?|M\\d", "buses": { "short orange": 6, "long orange": 1, "bus_orange_grey": 1 } },
+    { "lines": ".*", "buses": { "bus_red_white": 5, "short white": 2, "city_bus": 1 } }
+  ]
+}

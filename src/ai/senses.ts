@@ -1,4 +1,4 @@
-import type { Body } from '../physics/body.ts';
+import { onOtherLevel, passes, type Body } from '../physics/body.ts';
 import type { Polygon } from '../physics/polygon.ts';
 import type { Physics } from '../physics/solver.ts';
 
@@ -54,9 +54,11 @@ export class Senses {
     this.own = own;
     this.obstacles.length = 0;
     const { x, y } = own;
-    this.physics.queryFixed(x - reach, y - reach, x + reach, y + reach, (shape) => this.obstacles.push({ shape, vx: 0, vy: 0 }));
+    this.physics.queryFixed(x - reach, y - reach, x + reach, y + reach, (shape) => {
+      if (!passes(own, shape)) this.obstacles.push({ shape, vx: 0, vy: 0 });
+    });
     this.physics.queryBodies(x - reach, y - reach, x + reach, y + reach, (body) => {
-      if (body === own || body === ignored || body.mass < LIGHT) return;
+      if (body === own || body === ignored || body.mass < LIGHT || onOtherLevel(own, body)) return;
       this.obstacles.push({ shape: body.shape, vx: body.vx, vy: body.vy });
     });
   }

@@ -1,0 +1,17 @@
+{
+  "classes": [
+    { "class": "Van", "props": "van van_* delivery_van", "share": 11, "parks": 9, "power_hp": 140, "mass_kg": 2350, "zero_to_100_s": 13, "stop_from_100_m": 43, "top_speed_kmh": 165, "drive": "FWD", "handling": 4, "durability": 6 },
+    { "class": "Post", "props": "post_van", "share": 1.5, "parks": 1, "power_hp": 110, "mass_kg": 2100, "zero_to_100_s": 14, "stop_from_100_m": 43, "top_speed_kmh": 150, "drive": "FWD", "handling": 4, "durability": 6 },
+    { "class": "Minibus", "props": "minibus minibus_*", "share": 3, "parks": 0, "power_hp": 150, "mass_kg": 3200, "zero_to_100_s": 15, "stop_from_100_m": 46, "top_speed_kmh": 150, "drive": "RWD", "handling": 3, "durability": 7 },
+    { "class": "Camper", "props": "camper_van_*", "share": 1.5, "parks": 0, "power_hp": 130, "mass_kg": 3100, "zero_to_100_s": 17, "stop_from_100_m": 47, "top_speed_kmh": 145, "drive": "FWD", "handling": 3, "durability": 5 },
+    { "class": "Bus", "props": "city_bus bus bus_*", "not": "bus_shelter bus_wreck", "share": 4, "parks": 0, "streets": "main", "scheduled": true, "power_hp": 300, "mass_kg": 13500, "zero_to_100_s": 32, "stop_from_100_m": 56, "top_speed_kmh": 95, "drive": "RWD", "handling": 2, "durability": 9 },
+    { "class": "Coach", "props": "coach coach_* double_decker school_bus", "share": 1.5, "parks": 0, "streets": "main", "power_hp": 420, "mass_kg": 15500, "zero_to_100_s": 30, "stop_from_100_m": 57, "top_speed_kmh": 110, "drive": "RWD", "handling": 2, "durability": 9 },
+    { "class": "Truck", "props": "box_truck_* flatbed_* tipper_truck_* cement_truck_*", "not": "flatbed_car_*", "share": 5, "parks": 0, "streets": "main", "power_hp": 310, "mass_kg": 11500, "zero_to_100_s": 30, "stop_from_100_m": 57, "top_speed_kmh": 95, "drive": "RWD", "handling": 2, "durability": 10 },
+    { "class": "Tanker", "props": "tank_truck_* log_truck_*", "share": 1.5, "parks": 0, "streets": "main", "power_hp": 400, "mass_kg": 17000, "zero_to_100_s": 38, "stop_from_100_m": 60, "top_speed_kmh": 90, "drive": "RWD", "handling": 2, "durability": 10 },
+    { "class": "City service", "props": "garbage_truck_* tow_truck_* street_sweeper", "share": 1.6, "parks": 0, "streets": "main", "power_hp": 280, "mass_kg": 11000, "zero_to_100_s": 34, "stop_from_100_m": 56, "top_speed_kmh": 90, "drive": "RWD", "handling": 2, "durability": 9 },
+    { "class": "Rescue", "props": "ambulance fire_engine", "share": 0.6, "parks": 0, "streets": "main", "power_hp": 260, "mass_kg": 6000, "zero_to_100_s": 16, "stop_from_100_m": 48, "top_speed_kmh": 130, "drive": "RWD", "handling": 3, "durability": 8 },
+    { "class": "Ice cream", "props": "ice_cream_van ice_cream_van_*", "share": 0.4, "parks": 0.4, "power_hp": 90, "mass_kg": 2300, "zero_to_100_s": 20, "stop_from_100_m": 46, "top_speed_kmh": 120, "drive": "RWD", "handling": 3, "durability": 5 }
+  ],
+  "cars": { "share": 69, "parks": 82 },
+  "rare": { "groups": ["Supercar", "Hypercar", "Rally and track", "Grand tourer"], "share": 0.12 }
+}

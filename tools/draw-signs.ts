@@ -139,10 +139,18 @@ function bend(): Canvas {
   return warning().rect(X - 2, Y, 2, 3, BLACK).rect(X - 1, Y - 2, 2, 3, BLACK).rect(X - 1, Y - 4, 1, 2, BLACK).dot(X - 2, Y - 3, BLACK).dot(X, Y - 3, BLACK);
 }
 
+/** Where buses stop: a green letter in a green ring on yellow, with the timetable below it. */
+function busStop(): Canvas {
+  const green = '#0f6b3c';
+  const canvas = sign().disc(X + 0.5, Y - 1.5, 8, EDGE).disc(X + 0.5, Y - 1.5, 7.2, YELLOW).disc(X + 0.5, Y - 1.5, 6.2, green).disc(X + 0.5, Y - 1.5, 5, YELLOW);
+  canvas.rect(X - 2, Y - 5, 1, 7, green).rect(X + 2, Y - 5, 1, 7, green).rect(X - 1, Y - 2, 3, 1, green);
+  return canvas.rect(X - 4, Y + 7, 9, 5, EDGE).rect(X - 3, Y + 8, 7, 3, WHITE).rect(X - 2, Y + 9, 5, 1, '#8d9299');
+}
+
 export function drawSigns(): Record<string, Canvas> {
   const signs: Record<string, Canvas> = {
     give_way: giveWay(), stop: stop(), priority_road: priorityRoad(), priority_next: priorityNext(), zone_30: zone30(), zebra: zebra(),
-    no_entry: noEntry(), one_way: oneWay(), road_works: roadWorks(), bend: bend(),
+    no_entry: noEntry(), one_way: oneWay(), road_works: roadWorks(), bend: bend(), bus_stop: busStop(),
   };
   for (let speed = 10; speed <= 90; speed += 10) signs[`speed_${speed}`] = limit(sign().disc(X + 0.5, Y + 0.5, 7.5, EDGE), speed, Y);
   return Object.fromEntries(Object.entries(signs).map(([name, canvas]) => [`signs/${name}`, canvas]));

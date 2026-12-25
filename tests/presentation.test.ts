@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { engineVoice } from '../src/audio/engine-voice.ts';
 import { GARAGE } from '../src/data.ts';
 import { Camera, MAX_ZOOM } from '../src/render/camera.ts';
-import { fitUi, fitView } from '../src/render/view.ts';
+import { fitUi, fitView, freeOf } from '../src/render/view.ts';
+import { wrapped } from '../src/ui/screens.ts';
 import { TestTrack } from './helpers.ts';
 
 describe('picture size', () => {
@@ -25,6 +26,68 @@ describe('picture size', () => {
 
   it('still shows something in a tiny window', () => {
     expect(fitView(200, 100)).toMatchObject({ scale: 1, width: 200, height: 100 });
+  });
+
+  it('shows as much on a phone held upright as on one held sideways', () => {
+    const [upright, sideways] = [fitView(1170, 1992, true), fitView(1992, 1170, true)];
+    expect(upright).toMatchObject({ scale: 2, width: 585, height: 996 });
+    expect(sideways).toMatchObject({ scale: 2, width: 996, height: 585 });
+  });
+
+  it('makes the menus of a phone large enough to be hit, but not those of a tablet huge', () => {
+    for (const [width, height, ratio] of [[1170, 1992, 3], [2250, 1026, 3], [750, 1334, 2], [1080, 1920, 3]]) {
+      const ui = fitUi(fitView(width, height, true), ratio);
+      expect(Math.min(ui.width, ui.height)).toBeGreaterThanOrEqual(250);
+      // Entries stand 18 pixels apart at least.
+      expect((18 * ui.scale) / ratio).toBeGreaterThanOrEqual(18);
+    }
+    expect(fitUi(fitView(1640, 2360, true), 2).scale).toBe(3);
+  });
+});
+
+describe('credits', () => {
+  it('are broken at spaces to fit a narrow screen, line by line', () => {
+    expect(wrapped(['one two three', 'four'], 7)).toEqual(['one two', 'three', 'four']);
+    expect(wrapped(['one two three', 'four'], 80)).toEqual(['one two three', 'four']);
+    expect(wrapped(['overlong'], 4)).toEqual(['overlong']);
+  });
+});
+
+describe('controls for fingers', () => {
+  const [pedals, stick, menu] = [{ left: 10, top: 230, right: 180, bottom: 340 }, { left: 600, top: 200, right: 740, bottom: 340 }, { left: 10, top: 10, right: 150, bottom: 55 }];
+
+  it('leave the column between them to the car on a phone held sideways', () => {
+    expect(freeOf(750, 350, [pedals, stick, menu])).toEqual({ left: 180, top: 0, right: 150, bottom: 0 });
+  });
+
+  it('leave the band above them on a phone held upright', () => {
+    const low = [pedals, stick].map((box) => ({ ...box, left: box.left * 0.5, right: box.right * 0.5, top: box.top + 300, bottom: box.bottom + 300 }));
+    expect(freeOf(390, 650, [...low, menu])).toEqual({ left: 0, top: 55, right: 0, bottom: 150 });
+  });
+
+  it('take nothing when there are none', () => {
+    expect(freeOf(750, 350, [])).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
+  });
+
+  it('never cover the car, however it drives', () => {
+    const view = fitView(1170, 1992, true);
+    const covered = { left: 0, top: 84, right: 0, bottom: 230 };
+    for (let turn = 0; turn < 8; turn++) {
+      const [x, y] = [Math.cos((turn * Math.PI) / 4), Math.sin((turn * Math.PI) / 4)];
+      for (const kmh of [0, 50, 130, 300]) {
+        const camera = new Camera();
+        camera.covered = covered;
+        camera.lively = false;
+        const car = { x: 8000, y: 8000, vx: (x * kmh * 20) / 3.6, vy: (y * kmh * 20) / 3.6, ax: 0, ay: 0, rough: 0 };
+        camera.jumpTo(car);
+        for (let i = 0; i < 600; i++) camera.update(car, view, 16000, 16000, 1 / 60);
+        const [across, down] = [(car.x - camera.x) / camera.zoom + view.width / 2, (car.y - camera.y) / camera.zoom + view.height / 2];
+        expect(across).toBeGreaterThan(45);
+        expect(across).toBeLessThan(view.width - 45);
+        expect(down).toBeGreaterThan(covered.top + 45);
+        expect(down).toBeLessThan(view.height - covered.bottom - 45);
+      }
+    }
   });
 });
 

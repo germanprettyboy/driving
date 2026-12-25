@@ -4,7 +4,7 @@ import type { Car } from '../physics/cars.ts';
 import type { Garage } from '../physics/garage.ts';
 import { PixelText } from '../render/pixel-text.ts';
 import type { SpriteLibrary } from '../render/sprites.ts';
-import type { View } from '../render/view.ts';
+import { hasTouch, insetsOf, type View } from '../render/view.ts';
 import { Sheet } from './screens.ts';
 
 const DRIVE_NAMES: Record<Car['drive'], string> = { RWD: 'rear-wheel drive', AWD: 'all-wheel drive', FWD: 'front-wheel drive' };
@@ -12,7 +12,11 @@ const ENGINE_NAMES: Record<Car['engine'], string> = {
   front: 'engine in front', mid: 'mid engine', rear: 'engine in the rear', electric: 'electric',
 };
 const ROW = 14;
+/** Rows for fingers are so high if there is room. */
+const TALL_ROW = 26;
 const FACTS = 8;
+/** The names of the cars stand so far beside those of the classes. */
+const ASIDE = 124;
 const BRIGHT = '#ffffff';
 const DIM = '#8f929c';
 const YELLOW = '#ffd23e';
@@ -31,6 +35,12 @@ export class GarageScreen extends Sheet {
   private readonly picture = new Sprite({ anchor: 0.5 });
   private group = 0;
   private row = 0;
+  /** Where the lists begin and how high a line is. */
+  private left = 0;
+  private top = 0;
+  private step = ROW;
+  /** Middle of the picture, above the data. */
+  private shown = { x: 0, y: 0 };
 
   constructor(sprites: SpriteLibrary, garage: Garage, choose: (id: string) => void) {
     super();
@@ -41,7 +51,7 @@ export class GarageScreen extends Sheet {
     this.groups = names.map((name) => ({ name, cars: garage.cars.filter((car) => car.group === name) }));
     const longest = Math.max(...this.groups.map(({ cars }) => cars.length));
     this.heading = this.addText(new PixelText(sprites, { size: 2, align: 'centre', colour: YELLOW })).set('choose a car');
-    this.hint = this.addText(new PixelText(sprites, { align: 'centre', colour: DIM })).set('arrows: choose   enter: drive   esc: back');
+    this.hint = this.addText(new PixelText(sprites, { align: 'centre', colour: DIM }));
     this.groupLines = names.map(() => this.addText(new PixelText(sprites)));
     this.carLines = Array.from({ length: longest }, () => this.addText(new PixelText(sprites)));
     this.facts = Array.from({ length: FACTS }, () => this.addText(new PixelText(sprites, { align: 'centre' })));
@@ -51,14 +61,51 @@ export class GarageScreen extends Sheet {
   override place(view: View): void {
     super.place(view);
     const middle = Math.round(view.width / 2);
-    const left = middle - 200;
-    const top = Math.round(view.height / 2) - 74;
-    this.heading.position.set(middle, top - 34);
-    this.hint.position.set(middle, top + 176);
-    this.groupLines.forEach((line, i) => line.position.set(left, top + i * ROW));
-    this.carLines.forEach((line, i) => line.position.set(left + 124, top + i * ROW));
-    this.picture.position.set(middle + 126, top + 26);
-    this.facts.forEach((line, i) => line.position.set(middle + 126, top + 58 + i * ROW));
+    const insets = insetsOf(view);
+    const isNarrow = view.width < 420;
+    const rows = Math.max(this.groupLines.length, this.carLines.length);
+    let facts = ROW;
+    this.hint.visible = !isNarrow;
+    if (isNarrow) {
+      // A phone held upright: picture and data above, the lists below, then room for the buttons of the page.
+      const top = insets.top + 12;
+      this.heading.position.set(middle, top);
+      this.shown = { x: middle, y: top + 50 };
+      facts = 12;
+      this.left = middle - 110;
+      this.top = top + 82 + FACTS * facts + 10;
+      this.step = Math.min(TALL_ROW, Math.floor((view.height - insets.bottom - 62 - this.top) / rows));
+    } else {
+      this.step = hasTouch() ? Math.min(TALL_ROW, Math.floor((view.height - insets.bottom - 62) / rows)) : ROW;
+      this.left = middle - 200;
+      this.top = Math.round(view.height / 2) - (hasTouch() ? Math.round((rows * this.step) / 2) - 12 : 74);
+      this.heading.position.set(middle, this.top - (hasTouch() ? 26 : 34));
+      this.shown = { x: middle + 126, y: this.top + 26 };
+    }
+    this.hint.set(hasTouch() ? 'tap a class, then a car, and the car once more to drive' : 'arrows: choose   enter: drive   esc: back');
+    this.hint.position.set(middle, hasTouch() ? view.height - insets.bottom - 14 : this.top + 176);
+    this.groupLines.forEach((line, i) => line.position.set(this.left, this.top + i * this.step));
+    this.carLines.forEach((line, i) => line.position.set(this.left + ASIDE, this.top + i * this.step));
+    this.picture.position.set(this.shown.x, this.shown.y);
+    this.facts.forEach((line, i) => line.position.set(this.shown.x, this.shown.y + 32 + i * facts));
+  }
+
+  /** Something is pressed at a place on the grid of the HUD. A car that is chosen already is taken, by its name or its picture. */
+  point(x: number, y: number): void {
+    const { cars } = this.groups[this.group];
+    if (Math.hypot(x - this.shown.x, (y - this.shown.y) * 2) < 60) return this.choose(cars[this.row].id);
+    const row = Math.floor((y - this.top + (this.step - 7) / 2) / this.step);
+    const across = x - this.left;
+    if (row < 0 || across < -16) return;
+    if (across < ASIDE - 6) {
+      if (row >= this.groups.length) return;
+      if (row !== this.group) this.row = 0;
+      this.group = row;
+    } else if (across < ASIDE + 100 && row < cars.length) {
+      if (row === this.row) return this.choose(cars[row].id);
+      this.row = row;
+    } else return;
+    this.show();
   }
 
   open(id: string): void {

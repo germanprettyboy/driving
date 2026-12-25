@@ -3,6 +3,7 @@ import { Streets } from '../src/ai/streets.ts';
 import { createUnit, type Unit } from '../src/ai/squad.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
 import { GARAGE } from '../src/data.ts';
+import type { Junction, Road } from '../src/map/types.ts';
 import { Chase, CITY, openMap } from './chase-lab.ts';
 
 const streets = new Streets(CITY);
@@ -54,7 +55,7 @@ describe('patrols drive like people who know the rules', () => {
           if (!point?.gate || point.gate.control !== 'give_way') continue;
           const away = Math.hypot(point.x - body.x, point.y - body.y) / M;
           if (away < 24 || away > 32 || speedOf(unit) < 6) continue;
-          const arm = point.gate.junction.arms.find(({ main, road }) => main && road !== point.spot.road.id);
+          const arm = (point.gate.junction as Junction).arms.find(({ main, road }) => main && road !== (point.spot.road as Road).id);
           const road = CITY.roads.find(({ id }) => id === arm?.road);
           if (!arm || !road || arm.clear > 30 * M || road.path.length < 120 * M) continue;
           const { dx, dy } = road.path.at(arm.s);

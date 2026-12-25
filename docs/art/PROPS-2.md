@@ -810,7 +810,6 @@
 | `racing_car_orange` | orange racing car | 112 x 44 | fixed |
 | `go_kart_orange` | orange go-kart | 43 x 25 | fixed |
 | `car_transporter` | car transporter trailer with three cars | 260 x 50 | fixed |
-| `rickshaw` | bicycle taxi | 52 x 28 | fixed |
 | `horse_carriage` | open horse carriage without the horses | 90 x 36 | fixed |
 
 ## Market

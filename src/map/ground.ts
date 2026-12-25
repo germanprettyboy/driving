@@ -2,6 +2,7 @@ import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { Layout, Stretch } from '../markings/layout.ts';
 import type { Point } from '../physics/polygon.ts';
 import { flareAt, fullStrip } from './flare.ts';
+import { APPROACH, PARAPET, spanOf, type Bridge } from './bridges.ts';
 import type { Bays, Corner, Ramp, Road, RoadEnd } from './types.ts';
 
 /** One kind of ground, drawn over everything before it. */
@@ -31,6 +32,7 @@ export interface GroundInput {
   corners: readonly Corner[];
   bays: readonly Bays[];
   ramps: readonly Ramp[];
+  bridges: readonly Bridge[];
   layout: Layout;
 }
 
@@ -97,7 +99,7 @@ function island(road: Road, { from, to }: Stretch, inset: number, turnLane: numb
 }
 
 /** Lays out carriageways, kerbs, pavements, islands and parking bays. Picture and grip both follow from this. */
-export function planGround({ roads, corners, bays, ramps, layout }: GroundInput): GroundShape[] {
+export function planGround({ roads, corners, bays, ramps, bridges, layout }: GroundInput): GroundShape[] {
   const shapes: GroundShape[] = [];
   const add = (surface: string, polygons: Point[][]): void => {
     if (polygons.length > 0) shapes.push({ surface, polygons });
@@ -147,5 +149,26 @@ export function planGround({ roads, corners, bays, ramps, layout }: GroundInput)
       add(road.spec.strip, layout.stretches(road, 'strip').flatMap(({ from, to }) => road.path.strip(from, to, -half, half)));
     }
   }
+  for (const bridge of bridges) add('concrete', spanOf(bridge));
+  for (const bridge of bridges) layDeck(bridge, add);
   return shapes;
+}
+
+/** The road above once more, over everything that passes below it, with its parapets. */
+function layDeck({ over, from, to, half }: Bridge, add: (surface: string, polygons: Point[][]) => void): void {
+  const { path, section, pavement, surface } = over;
+  const band = (inner: number, outer: number): Point[][] => [...path.strip(from, to, inner, outer), ...path.strip(from, to, -outer, -inner)];
+  const ends = [from - APPROACH, to + APPROACH];
+  for (const side of [1, -1]) {
+    const [inner, outer] = [side * (half - PARAPET), side * half].sort((a, b) => a - b);
+    add('kerb', path.strip(ends[0], ends[1], inner, outer));
+  }
+  if (pavement > 0) {
+    add('pavement', band(section.half, section.half + pavement));
+    add('kerb', band(section.half, section.half + KERB));
+    add('gutter', path.strip(from, to, -section.half, section.half));
+  }
+  const edge = section.half - (pavement > 0 ? GUTTER : 0);
+  add(surface, path.strip(from, to, -edge, edge));
+  if (section.medianHalf > 0) add('concrete', path.strip(from, to, -section.medianHalf, section.medianHalf));
 }

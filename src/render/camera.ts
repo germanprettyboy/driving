@@ -1,5 +1,5 @@
 import { clamp, easeShare, lerp, smoothstep } from '../core/math.ts';
-import type { View } from './view.ts';
+import { NOTHING_COVERED, type Covered, type View } from './view.ts';
 
 export const MAX_ZOOM = 1.5;
 
@@ -47,6 +47,8 @@ export class Camera {
   blurY = 0;
   /** Blur, throw and trembling can be switched off. */
   lively = true;
+  /** How much of the picture controls for fingers cover on every side, in art px. The car stays in the middle of the rest and never gets behind them. */
+  covered: Covered = NOTHING_COVERED;
   private lookX = 0;
   private lookY = 0;
   private throwX = 0;
@@ -90,9 +92,11 @@ export class Camera {
     this.throwX = lerp(this.throwX, -focus.ax * strength * kept, follow);
     this.throwY = lerp(this.throwY, -focus.ay * strength * kept, follow);
 
-    const [roomX, roomY] = [Math.max(halfWidth - BORDER, 0), Math.max(halfHeight - BORDER, 0)];
-    this.x = keepInside(focus.x + clamp(this.lookX * halfWidth * 2 + this.throwX, -roomX, roomX), halfWidth, mapWidth);
-    this.y = keepInside(focus.y + clamp(this.lookY * halfHeight * 2 + this.throwY, -roomY, roomY), halfHeight, mapHeight);
+    const { left, top, right, bottom } = this.covered;
+    const [freeX, freeY] = [(view.width - left - right) * this.zoom, (view.height - top - bottom) * this.zoom];
+    const [roomX, roomY] = [Math.max(freeX / 2 - BORDER, 0), Math.max(freeY / 2 - BORDER, 0)];
+    this.x = keepInside(focus.x + ((right - left) / 2) * this.zoom + clamp(this.lookX * freeX + this.throwX, -roomX, roomX), halfWidth, mapWidth);
+    this.y = keepInside(focus.y + ((bottom - top) / 2) * this.zoom + clamp(this.lookY * freeY + this.throwY, -roomY, roomY), halfHeight, mapHeight);
 
     if (this.lively) {
       const tremble = Math.min((speed / 1400) ** 2 * 1.1 + focus.rough * Math.min(speed / 350, 1) * 1.6, 2.2);

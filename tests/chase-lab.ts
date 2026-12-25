@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Pilot, WAIT, type Errand } from '../src/ai/pilot.ts';
 import { Senses } from '../src/ai/senses.ts';
 import { Streets } from '../src/ai/streets.ts';
-import { Terrain } from '../src/ai/terrain.ts';
+import { MapTerrain } from '../src/ai/terrain.ts';
 import { TravelMap } from '../src/ai/travel-map.ts';
 import { STARS } from '../src/ai/wanted.ts';
 import { STEP } from '../src/config.ts';
@@ -36,7 +36,7 @@ export class Chase {
     if (car !== this.world.player.spec.id) this.world.changeCar(GARAGE.spec(car));
     const random = createRng(seed + 77);
     this.fugitive = {
-      pilot: new Pilot(random), senses: new Senses(this.world.physics), travel: new TravelMap(new Terrain(map, CATALOG, [])),
+      pilot: new Pilot(random), senses: new Senses(this.world.physics), travel: new TravelMap(new MapTerrain(map, CATALOG, [])),
       streets: new Streets(map), random, errand: WAIT, pause: 0,
     };
   }

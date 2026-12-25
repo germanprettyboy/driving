@@ -3,7 +3,8 @@ import type { Police } from '../ai/police.ts';
 import { MOST_STARS } from '../ai/wanted.ts';
 import { PixelText } from './pixel-text.ts';
 import type { SpriteLibrary } from './sprites.ts';
-import type { View } from './view.ts';
+import { HUD_HEIGHT } from './hud.ts';
+import { hasTouch, insetsOf, type Box, type View } from './view.ts';
 
 const EDGE = 8;
 const SPACING = 15;
@@ -20,6 +21,7 @@ const BAR = { width: MOST_STARS * SPACING - 3, height: 3 };
 /** Wanted level in the upper right corner: five stars, the ones not reached are grey. Only there during a pursuit. */
 export class Stars {
   readonly root = new Container();
+  readonly box: Box = { left: 0, top: 0, right: 0, bottom: 0 };
   private readonly stars: Sprite[];
   private readonly trap = new Container();
   private readonly bar = new Graphics();
@@ -38,8 +40,12 @@ export class Stars {
   }
 
   place(view: View): void {
-    this.trap.position.set(view.width - EDGE - BAR.width, EDGE + 15);
-    this.stars.forEach((star, i) => star.position.set(view.width - EDGE - 12 - (MOST_STARS - 1 - i) * SPACING, EDGE));
+    const insets = insetsOf(view);
+    // Below the speed, if that is up here as well.
+    const [right, top] = [view.width - EDGE - insets.right, EDGE + insets.top + (hasTouch() ? HUD_HEIGHT + EDGE : 0)];
+    Object.assign(this.box, { left: right - BAR.width, top, right, bottom: top + 28 });
+    this.trap.position.set(right - BAR.width, top + 15);
+    this.stars.forEach((star, i) => star.position.set(right - 12 - (MOST_STARS - 1 - i) * SPACING, top));
   }
 
   update(police: Police | null, dt: number): void {

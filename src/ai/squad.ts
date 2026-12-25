@@ -9,7 +9,7 @@ import { Pilot, WAIT, type Corner, type Errand } from './pilot.ts';
 import type { Quarry } from './quarry.ts';
 import type { LevelRules } from './rules.ts';
 import { roomTo } from './senses.ts';
-import type { Gate, StreetPoint, Streets } from './streets.ts';
+import type { Gate, StreetPoint, StreetGuide } from './streets.ts';
 import type { Terrain } from './terrain.ts';
 import type { TravelMap } from './travel-map.ts';
 
@@ -58,6 +58,8 @@ const NEAR = 30;
 const BOX_SPEEDS = [5, 42] as const;
 /** Seconds without a sighting after which the squad searches. */
 const LOST = 4;
+/** A car on the other level of a tunnel counts as this many m further away. */
+const DETOUR = 60;
 /** Run-up of a ramming car in m, and the least of it. */
 const RUN_UP = 21;
 const LEAST_RUN = 8;
@@ -93,7 +95,7 @@ const CRUISE = 22;
 const CAREFUL = 11;
 const BOLD = 26;
 /** Whoever comes to a junction with one of these has to let others go first. */
-const YIELD: ReadonlySet<Gate['control']> = new Set(['stop', 'give_way', 'none']);
+const YIELD: ReadonlySet<Gate['control']> = new Set(['stop', 'give_way', 'none', 'signals']);
 /** Without siren: slow enough to look, and how many seconds away others must be. Nobody waits forever. */
 const GLANCE = 5.5;
 const GAP_SECONDS = 5;
@@ -112,7 +114,7 @@ export function createUnit(vehicle: Vehicle, role: Role, random: Rng, skill = 0.
 export class Squad {
   readonly units: Unit[] = [];
   private readonly terrain: Terrain;
-  private readonly streets: Streets;
+  private readonly streets: StreetGuide;
   private readonly chase: TravelMap;
   private readonly ambush: TravelMap;
   private readonly quarry: Quarry;
@@ -122,7 +124,7 @@ export class Squad {
   private pitIn = 0;
   private player: Vehicle | null = null;
 
-  constructor(terrain: Terrain, streets: Streets, chase: TravelMap, ambush: TravelMap, quarry: Quarry, random: Rng) {
+  constructor(terrain: Terrain, streets: StreetGuide, chase: TravelMap, ambush: TravelMap, quarry: Quarry, random: Rng) {
     this.terrain = terrain;
     this.streets = streets;
     this.chase = chase;
@@ -186,8 +188,11 @@ export class Squad {
   }
 
   /** Closes both ends of a player who stands, then the doors. Some take turns at ramming if the rules say so, the rest wait around them. */
-  private pin(sorted: readonly { unit: Unit; away: number }[], { rammers }: LevelRules): void {
+  private pin(all: readonly { unit: Unit; away: number }[], { rammers }: LevelRules): void {
     const { quarry, terrain } = this;
+    // Whoever is above a tunnel or below a street has to find the way in first.
+    const sorted = all.filter(({ unit }) => unit.vehicle.body.under === quarry.under);
+    for (const { unit } of all) if (unit.vehicle.body.under !== quarry.under) this.assign(unit, 'follow');
     // The driver's door stays open for those who ram.
     const most = rammers === 0 ? 4 : rammers === 1 ? 3 : 2;
     const holders = Math.min(most, sorted.length - (rammers > 0 && sorted.length > 2 ? 1 : 0));
@@ -282,7 +287,8 @@ export class Squad {
     const [dx, dy] = [body.x - quarry.x, body.y - quarry.y];
     const ahead = (dx * quarry.vx + dy * quarry.vy) / (quarry.speed * M) / M;
     if (ahead < 4) return false;
-    const eta = this.ambush.from(body.x, body.y) / METRE / CRUISE;
+    const place = this.terrain.standing(body);
+    const eta = this.ambush.from(place.x, place.y) / METRE / CRUISE;
     return eta < ambushIn + (role === 'meet' ? 2 : 0) || (ahead > 12 && away < 70);
   }
 
@@ -310,20 +316,23 @@ export class Squad {
     }
   }
 
-  private away({ x, y }: Body): number {
-    return Math.hypot(x - this.quarry.x, y - this.quarry.y) / M;
+  private away({ x, y, under }: Body): number {
+    return Math.hypot(x - this.quarry.x, y - this.quarry.y) / M + (under === this.quarry.under ? 0 : DETOUR);
   }
 
   /** Whether driving straight at a place is as good as any other way. */
-  private isDirect({ x, y }: Body, to: Point, reach: number): boolean {
-    if (Math.hypot(to.x - x, to.y - y) > reach * M) return false;
+  private isDirect({ x, y, under }: Body, to: Point, reach: number): boolean {
+    if (under !== this.quarry.under || Math.hypot(to.x - x, to.y - y) > reach * M) return false;
+    // The map shows what lies above a tunnel, and in a tunnel nothing stands in between.
+    if (under) return true;
     return this.chase.straight({ x, y }, to) <= this.chase.from(x, y) * 1.25 + 600;
   }
 
   /** Drives to a goal the way people do: along the streets, in the right lane, with care at junctions. */
   private approach(unit: Unit, pace: number, arrive: number, prey: Body | null, map = this.chase): Errand {
     const { body } = unit.vehicle;
-    const way = map.way(body.x, body.y, REACH);
+    const place = this.terrain.standing(body);
+    const way = map.way(place.x, place.y, REACH);
     if (way.length === 0) return { ...WAIT, way: [{ x: this.quarry.x, y: this.quarry.y }], pace: 8 };
     const lane = this.streets.inLane(body, way, lerp(CAREFUL, BOLD, unit.nerve));
     return { way: lane.length > 0 ? lane : way, pace, arrive, prey, press: false };
@@ -412,7 +421,8 @@ export class Squad {
     }
     const { goal } = ambush;
     if (!goal || Math.hypot(goal.x - body.x, goal.y - body.y) < 12 * M) return { ...WAIT, pace: 0 };
-    return this.approach(unit, rules.pace, rules.headOn ? 10 : 2, prey, ambush.from(body.x, body.y) < Infinity ? ambush : this.chase);
+    const place = this.terrain.standing(body);
+    return this.approach(unit, rules.pace, rules.headOn ? 10 : 2, prey, ambush.from(place.x, place.y) < Infinity ? ambush : this.chase);
   }
 
   /** Seconds until a car of this speed could touch the player, who goes on as before. */
@@ -580,7 +590,8 @@ export class Squad {
 
   private search(unit: Unit, rules: LevelRules): Errand {
     const { body } = unit.vehicle;
-    const cost = this.chase.from(body.x, body.y);
+    const place = this.terrain.standing(body);
+    const cost = this.chase.from(place.x, place.y);
     // First to where the player was last seen, then through the streets around it.
     if (unit.route.length === 0 && cost > 25 * METRE && cost < Infinity && unit.since < 14) {
       return this.approach(unit, Math.min(rules.pace, 34), 12, null);
@@ -600,6 +611,7 @@ export class Squad {
     if (route.length < 14) {
       const spot = route.at(-1)?.spot ?? this.streets.at(body.x, body.y, Math.cos(body.angle), Math.sin(body.angle), 8 * M);
       if (!spot) {
+        if (this.streets.spots.length === 0) return WAIT;
         const near = this.streets.spots.reduce((a, b) => (Math.hypot(a.x - body.x, a.y - body.y) < Math.hypot(b.x - body.x, b.y - body.y) ? a : b));
         return { way: [near], pace: 8, arrive: 5, prey: null, press: false };
       }
@@ -627,11 +639,11 @@ export class Squad {
     }
     const standing = toLine < 3.5 && Math.hypot(body.vx, body.vy) < 0.8 * M;
     unit.waited = standing ? unit.waited + THINK / 60 : 0;
-    const busy = toLine < 30 && unit.waited < MOST_PATIENT && this.isBusy(unit, gate, unit.route[at + 1]);
+    const busy = gate.red ? gate.red() : toLine < 30 && unit.waited < MOST_PATIENT && this.isBusy(unit, gate, unit.route[at + 1]);
     if (busy || (gate.control === 'stop' && unit.waited < 0.9)) return toLine < 1.5 ? WAIT : { ...errand, way: way.slice(0, at + 1), arrive: 0 };
     if (toLine < 2) gate.passed = true;
-    // Slow enough to look to both sides, and to stop if somebody comes.
-    way[at].pace = GLANCE;
+    // Slow enough to look to both sides, and to stop if somebody comes. Green lights save the trouble.
+    if (!gate.red) way[at].pace = GLANCE;
     return errand;
   }
 

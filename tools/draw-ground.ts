@@ -164,6 +164,94 @@ function water(): Canvas {
   return canvas;
 }
 
+/** Rows of plants on bare earth, all running the same way. */
+function rows(seed: number, earth: string, apart: number, colours: readonly [string, string, string], thick: number): Canvas {
+  const canvas = base(earth, seed).speckle(0.12, [shadeOf(earth, 0.92), shadeOf(earth, 1.08)]);
+  for (let y = 0; y < SIZE; y += apart) {
+    for (let x = 0; x < SIZE; x++) {
+      const wobble = canvas.random() < 0.25 ? 1 : 0;
+      for (let k = 0; k < thick; k++) {
+        const [dark, body, light] = colours;
+        canvas.wrap(x, y + k + wobble, k === thick - 1 ? dark : canvas.random() < 0.3 ? light : body);
+      }
+    }
+  }
+  return canvas;
+}
+
+function shadeOf(colour: string, by: number): string {
+  const parts = [1, 3, 5].map((i) => Math.min(Math.round(Number.parseInt(colour.slice(i, i + 2), 16) * by), 255));
+  return `#${parts.map((part) => part.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function wheat(): Canvas {
+  return rows(31, '#c2a04e', 5, ['#a88640', '#d0b05c', '#e6cb7c'], 4).speckle(0.02, ['#f0dc98']);
+}
+
+function field(): Canvas {
+  return rows(32, '#6a4d34', 8, ['#54392a', '#7e5d40', '#946f4e'], 4);
+}
+
+function greens(): Canvas {
+  return rows(33, '#6d5238', 10, ['#33592e', '#4f8040', '#74a656'], 6);
+}
+
+function meadow(): Canvas {
+  const canvas = blots(base('#5e8242', 34).speckle(0.1, ['#587b3e', '#658a48']), 60, 24, ['#577a3d', '#668b49']);
+  for (let i = 0; i < 260; i++) {
+    const [x, y] = [Math.floor(canvas.random() * SIZE), Math.floor(canvas.random() * SIZE)];
+    if (i % 5 === 0) canvas.wrap(x, y, pick(canvas, ['#e8d85c', '#f2f0e4', '#c98ab8', '#e8d85c'])).wrap(x, y + 1, '#466a34');
+    else canvas.wrap(x, y, '#8aab5a').wrap(x, y + 1, '#739650').wrap(x + 1, y + 2, '#466a34');
+  }
+  return canvas;
+}
+
+function gravel(): Canvas {
+  const canvas = base('#99958a', 35).speckle(0.35, ['#8e8a7f', '#a5a196', '#858177', '#aeaa9f']);
+  for (let i = 0; i < 260; i++) {
+    const [x, y] = [Math.floor(canvas.random() * SIZE), Math.floor(canvas.random() * SIZE)];
+    canvas.wrap(x, y, '#c0bcb0').wrap(x + 1, y, '#b2aea2').wrap(x, y + 1, '#6e6b62').wrap(x + 1, y + 1, '#6e6b62');
+  }
+  return canvas;
+}
+
+function snow(): Canvas {
+  const canvas = blots(base('#e4ebf2', 36).speckle(0.06, ['#dbe4ee', '#eef3f8']), 50, 40, ['#d8e2ed', '#edf2f8']);
+  for (let y = 12; y < SIZE; y += 32) {
+    for (let x = 0; x < SIZE; x++) {
+      if (Math.floor(x / 26 + y) % 3 === 0) continue;
+      const wave = Math.round(Math.sin((x / SIZE) * Math.PI * 4 + y * 0.3) * 5);
+      canvas.wrap(x, y + wave, '#c8d5e4').wrap(x, y + wave + 1, '#f8fbff');
+    }
+  }
+  return canvas;
+}
+
+/** Clear water over sand, where one can still stand. */
+function shallows(): Canvas {
+  const canvas = blots(base('#7fb0a4', 37).speckle(0.06, ['#79aa9e', '#88b8ab']), 60, 30, ['#78a99e', '#8bbaac']);
+  for (let y = 6; y < SIZE; y += 20) {
+    for (let x = 0; x < SIZE; x++) {
+      const wave = Math.round(Math.sin((x / SIZE) * Math.PI * 6 + y) * 3);
+      if ((x + y * 3) % 40 < 27) canvas.wrap(x, y + wave, '#bfe0d6').wrap(x, y + wave + 1, '#6c9d92');
+    }
+  }
+  return canvas;
+}
+
+function rock(): Canvas {
+  const canvas = blots(base('#7d7a74', 38).speckle(0.14, ['#75726c', '#85827b']), 90, 34, ['#726f69', '#88857e', '#6c6964']);
+  for (let i = 0; i < 46; i++) {
+    let [x, y] = [Math.floor(canvas.random() * SIZE), Math.floor(canvas.random() * SIZE)];
+    for (let k = 0; k < 14; k++) {
+      canvas.wrap(x, y, '#57544f').wrap(x, y - 1, '#98958d');
+      x += 1;
+      if (canvas.random() < 0.45) y += canvas.random() < 0.6 ? 1 : -1;
+    }
+  }
+  return canvas;
+}
+
 function roofTiles(): Canvas {
   const canvas = base('#a34a33', 21);
   for (let y = 0; y < SIZE; y += 8) {
@@ -204,6 +292,14 @@ export function drawGrounds(): Record<string, Canvas> {
     'ground/dirt': dirt(),
     'ground/sand': sand(),
     'ground/water': water(),
+    'ground/wheat': wheat(),
+    'ground/field': field(),
+    'ground/greens': greens(),
+    'ground/meadow': meadow(),
+    'ground/gravel': gravel(),
+    'ground/snow': snow(),
+    'ground/shallows': shallows(),
+    'ground/rock': rock(),
   };
 }
 

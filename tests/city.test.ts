@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { START_MAP } from '../src/config.ts';
 import { PIXELS_PER_METRE as M } from '../src/core/units.ts';
 import { CATALOG } from '../src/data.ts';
 import { readMap } from '../src/map/load.ts';
@@ -47,11 +46,7 @@ function reachable({ width, height, barriers, playerSpawn }: GameMap): Uint8Arra
   return seen;
 }
 
-describe('the city', () => {
-  it('is where the game starts', () => {
-    expect(START_MAP).toBe(city.id);
-  });
-
+describe('the small city', () => {
   it('covers ten times the area of the road yard', () => {
     const yard = open('roadyard');
     expect(city.width * city.height).toBeGreaterThanOrEqual(10 * yard.width * yard.height);

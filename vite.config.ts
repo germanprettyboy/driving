@@ -25,8 +25,29 @@ function tuningSaver(): Plugin {
   };
 }
 
+/** Hands out all pictures of the city as one file, which always matches the folder `assets`. */
+function cityArt(): Plugin {
+  let packed: Promise<Uint8Array> | null = null;
+  const pack = (): Promise<Uint8Array> => (packed ??= import('./tools/city-art.ts').then(({ packCityArt }) => packCityArt()));
+  return {
+    name: 'city-art',
+    configureServer(server) {
+      server.watcher.on('change', (file) => {
+        if (file.includes('/assets/') || file.endsWith('props.json')) packed = null;
+      });
+      server.middlewares.use('/munich/art.bin', (_, response, next) => {
+        pack().then((bytes) => response.setHeader('Content-Type', 'application/octet-stream').end(bytes), next);
+      });
+    },
+    async generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'munich/art.bin', source: await pack() });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [tuningSaver()],
+  plugins: [tuningSaver(), cityArt()],
+  worker: { format: 'es' },
   build: {
     target: 'es2023',
     chunkSizeWarningLimit: 900,

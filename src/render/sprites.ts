@@ -1,7 +1,12 @@
 import { Rectangle, Texture, type TextureSource } from 'pixi.js';
+import type { ArtBundle } from '../city/bundle.ts';
+import type { Car } from '../physics/cars.ts';
+import { spriteOf } from '../physics/handling.ts';
 import type { Garage } from '../physics/garage.ts';
 import type { Point } from '../physics/polygon.ts';
-import { blankCar, brakeLights, exhaustTips, turnRight, type Pixels } from './car-art.ts';
+import { drawBus, isBusArt } from './bus-art.ts';
+import { blankCar, brakeLights, exhaustTips, repaintCar, turnRight, unlit, withoutShadow, type Pixels } from './car-art.ts';
+import { pixelTexture } from './pixel-texture.ts';
 import font from '../../assets/sprites/ui/font.json';
 
 /** `sprites` is drawn by tools/make-sprites.ts, the other folders hold finished art. Cars may be missing. */
@@ -9,6 +14,11 @@ const files = import.meta.glob<string>(
   ['/assets/sprites/**/*.png', '/assets/props/*.png', '/assets/cars/*.png', '/assets/roofs/*.png'],
   { eager: true, query: '?url', import: 'default' },
 );
+
+/** Whether there is a finished picture of a car. */
+export function isDrawn(car: Car): boolean {
+  return `/assets/${spriteOf(car)}.png` in files;
+}
 
 const ATLAS_SIZE = 2048;
 /** These repeat across large surfaces or are large themselves and therefore get a texture of their own. */
@@ -56,6 +66,8 @@ function sharpen(source: TextureSource): void {
 export class SpriteLibrary {
   private readonly textures = new Map<string, Texture>();
   private readonly glyphs = new Map<string, Texture>();
+  /** Pictures of the things in a city that loads piece by piece. */
+  city: ArtBundle | null = null;
   private readonly standIns = new Set<string>();
   private readonly tips = new Map<string, Point[]>();
   private readonly drawn = new Map<string, { car: Pixels; lights: Pixels }>();
@@ -63,9 +75,10 @@ export class SpriteLibrary {
   /** There are thousands of props, so only those named in `props` are loaded; everything else need not wait for that list. */
   static async load(garage: Garage, props: Promise<ReadonlySet<string>>): Promise<SpriteLibrary> {
     const library = new SpriteLibrary();
+    const driving = new Set(garage.fleet.flatMap(({ sprite }) => sprite ?? []));
     const loaded = await Promise.all(Object.entries(files).map(async ([path, url]) => {
       const name = path.replace('/assets/', '').replace('sprites/', '').replace('.png', '');
-      if (name.startsWith('props/') && !(await props).has(name)) return [];
+      if (name.startsWith('props/') && !driving.has(name) && !(await props).has(name)) return [];
       return [{ name, image: await loadImage(url) }];
     }));
     const images = loaded.flat();
@@ -76,7 +89,7 @@ export class SpriteLibrary {
       texture.source.addressMode = 'repeat';
       library.textures.set(name, texture);
     }
-    const loose = images.filter(({ name }) => !standsAlone(name) && !name.startsWith('cars/'));
+    const loose = images.filter(({ name }) => !standsAlone(name) && !name.startsWith('cars/') && !driving.has(name));
     library.pack([...loose, ...library.drawCars(garage, new Map(images.map(({ name, image }) => [name, image])))]);
     library.cutFont();
     return library;
@@ -111,8 +124,35 @@ export class SpriteLibrary {
     return texture;
   }
 
+  /** Hands over a texture as soon as it is there: at once, or when it was fetched from the pictures of the city. */
+  lend(name: string, use: (texture: Texture) => void): void {
+    const found = this.textures.get(name);
+    if (found) return use(found);
+    if (!this.city) throw new Error(`Sprite ${name}.png is missing in assets`);
+    this.city.get(name).then(({ width, height, pixels }) => {
+      let texture = this.textures.get(name);
+      if (!texture) this.textures.set(name, texture = pixelTexture({ width, height, rgba: new Uint8ClampedArray(pixels.buffer) }));
+      use(texture);
+    }, (error: unknown) => console.error(error));
+  }
+
   glyph(character: string): Texture | undefined {
     return this.glyphs.get(character);
+  }
+
+  /** The same car in another colour. Made when somebody is first seen in it. */
+  painted(name: string, paint: number): string {
+    if (paint === 0 || !name.startsWith('cars/') || this.standIns.has(name)) return name;
+    const other = `${name}~${paint}`;
+    if (!this.textures.has(other)) {
+      const { car, lights } = this.pixelsOf(name);
+      const pixels = repaintCar(car, paint);
+      this.drawn.set(other, { car: pixels, lights });
+      this.tips.set(other, this.tips.get(name) ?? []);
+      this.textures.set(other, pixelTexture(pixels));
+      this.textures.set(`${other}_brake`, this.get(`${name}_brake`));
+    }
+    return other;
   }
 
   private pixelsOf(name: string): { car: Pixels; lights: Pixels } {
@@ -124,17 +164,25 @@ export class SpriteLibrary {
   /** Turns car pictures to the right, adds brake lights and fills in for missing ones. */
   private drawCars(garage: Garage, art: ReadonlyMap<string, HTMLImageElement>): Picture[] {
     const groups = [...new Set(garage.fleet.map(({ group }) => group))];
+    const bus = (name: string, wide: number): Pixels => {
+      const { width, height, pixels } = drawBus(name, wide);
+      return { width, height, rgba: new Uint8ClampedArray(pixels.buffer) };
+    };
     return garage.fleet.flatMap((car) => {
-      const { sprite } = garage.spec(car.id);
+      const { sprite, trailer } = garage.spec(car.id);
       const image = art.get(sprite);
-      if (!image) this.standIns.add(sprite);
-      const pixels = image ? turnRight(readPixels(image)) : blankCar(car.length, car.width, groups.indexOf(car.group));
+      const isBus = isBusArt(sprite);
+      if (!image && !isBus) this.standIns.add(sprite);
+      const pixels = isBus ? bus(sprite, car.width) : image ? (car.sprite ? withoutShadow(readPixels(image)) : turnRight(readPixels(image))) : blankCar(car.length, car.width, groups.indexOf(car.group));
       this.tips.set(sprite, exhaustTips(pixels).map(({ x, y }) => ({ x: x - pixels.width / 2, y: y + 0.5 - pixels.height / 2 })));
-      const lights = brakeLights(pixels);
+      // Only the last part of a bus has lamps at its end.
+      const lights = trailer ? unlit(pixels) : brakeLights(pixels);
       this.drawn.set(sprite, { car: pixels, lights });
+      const rear = trailer && bus(trailer.sprite, trailer.width);
       return [
         { name: sprite, image: toCanvas(pixels) },
         { name: `${sprite}_brake`, image: toCanvas(lights) },
+        ...(rear ? [{ name: trailer.sprite, image: toCanvas(rear) }, { name: `${trailer.sprite}_brake`, image: toCanvas(brakeLights(rear)) }] : []),
       ];
     });
   }

@@ -1,0 +1,38 @@
+html, body { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#game canvas { touch-action: none; }
+#chart button { touch-action: manipulation; }
+#pad { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); display: none; position: fixed; inset: 0; pointer-events: none; touch-action: none; -webkit-tap-highlight-color: transparent; font: 600 15px/1 ui-monospace, Menlo, monospace; }
+#pad.on { display: block; }
+/* Hidden controls keep their place, by which the game arranges its picture. */
+#pad > div { visibility: hidden; position: absolute; pointer-events: none; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#pad[data-view=drive] .drive, #pad[data-view=cars] .cars, #pad[data-view=tap] .tap { visibility: visible; }
+#pad button { position: absolute; margin: 0; padding: 0; pointer-events: auto; touch-action: none; color: #fff; font: inherit; background: #11141a80; border: 2px solid #fff6; border-radius: 6px; }
+#pad button.down { color: #11141a; background: #ffd23ecc; border-color: #ffd23e; }
+#pad .start { left: 14px; top: 12px; width: 140px; height: 44px; }
+#pad .design { right: 14px; top: 12px; width: 158px; height: 44px; }
+#pad .design::before { content: "CONTROLS: STICK"; }
+#pad[data-steering=wheel] .design::before { content: "CONTROLS: WHEEL"; }
+#pad .pause { left: 14px; top: 12px; width: 70px; height: 44px; }
+#pad .map { left: 92px; top: 12px; width: 60px; height: 44px; }
+#pad .ok { right: 14px; bottom: 14px; width: 110px; height: 56px; }
+#pad .back { left: 14px; bottom: 14px; width: 84px; height: 56px; }
+/* Pedals below the left thumb in the order of a car, the stick below the right one, or the other way round. */
+#pad .brake { left: 14px; bottom: 14px; width: 80px; height: 84px; }
+#pad .gas { left: 102px; bottom: 14px; width: 80px; height: 112px; }
+#pad .drift { left: 14px; bottom: 106px; width: 80px; height: 48px; }
+#steer { position: absolute; right: 14px; bottom: 14px; width: 136px; height: 136px; pointer-events: auto; touch-action: none; background: #11141a66; border: 2px solid #fff6; border-radius: 50%; box-sizing: border-box; }
+#steer::before { content: ""; position: absolute; inset: 7px; --tick: linear-gradient(#fffa, #fffa) no-repeat; background: var(--tick) 50% 0 / 3px 10px, var(--tick) 50% 100% / 3px 10px, var(--tick) 0 50% / 10px 3px, var(--tick) 100% 50% / 10px 3px; }
+#knob { position: absolute; top: 50%; left: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; background: #ffd23e99; border-radius: 50%; }
+#steer.down #knob { background: #ffd23ee6; }
+/* The second design draws itself, see retro.js. */
+#pad canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; pointer-events: none; display: none; }
+#pad[data-steering=wheel] .drive canvas { display: block; }
+#pad[data-steering=wheel] .drive button { color: transparent; background: none; border: 0; }
+#pad[data-steering=wheel] #steer { width: min(176px, 100vw - 210px, 100vh - 90px); height: min(176px, 100vw - 210px, 100vh - 90px); background: none; border: 0; }
+#pad[data-steering=wheel] #steer::before, #pad[data-steering=wheel] #knob { display: none; }
+#pad[data-steering=wheel] .pause { width: 78px; }
+#pad[data-steering=wheel] .map { left: 100px; width: 62px; }
+#pad[data-thumb=left] #steer { right: auto; left: 14px; }
+#pad[data-thumb=left] .gas { left: auto; right: 14px; }
+#pad[data-thumb=left] .brake, #pad[data-thumb=left] .drift { left: auto; right: 102px; }
+@media (max-width: 340px) { #pad .brake, #pad .drift, #pad .gas { width: 64px; } #pad .gas { left: 84px; } #pad[data-thumb=left] .brake, #pad[data-thumb=left] .drift { right: 84px; } }

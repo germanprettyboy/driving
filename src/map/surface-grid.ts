@@ -1,5 +1,4 @@
 import type { Point } from '../physics/polygon.ts';
-import { insidePolygon } from './shape.ts';
 
 const CELL = 20;
 
@@ -26,9 +25,19 @@ export class SurfaceGrid {
     const y0 = Math.max(Math.floor(Math.min(...ys) / CELL), 0);
     const x1 = Math.min(Math.ceil(Math.max(...xs) / CELL), this.columns);
     const y1 = Math.min(Math.ceil(Math.max(...ys) / CELL), this.rows);
+    const crossings: number[] = [];
     for (let row = y0; row < y1; row++) {
-      for (let column = x0; column < x1; column++) {
-        if (insidePolygon((column + 0.5) * CELL, (row + 0.5) * CELL, points)) this.cells[row * this.columns + column] = index;
+      const y = (row + 0.5) * CELL;
+      crossings.length = 0;
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [a, b] = [points[i], points[j]];
+        if (a.y > y !== b.y > y) crossings.push(((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x);
+      }
+      crossings.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < crossings.length; i += 2) {
+        const from = Math.max(Math.ceil(crossings[i] / CELL - 0.5), x0);
+        const to = Math.min(Math.ceil(crossings[i + 1] / CELL - 0.5), x1);
+        if (to > from) this.cells.fill(index, row * this.columns + from, row * this.columns + to);
       }
     }
   }

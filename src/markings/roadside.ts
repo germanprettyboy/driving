@@ -3,7 +3,8 @@ import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import { besideLane } from '../map/flare.ts';
 import type { Arm, Bays, MarkingObject, Road } from '../map/types.ts';
 import type { Point } from '../physics/polygon.ts';
-import { nearestRoad, type Layout } from './layout.ts';
+import { nearestRoad } from '../map/road-index.ts';
+import type { Layout } from './layout.ts';
 import type { LinePainter } from './lines.ts';
 import { frameAt, LAYER, type Painter } from './paint.ts';
 import { isKind, type DashType, type LineType } from './spec.ts';
@@ -98,11 +99,13 @@ export class RoadsidePainter {
     }
     for (const [id, { from, to }] of ends) {
       const road = this.layout.road(id);
+      this.painter.road = id;
       for (const track of road.section.tracks) {
         const count = Math.max(1, Math.ceil((to - from) / M));
         this.track(Array.from({ length: count + 1 }, (_, i) => besideLane(road, from + ((to - from) * i) / count, track)));
       }
     }
+    this.painter.road = undefined;
   }
 
   /** Both directions between two arms. Trams keep to the right as well. */
