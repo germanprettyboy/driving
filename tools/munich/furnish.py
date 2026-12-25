@@ -497,7 +497,8 @@ def afloat(pack, G, room, roll):
 
         def far(name):
             size = abs(math.log(long / SIZE[name][0])) + 0.6 * abs(math.log(wide / SIZE[name][1]))
-            return size + float(np.abs(paint(name) - colour).mean()) / 160 + 0.08 * roll.random()
+            # Two hulls side by side are rare, and broad.
+            return size + float(np.abs(paint(name) - colour).mean()) / 160 + 0.08 * roll.random() + ('catamaran' in name and wide < 0.48 * long)
         room.set(min(BOATS, key=far), x, y, angle, THING)
 
 

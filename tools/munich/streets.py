@@ -426,6 +426,9 @@ def markings(pack, G, noise, ARROWS):
         known, beyond = G['seen'].get(int(index), ({}, []))
         if rank < 1 or length < 1.5:
             continue
+        # Where people cross, nothing else is painted.
+        free_ground = [G['free_ground'][k] for k in G['free_ground_tree'].query(edge['axis'], predicate='dwithin', distance=half)] if level == 0 else []
+        free_ground = union(free_ground) if free_ground else None
         inside = 6 in edge['control'] and length < 28
         real = [len(G['arms'][key]) > 2 for key in (edge['a'], edge['b'])]
         free = [control == 3 or edge['kind'] == 'motorway' or not real[end] for end, control in enumerate(edge['control'])]
@@ -437,14 +440,14 @@ def markings(pack, G, noise, ARROWS):
         for low, high, style, places, offsets, begin in [span for spans in known.values() for span in spans if span[2] not in (None, 'seen', 'course')] + [(low, high, style, *rest) for style, low, high, *rest in beyond]:
             drawn = beside(line, Course(places, offsets), max(begin, 0.0), high)
             if drawn is not None:
-                pack.stroke(style, shapely.simplify(drawn, 0.03), level)
+                pack.stroke(style, shapely.simplify(drawn if free_ground is None else drawn.difference(free_ground), 0.03), level)
         if paints and not inside and end - start > 3:
             others = [k for k in tree.query(line, predicate='dwithin', distance=half + abs(off) + 9) if near[k] != index and edges[near[k]]['level'] == level]
             crossing = [edges[near[k]]['axis'].buffer(edges[near[k]]['half'] - 0.2, **FLAT) for k in others
                         if edges[near[k]]['rank'] >= rank and not goes_on(edge, edges[near[k]]) and not (rank == 9 and edges[near[k]]['rank'] == 9)]
             # Where a slip road leaves or joins, only the line on its side is open.
             slips = [k for k in others if rank == 9 and edges[near[k]]['rank'] == 8 or rank in (5, 6, 7) and edges[near[k]]['link'] and not edge['link']]
-            hole = union(crossing) if crossing else None
+            hole = union([*crossing, *([free_ground] if free_ground is not None else [])]) if crossing or free_ground is not None else None
             open_ = union([edges[near[k]]['axis'].buffer(edges[near[k]]['half'] + 0.3, **FLAT) for k in slips]) if slips else None
             for number, (name, what, offset, sure) in enumerate(paints):
                 if not sure and not any(span[2] == 'course' for span in known.get(number, [])):
@@ -487,8 +490,8 @@ def markings(pack, G, noise, ARROWS):
                         drawn = drawn.difference(open_)
                     pack.stroke(style, shapely.simplify(drawn, 0.03), level)
         for at_end in (1, 0):
-            if waits[at_end]:
-                bar(pack, edge, at_end)
+            if waits[at_end] and (int(index), at_end) not in G['waits']:
+                bar(pack, edge, at_end, free_ground)
         for way, foot, lane, mask, size in edge['arrows']:
             mid = edge['mid'] if way == 0 else -edge['mid']
             (x, y), angle = spot(line, foot if way == 0 else length - foot, mid + (lane + 0.5) * edge['lane'], backwards=way == 1)
@@ -555,10 +558,10 @@ def waiting(edge, end):
     return None if math.dist(a, b) < 1.2 else (a, b)
 
 
-def bar(pack, edge, end):
-    """The line where a driver waits."""
+def bar(pack, edge, end, free_ground=None):
+    """The line where a driver waits, unless one was seen in front of the crossing there."""
     ends = waiting(edge, end)
-    if ends:
+    if ends and (free_ground is None or free_ground.distance(shapely.LineString(ends)) > 1.5):
         pack.stroke('yield' if edge['control'][end] == 2 else 'stop', shapely.LineString(ends), edge['level'])
 
 
@@ -575,7 +578,7 @@ def lanes_for_people(pack, G):
     """Zebra stripes, the broken lines beside a crossing with lights, islands. Whatever has no paint stays without."""
     paths = [path for path in pack.crossings if path['level'] == 0]
     tree = STRtree([path['line'] for path in paths]) if paths else None
-    seen = set()
+    seen, striped = set(), []
     for point, edge, s, sort, paint, island, signals, index in pack.steps:
         key = (round(point.x, 1), round(point.y, 1))
         if key in seen or edge['rank'] == 0:
@@ -617,6 +620,10 @@ def lanes_for_people(pack, G):
             if part.geom_type != 'LineString' or part.length < 2:
                 continue
             if painted == 'zebra':
+                # Two nodes of the map may mean the same stripes.
+                if any(part.distance(other) < 3.5 and part.interpolate(0.5, normalized=True).distance(other) < 4 for other in striped):
+                    continue
+                striped.append(part)
                 pack.stroke('zebra', part, edge['level'])
                 for way in ((1, -1) if edge['back'] else (1,)):
                     reach = (high if way > 0 else -low) + 0.7

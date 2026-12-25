@@ -91,6 +91,7 @@ const LOOKS: Record<string, Look> = {
   stop: { width: 0.5 * M },
   yield: { width: 0.5 * M, dash: [0.5 * M, 0.25 * M] },
   furt: { width: 3, dash: [0.5 * M, 0.2 * M] },
+  cycle_furt: { width: 5, dash: [0.5 * M, 0.2 * M] },
   zebra: { width: 4 * M, dash: [0.5 * M, 0.5 * M] },
   bay: { width: 2 },
   // As they are seen on photos beside what the rules ask for: warning lines, those in front of a junction, those that lead across one, and bars.
@@ -329,7 +330,7 @@ export class CityDrawer {
         continue;
       }
       const span = plain(look.colour ?? WHITE, look.wear);
-      const flat = style === 'zebra' || style === 'stop' || style === 'yield' || style === 'furt';
+      const flat = style === 'zebra' || style === 'stop' || style === 'yield' || style === 'furt' || style === 'cycle_furt';
       along(points, look.dash, (ax, ay, bx, by) => canvas.bar(ax, ay, bx, by, look.width / 2, flat ? 0 : look.dash ? 0 : 0.6, span));
     }
     for (const { kind, level: own, x, y, angle } of this.tile.symbols) {

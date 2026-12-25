@@ -210,7 +210,7 @@ def read(net):
     W['net'] = net
     with Pool(int(os.environ.get('WORKERS', 4))) as pool:
         found = pool.map(look, places, chunksize=24)
-    # What is seen best goes first, and what nobody can see gives way to it.
+    # What is seen best goes first, and what nobody can see gives way to it: next to a crossing on foot often lies one for bicycles.
     found.sort(key=lambda item: ({'seen': 0, None: 1, 'bare': 2}[item[2]], -item[5]))
     result, taken = {}, []
     for index, s, what, lines, thick, _ in found:
@@ -220,7 +220,7 @@ def read(net):
             continue
         middle, way = np.mean(lines, axis=(0, 1)), lines[0][1] - lines[0][0]
         half = math.dist(np.mean(lines[0], axis=0), np.mean(lines[1], axis=0)) / 2
-        if any(math.dist(middle, at) < max(half, reach) + (1.0 if what == 'seen' else 3.5) and abs(way @ run) > 0.8 * np.hypot(*way) * np.hypot(*run) for at, run, reach in taken):
+        if any(math.dist(middle, at) < max(half, reach) + (1.0 if what == 'seen' else 8.0) and abs(way @ run) > 0.8 * np.hypot(*way) * np.hypot(*run) for at, run, reach in taken):
             result[key] = what if what == 'bare' else 'seen', [], []
             continue
         if what != 'bare':

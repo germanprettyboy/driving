@@ -43,7 +43,7 @@ SURFACES = ['grass', 'meadow', 'wheat', 'field', 'greens', 'gravel', 'dirt', 'sa
             'shallows', 'cycle', 'pitch', 'forest', 'track', 'court', 'deck', 'foam']
 STYLES = ['centre', 'centre_solid', 'lane', 'lane_solid', 'edge', 'motorway_lane', 'motorway_edge', 'stop', 'yield', 'furt', 'zebra', 'bay', 'chalk', 'rail', 'tram',
           'fence', 'wall', 'hedge', 'guard', 'parapet', 'tunnel_wall', 'portal', 'rail_fence', 'rural_edge', 'rural_centre', 'cycle_line', 'block_line',
-          'motorway_left', 'rural_lane', 'cycle_solid', 'rail_metre', 'tram_metre', 'wire', 'kerb', 'noise_wall', 'span', 'beam', 'cable', 'furrow', 'panels', 'truss', 'brace', 'vines', 'warn', 'rural_warn', 'guide', 'bar', 'motorway_block', 'junction_line',
+          'motorway_left', 'rural_lane', 'cycle_solid', 'rail_metre', 'tram_metre', 'wire', 'kerb', 'noise_wall', 'span', 'beam', 'cable', 'furrow', 'panels', 'truss', 'brace', 'vines', 'warn', 'rural_warn', 'guide', 'bar', 'motorway_block', 'junction_line', 'cycle_furt',
           *hedges.STYLES]
 ARROWS = ['straight', 'left', 'right', 'straight_left', 'straight_right', 'left_right', 'merge_left', 'merge_right']
 ARROWS += [name + '_long' for name in ARROWS]
@@ -274,6 +274,12 @@ def load():
     G['points'] = {name: np.array(list_) for name, list_ in G['points'].items() if len(list_)}
     with open(os.path.join(CACHE, 'markings.pickle'), 'rb') as file:
         marks = pickle.load(file)
+    with open(os.path.join(CACHE, 'junctions.pickle'), 'rb') as file:
+        marks.update(pickle.load(file))
+    G['free_ground'], G['free_ground_tree'] = marks['zones'], STRtree(marks['zones'])
+    G['waits'] = marks['stops']
+    for (index, end), away in marks['stops'].items():
+        network['edges'][index]['stop'][end] = away
     with open(os.path.join(CACHE, 'boats.pickle'), 'rb') as file:
         afloat = pickle.load(file)
     G['boats'], G['jetties'] = afloat['boats'], afloat['jetties']
