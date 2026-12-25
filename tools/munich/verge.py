@@ -140,8 +140,8 @@ def along(s, borders, length):
 
 
 def follow(edges, places, chosen, shift_of):
-    """Lays country roads where their asphalt is. Whatever is connected to them comes along. Gives every road whose width was seen its `asphalt`: how far it reaches to the left and to the
-    right of the line."""
+    """Lays country roads where their asphalt is, unless their paint was seen (lanes.py). Whatever is connected to them comes along. Gives every road whose width was seen its `asphalt`: how far it reaches to the
+    left and to the right of the line."""
     started = time.time()
     seen = measure(edges, chosen, shift_of)
     ways, moved, total = {}, np.zeros((len(places), 2)), np.zeros(len(places))
@@ -165,14 +165,12 @@ def follow(edges, places, chosen, shift_of):
             continue
         lanes = shift_of(edge) + edge.get('nudge', 0)
         if edge.get('read'):
-            # The paint tells better where the lanes are, but not how the road bends in between.
+            # The paint tells better where the road lies, the asphalt only how far it reaches to both sides.
             aside = float(np.median(middle[known])) - lanes
-            if abs(aside) > 1.6:
-                continue
-            middle = middle - aside
-            edge['asphalt'] = (lanes + aside - width / 2, lanes + aside + width / 2)
-        else:
-            edge['asphalt'] = (lanes - width / 2, lanes + width / 2)
+            if abs(aside) <= 1.6:
+                edge['asphalt'] = (lanes + aside - width / 2, lanes + aside + width / 2)
+            continue
+        edge['asphalt'] = (lanes - width / 2, lanes + width / 2)
         away = np.interp(at, at[known], middle[known] - lanes)
         away = ndimage.gaussian_filter1d(away, 1.2, mode='nearest')
         if np.abs(away).max() > 6:
@@ -185,7 +183,10 @@ def follow(edges, places, chosen, shift_of):
             if sure:
                 moved[key] += normal * shift * weight
                 total[key] += weight
-    moved /= np.maximum(total, 1e-9)[:, None]
+    # Where a road ends whose paint was seen, nothing moves.
+    fixed = [edge[end] for edge in edges if edge.get('read') for end in ('a', 'b')]
+    total[fixed] = 0
+    moved = np.where(total[:, None] > 0, moved / np.maximum(total, 1e-9)[:, None], 0)
     gone = []
     for number, edge in enumerate(edges):
         first, last = moved[edge['a']], moved[edge['b']]

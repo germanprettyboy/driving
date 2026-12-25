@@ -20,7 +20,7 @@ import city
 import curves
 import gutter
 import kerb
-import paint
+import lanes
 import verge
 from area import BOTTOM, CACHE, CITY, LEFT, RIGHT, TOP
 
@@ -528,7 +528,7 @@ def typical(values, least):
 def fit(edges, places):
     """Gives every street its true width: what the photo and the terrain show, what the map says, or what the register leaves room for. The line moves to the middle of the asphalt. Returns
     the streets, cut where their width changes, and parking bays beyond their kerbs."""
-    paint.measure(edges, places, shift_of)
+    lanes.measure(edges, places, shift_of)
     verge.follow(edges, places, [k for k, edge in enumerate(edges) if (1 <= edge['rank'] <= 7 and not edge['town'] or edge['rank'] == 8 and edge.get('read'))
                                  and edge['level'] == 0 and not edge['tunnel'] and not edge['round'] and edge['line'].length > 25], shift_of)
     with open(os.path.join(CACHE, 'houses.pickle'), 'rb') as file:
