@@ -16,7 +16,7 @@ import type { World } from '../sim/world.ts';
 import { beaconSide, blinks } from './actors.ts';
 import { Beam } from './beam.ts';
 import { BEAM_WIDE, drawLights, type LightArt } from './light-art.ts';
-import type { LightsLayer } from './lights-layer.ts';
+import type { LitSigns } from './lights-layer.ts';
 
 /** Colours of light. */
 const HEADLIGHT = 0xfff0d2;
@@ -160,7 +160,7 @@ export class NightLights {
     this.own = map.city ? null : lightsOfMap(map, catalog, this.kinds);
   }
 
-  update(world: World, sky: Sky, inside: boolean, signals: LightsLayer | null, blend: number, dt: number, minX: number, minY: number, maxX: number, maxY: number): void {
+  update(world: World, sky: Sky, inside: boolean, signals: readonly (LitSigns | null)[], blend: number, dt: number, minX: number, minY: number, maxX: number, maxY: number): void {
     const dark = inside ? 1 : sky.dark;
     const isOn = dark > 0 || sky.rain > 0 || sky.mist > 0;
     this.fixed.visible = isOn;
@@ -174,7 +174,7 @@ export class NightLights {
       if (!inside) this.things(world, dark, isNear);
       for (const vehicle of world.vehicles) if (isNear(vehicle.body.x, vehicle.body.y, vehicle === world.player ? Infinity : OTHERS_REACH)) this.vehicle(world, vehicle, sky, inside, glow, blend);
       for (const one of world.onRails) this.rails(world, one, inside, glow, blend, isNear);
-      signals?.eachLit((x, y, light) => this.pool.add(this.art.spot, x, y, 78, SIGNALS[light], 0.85 * glow));
+      for (const signs of signals) signs?.eachLit((x, y, light) => this.pool.add(this.art.spot, x, y, 78, SIGNALS[light], 0.85 * glow));
       this.helicopter(world, dark, blend);
       this.flash(world, dt, glow);
     }

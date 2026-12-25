@@ -21,6 +21,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 from shapely import STRtree
 
+import gates
 import tracks as rails
 from area import BOTTOM, CACHE, CITY, EAST, LAT, LEFT, LON, NORTH, OUT, RIGHT, ROOT, TOP
 from timetable import DAY, SOURCE, WEEKDAY
@@ -645,7 +646,8 @@ def chained(net, plans):
 
 def main():
     with open(os.path.join(CACHE, 'network.pickle'), 'rb') as file:
-        above = pickle.load(file)['rails']
+        network = pickle.load(file)
+    above = network['rails']
     with open(os.path.join(CACHE, 'osm.pickle'), 'rb') as file:
         base = pickle.load(file)
     with open(os.path.join(ROOT, 'data', 'trains.json')) as file:
@@ -707,7 +709,7 @@ def main():
         c = c[np.concatenate(([True], (np.diff(c, axis=0) != 0).any(axis=1)))]
         found.append([level, *c[0].tolist(), *np.diff(c, axis=0).ravel().tolist()])
     data = dict(kinds=vehicles, tracks=found, ways=[dict(line=line, runs=[dict(path=list(path), stops=list(places)) for path, places in runs], ends=[a, b]) for line, runs, a, b in patterns], profiles=[list(p) for p in profiles],
-                trips=[v for plan in rows for v in (*plan['row'][:3], vehicles.index(plan['vehicle']), -1 if plan['next'] == -1 else number[id(plan['next'])])])
+                trips=[v for plan in rows for v in (*plan['row'][:3], vehicles.index(plan['vehicle']), -1 if plan['next'] == -1 else number[id(plan['next'])])], gates=gates.find(base, network))
     file = os.path.join(OUT, 'trains.json')
     with open(file, 'w') as out:
         json.dump(data, out, separators=(',', ':'))

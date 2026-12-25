@@ -37,6 +37,11 @@ function paint(light: Light): Texture {
   return pixelTexture({ width: WIDTH, height: HEIGHT, rgba });
 }
 
+/** Whoever knows where signals shine in which colour. */
+export interface LitSigns {
+  eachLit(visit: (x: number, y: number, light: Light) => void): void;
+}
+
 interface Lamp {
   way: CityWay;
   end: 0 | 1;
@@ -46,7 +51,7 @@ interface Lamp {
 }
 
 /** The lamps at the junctions around the player. They show what traffic obeys. */
-export class LightsLayer {
+export class LightsLayer implements LitSigns {
   readonly root = new Container();
   private readonly ways: CityWays;
   private readonly pictures: Record<Light, Texture> = { red: paint('red'), amber: paint('amber'), green: paint('green'), yellow: paint('yellow') };

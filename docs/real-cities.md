@@ -72,8 +72,9 @@ the height model shows cuttings and bridge ramps as cliffs. In the far south-wes
 
 ## Trams, trains and buses
 
-The timetable is that of Tuesday, 12 January 2027. Each trip is laid onto the tracks or streets that lead past its stops, and as many vehicles as needed serve one trip after another. Trains run as numbers through the whole city and become real within 400 m of the
-player. They keep off each other at platforms, close level crossings, whistle and brake.
+The timetable is that of Tuesday, 12 January 2027. Each trip is laid onto the tracks or streets that lead past its stops, and as many vehicles as needed serve one trip after another. Trains run as numbers through the whole city and become real within 390 m of the
+player. They keep off each other at platforms and whistle for whoever stands on the rails. Level crossings have gates, half gates or only lights, as the map knows them. It does not say where the posts stand; that follows
+from the rails and the street and was compared with photos (`gates.py`). They close about 19 seconds before a train and 15 seconds before a tram gets there.
 
 - **Known:** lines, stops, times, tracks, streets, lengths, widths, weights and doors of the vehicles.
 - **Likely, not known:** which platform a train uses if the timetable does not say so, which tram, train or bus serves which trip, and which type runs on which line. Shares follow the size of the fleets and what is said about the lines

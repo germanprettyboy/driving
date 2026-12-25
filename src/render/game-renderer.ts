@@ -8,6 +8,7 @@ import { Actors } from './actors.ts';
 import type { CityLink } from '../city/link.ts';
 import { Camera, type Focus } from './camera.ts';
 import { CityScenery } from './city-scenery.ts';
+import { GatesLayer } from './gates-layer.ts';
 import { LightsLayer } from './lights-layer.ts';
 import { Effects } from './effects.ts';
 import { HurtLayer } from './hurt-layer.ts';
@@ -49,6 +50,7 @@ export class GameRenderer {
   private scenery: Scenery | null = null;
   city: CityScenery | null = null;
   private lights: LightsLayer | null = null;
+  private gates: GatesLayer | null = null;
   private actors: Actors | null = null;
   private effects: Effects | null = null;
   private gear: PoliceGear | null = null;
@@ -100,6 +102,7 @@ export class GameRenderer {
     this.gear = new PoliceGear(this.stage.actors.world, this.stage.sky.world, sprites);
     this.actors = new Actors(this.stage.actors.world, world, sprites, this.city?.decks);
     if (link) this.lights = new LightsLayer(this.stage.actors.world, link.city.ways);
+    if (world.gates) this.gates = new GatesLayer(this.stage.actors.world, world.gates);
     // After the actors, so that smoke and sparks cover the cars.
     this.effects = new Effects(this.stage.ground.world, this.stage.actors.world, sprites);
     this.night = new NightLights(this.stage.light.world, world, catalog);
@@ -141,11 +144,12 @@ export class GameRenderer {
     this.scenery?.cull(...area);
     this.actors?.update(world, blend, dt, ...area);
     this.lights?.update(this.city?.inside === true, ...area);
+    this.gates?.update(this.city?.inside === true, ...area);
     this.gear?.update(world, blend);
     if (camera.lively) this.time = (this.time + dt) % 36000;
     const inside = this.city?.inside === true;
     const sky = inside ? TUNNEL : day.sky;
-    this.night?.update(world, sky, inside, this.lights, blend, dt, ...area);
+    this.night?.update(world, sky, inside, [this.lights, this.gates], blend, dt, ...area);
     const speed = Math.hypot(focus.vx, focus.vy);
     const angle = speed > 30 ? Math.atan2(focus.vy, focus.vx) : world.player.body.angle;
     const ahead = this.city && !inside ? { x: Math.cos(angle), y: Math.sin(angle), more: Math.min(speed * SEEN_AHEAD, FARTHEST_AHEAD) } : null;

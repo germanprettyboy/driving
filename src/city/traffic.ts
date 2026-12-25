@@ -103,7 +103,7 @@ export class Traffic {
     }
     // Trains that are too far away to be real close the level crossings already.
     const { trams, trains } = this.world;
-    const outlooks = this.outlooks = [...(trams?.trams ?? []), ...(trains?.known ?? [])].flatMap((one) => one.outlook() ?? []);
+    this.outlooks = [...(trams?.trams ?? []), ...(trains?.known ?? [])].flatMap((one) => one.outlook() ?? []);
     for (const motorist of this.motorists) {
       if (!motorist.gone && motorist.shock === 0) {
         this.follow(motorist);
@@ -111,7 +111,7 @@ export class Traffic {
           this.look(motorist);
           this.zip(motorist);
         }
-        if ((this.step + motorist.turn) % 3 === 0) motorist.rail = waitForTram(motorist, outlooks);
+        if ((this.step + motorist.turn) % 3 === 0) motorist.rail = this.railLine(motorist);
       }
       this.controls.set(motorist.vehicle, motorist.drive(dt));
     }
@@ -149,6 +149,12 @@ export class Traffic {
       const { damage } = motorist.vehicle;
       if (damage.wear.power < 0.25 || damage.flats.includes(1)) motorist.gone = true;
     }
+  }
+
+  /** Where to wait for something on rails: in front of its way, or in front of a gate. */
+  private railLine(motorist: Motorist): number | null {
+    const [way, gate] = [waitForTram(motorist, this.outlooks), this.world.gates?.holds(motorist) ?? null];
+    return way === null || gate === null ? way ?? gate : Math.min(way, gate);
   }
 
   private honk(motorist: Motorist): void {
@@ -227,7 +233,7 @@ export class Traffic {
     if (vehicle.trailer) this.byBody.set(vehicle.trailer, motorist);
     this.follow(motorist);
     this.look(motorist);
-    motorist.rail = waitForTram(motorist, this.outlooks);
+    motorist.rail = this.railLine(motorist);
     // Nobody turns up at full speed behind a queue.
     const room = Math.min(motorist.leader ? motorist.leader.gap - 4 : Infinity, motorist.held ? motorist.to(motorist.held.line) - 1 : Infinity, motorist.rail !== null ? motorist.to(motorist.rail) - 1 : Infinity);
     motorist.slowTo(Math.sqrt(4 * Math.max(room, 0)) + (motorist.leader?.speed ?? 0));

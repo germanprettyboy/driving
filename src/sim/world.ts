@@ -13,6 +13,7 @@ import type { VehicleSpec } from '../physics/vehicle-spec.ts';
 import { createVehicle, driveVehicle, NO_INPUT, settleVehicle, type DriveInput, type Ground, type Vehicle } from '../physics/vehicle.ts';
 import { Traffic } from '../city/traffic.ts';
 import type { OnRails } from '../city/on-rails.ts';
+import { Gates } from '../city/gates.ts';
 import { Trains } from '../city/trains.ts';
 import { Trams } from '../city/trams.ts';
 import { Driver } from './driver.ts';
@@ -114,6 +115,7 @@ export class World {
   readonly traffic: Traffic | null = null;
   readonly trams: Trams | null = null;
   readonly trains: Trains | null = null;
+  readonly gates: Gates | null = null;
   /** Goes up whenever a vehicle or a loose thing appears or disappears. */
   fleetVersion = 0;
   readonly random: Rng;
@@ -152,7 +154,10 @@ export class World {
     if (map.city) {
       this.traffic = new Traffic(this, map.city, seed * 5);
       if (map.city.timetable) this.trams = new Trams(this, map.city, map.city.timetable, seed * 11);
-      if (map.city.trains) this.trains = new Trains(this, map.city, map.city.trains, seed * 13);
+      if (map.city.trains) {
+        this.trains = new Trains(this, map.city, map.city.trains, seed * 13);
+        this.gates = new Gates(this, map.city.trains.gates);
+      }
     }
   }
 
@@ -270,6 +275,7 @@ export class World {
     this.driver.update(dt);
     this.map.city?.update(this);
     this.police?.update(dt);
+    this.gates?.update(dt);
     this.traffic?.update(dt);
     this.trams?.update(dt);
     this.trains?.update(dt);

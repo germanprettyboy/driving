@@ -128,12 +128,12 @@ export class Tram implements OnRails {
     return this.heart.y;
   }
 
-  /** What drivers around have to know about it. */
-  outlook(): Outlook | null {
+  /** What drivers around have to know about it, so many seconds and metres ahead. */
+  outlook(foresight = FORESIGHT, farthest = FARTHEST): Outlook | null {
     const { line, s, speed, kind: { length, width, top } } = this;
     const pause = Math.max(this.pause, 0);
-    const left = Math.max(FORESIGHT - pause, 0);
-    let reach = Math.min(speed * left + (PULL * left * left) / 2, FARTHEST, Math.max(top * left, 0));
+    const left = Math.max(foresight - pause, 0);
+    let reach = Math.min(speed * left + (PULL * left * left) / 2, farthest, Math.max(top * left, 0));
     // One that is held up does not get further than whatever is in front of it.
     const room = Math.min(this.room, this.hold);
     if (speed < 0.5 && room < 12) reach = Math.min(reach, Math.max(room, 0) + 1);

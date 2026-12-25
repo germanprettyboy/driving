@@ -1,5 +1,6 @@
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { Point } from '../physics/polygon.ts';
+import type { GateData } from './gates.ts';
 import type { TrainKind } from './train-kinds.ts';
 
 /** public/<city>/trains.json, made by tools/munich/trains.py: every train of a working day on its real tracks, in px from the north-west corner and seconds. */
@@ -17,6 +18,8 @@ export interface TrainsData {
   profiles: number[][];
   /** Way, profile, second of the day at the first departure, kind and the trip that the same train makes afterwards (-1 for none), in the order of their start. */
   trips: number[];
+  /** Level crossings that have gates or lights. */
+  gates?: GateData[];
 }
 
 const FIELDS = 5;
@@ -124,6 +127,7 @@ export interface Trip {
 
 /** The timetable of all trains of a city. */
 export class TrainPlan {
+  readonly gates: readonly GateData[];
   private readonly data: TrainsData;
   private readonly kinds: readonly TrainKind[];
   private readonly tracks: readonly { level: number; points: Point[] }[];
@@ -136,6 +140,7 @@ export class TrainPlan {
 
   constructor(data: TrainsData, kinds: ReadonlyMap<string, TrainKind>) {
     this.data = data;
+    this.gates = data.gates ?? [];
     this.kinds = data.kinds.map((name) => {
       const kind = kinds.get(name);
       if (!kind) throw new Error(`data/trains.json has no train called ${name}`);
