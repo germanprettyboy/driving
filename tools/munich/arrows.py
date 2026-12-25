@@ -9,6 +9,7 @@ there: the first tip 5 m in front of the line, then a row every 20 m."""
 import json
 import math
 import os
+import pickle
 import subprocess
 from collections import defaultdict
 from multiprocessing import Pool
@@ -25,6 +26,7 @@ import kerb
 import reader
 import sharp
 import survey
+from area import CACHE
 from sharp import AROUND, CELL, FINE
 
 
@@ -243,7 +245,7 @@ def settled(edge, marks, steps, profile):
         # The mean light of a line does not tell an edge line from a broken one, lanes.py does.
         moved = np.maximum(np.abs(mids - back * widths - mid + back * lane), np.abs(mids + fore * widths - mid - fore * lane))
         far = moved > (LESS if edge['rank'] >= 7 else LITTLE)
-        value[far & (lying < lying[~far].max() + PROOF)] -= 1000
+        value[far & (lying < (0 if far.all() else lying[~far].max()) + PROOF)] -= 1000
     i, j = np.unravel_index(value.argmax(), value.shape)
     here = value[np.abs(SEARCH).argmin(), np.abs(WIDTHS - lane).argmin()]
     others = np.abs(SEARCH - SEARCH[i]) > 0.8
@@ -388,6 +390,20 @@ def search(edges, chosen):
     jobs = [jobs[k] for k in sorted(range(len(jobs)), key=lambda k: (where[k][0] // CELL, where[k][1] // CELL))]
     with Pool(4) as pool:
         return {number: seen for number, seen in pool.imap_unordered(look, jobs, chunksize=24) if seen is not None}
+
+
+def on_the_ground(edges, seen):
+    """Arrows as places, whatever street they were found on: rows of x, y, the way they point, their kind, how well they fit, and the level."""
+    result = []
+    for number, (marks, _, _) in seen.items():
+        line, level = edges[number]['line'], edges[number]['level']
+        for way, foot, aside, size, mask, fit, _, _ in marks:
+            if mask and fit >= 0.72:
+                s = foot + size / 2 if way == 0 else line.length - foot - size / 2
+                points, normals = kerb.frame(line, np.array([min(max(s, 0), line.length)]))
+                (x, y), (nx, ny), sign = points[0] + normals[0] * aside, normals[0], 1 if way == 0 else -1
+                result.append((x, y, sign * ny, -sign * nx, mask, fit, level))
+    return np.array(result, dtype=float).reshape(-1, 7)
 
 
 def settle(edges, seen):
@@ -666,3 +682,17 @@ def exits(edges, nodes, last, end, votes):
             mask = RIGHT if spare > (LEFT in turns) or not mask else mask | RIGHT
         votes[lane][mask or AHEAD] += 0.12
     return spare
+
+
+def main():
+    """Looks for the arrows of a finished network and writes <cache>/arrows.pickle: the next run of network.py lays the lanes below them."""
+    with open(os.path.join(CACHE, 'network.pickle'), 'rb') as file:
+        edges = pickle.load(file)['edges']
+    found = on_the_ground(edges, search(edges, [index for index, edge in enumerate(edges) if matters(edge) and edge['line'].length > 3]))
+    with open(os.path.join(CACHE, 'arrows.pickle'), 'wb') as file:
+        pickle.dump(found, file)
+    print(len(found), 'arrows')
+
+
+if __name__ == '__main__':
+    main()

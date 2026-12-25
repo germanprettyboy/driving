@@ -17,15 +17,74 @@ export interface Count {
   streets: number;
   tracks: Map<number, number>;
   kinds: Set<number>;
+  /** Places between two lanes that lead the same way, those where a line is painted, and those where it runs askew to the street. */
+  between: { places: number; painted: number; askew: number };
 }
 
-export const nothing = (): Count => ({ houses: 0, dormers: 0, faces: 0, trees: 0, props: 0, hedges: 0, lanes: new Map(), streets: 0, tracks: new Map(), kinds: new Set() });
+export const nothing = (): Count => ({ houses: 0, dormers: 0, faces: 0, trees: 0, props: 0, hedges: 0, lanes: new Map(), streets: 0, tracks: new Map(), kinds: new Set(), between: { places: 0, painted: 0, askew: 0 } });
 
 const lengthOf = (points: ArrayLike<number>): number => {
   let sum = 0;
   for (let i = 2; i < points.length; i += 2) sum += Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]);
   return sum / M;
 };
+
+/** Lines that may lie between two lanes. */
+const BETWEEN = new Set(['lane', 'rural_lane', 'motorway_lane', 'warn', 'rural_warn', 'motorway_block', 'block_line', 'junction_line', 'lane_solid', 'motorway_edge', 'centre_solid', 'edge', 'cycle_line', 'cycle_solid']);
+
+/** Follows the lines between lanes, 10 m by 10 m: they run through from junction to junction, along with the street. */
+export function followLines(tile: Tile, { tile: size }: CityIndex, { between }: Count): void {
+  const cell = 5 * M;
+  const pieces = new Map<number, [number, number, number, number][]>();
+  const keyOf = (x: number, y: number): number => Math.floor(y / cell) * 4096 + Math.floor(x / cell);
+  for (const { style, points } of tile.strokes) {
+    if (!BETWEEN.has(style)) continue;
+    for (let i = 2; i < points.length; i += 2) {
+      const piece: [number, number, number, number] = [points[i - 2], points[i - 1], points[i], points[i + 1]];
+      const steps = Math.max(Math.ceil(Math.hypot(piece[2] - piece[0], piece[3] - piece[1]) / cell), 1);
+      const keys = new Set<number>();
+      for (let k = 0; k <= steps; k++) keys.add(keyOf(piece[0] + (piece[2] - piece[0]) * (k / steps), piece[1] + (piece[3] - piece[1]) * (k / steps)));
+      for (const key of keys) pieces.set(key, [...(pieces.get(key) ?? []), piece]);
+    }
+  }
+  const [ox, oy] = [tile.column * size * M, tile.row * size * M];
+  for (const { points, lanes, laneWidth, middle, level, stop, clear, control, oneway } of tile.edges) {
+    if (level < 0 || Math.max(...lanes) < 2) continue;
+    const length = lengthOf(points.flatMap(({ x, y }) => [x, y])) * M;
+    const from = Math.max(oneway ? clear[0] : stop[0], clear[0]) + 4 * M;
+    const until = length - Math.max(stop[1], clear[1]) - 4 * M;
+    if (control.includes(6) && length < 28 * M) continue;
+    let s = 0;
+    let next = from;
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]];
+      const step = Math.hypot(b.x - a.x, b.y - a.y);
+      const [ux, uy] = [(b.x - a.x) / step, (b.y - a.y) / step];
+      for (; next < Math.min(s + step, until); next += 10 * M) {
+        for (const [way, count] of lanes.entries()) {
+          for (let k = 1; k < count; k++) {
+            const aside = middle + (way === 0 ? k : -k) * laneWidth;
+            const [x, y] = [a.x - ox + ux * (next - s) - uy * aside, a.y - oy + uy * (next - s) + ux * aside];
+            if (x < cell || y < cell || x > size * M - cell || y > size * M - cell) continue;
+            between.places++;
+            let best = 1.3 * M;
+            let turn = 0;
+            for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) for (const [px, py, qx, qy] of pieces.get(keyOf(x + dx * cell, y + dy * cell)) ?? []) {
+              const long = Math.hypot(qx - px, qy - py) || 1;
+              const t = Math.min(Math.max(((x - px) * (qx - px) + (y - py) * (qy - py)) / (long * long), 0), 1);
+              const away = Math.hypot(px + (qx - px) * t - x, py + (qy - py) * t - y);
+              if (away < best) [best, turn] = [away, Math.abs(((qx - px) * uy - (qy - py) * ux) / long)];
+            }
+            if (best === 1.3 * M) continue;
+            between.painted++;
+            if (turn > 0.06) between.askew++;
+          }
+        }
+      }
+      s += step;
+    }
+  }
+}
 
 /** Looks for mistakes in a tile, and counts what it holds. */
 export function check(tile: Tile, { props, arrows }: CityIndex, count: Count): string[] {

@@ -19,10 +19,10 @@ import sharp
 # Metres from sample to sample along and across a road.
 ALONG, ACROSS = 0.25, 0.1
 # Names of patterns with the lengths of their strokes and gaps in metres, as the guidelines want them (RMS) and as the photos of both cities show them: lines between lanes in towns, on country roads and on
-# motorways, warning lines in towns and on country roads, the broad lines beside lanes that turn off, on motorways and elsewhere, the narrow ones in front of junctions, lanes for bicycles that cars may use, and
-# where people or bicycles cross.
+# motorways, warning lines in towns and on country roads, the broad lines beside lanes that turn off, on motorways and elsewhere, the narrow ones in front of junctions, lanes for bicycles that cars may use (four of
+# five have the strokes of the guidelines, some have longer ones), and where people or bicycles cross.
 PATTERNS = {'lane': (3, 6), 'rural_lane': (4, 8), 'motorway_lane': (6, 12), 'warn': (3, 1.5), 'rural_warn': (4, 2), 'motorway_block': (6, 6), 'block_line': (3, 3), 'junction_line': (3, 3), 'cycle_line': (1, 1),
-            'guide': (1.5, 1.5)}
+            'cycle_long': (1.25, 1.25), 'guide': (1.5, 1.5)}
 # What lines between lanes may be on each sort of road, and what speaks against it. Counted on the photos: patterns that are not here are rarer than one in a hundred.
 TOWN = {'lane': 0, 'junction_line': 1, 'warn': 2, 'rural_warn': 3, 'rural_lane': 4}
 COUNTRY = {'rural_lane': 0, 'rural_warn': 1, 'junction_line': 2, 'lane': 2, 'warn': 6}
@@ -138,7 +138,8 @@ def lines(both, least, names, at, reach=24.0, slopes=(0.0,)):
         shine = strokes(bright, dash, gap, GAPS).astype(np.float32) / noise
         half = round(period / ALONG / 2)
         for slope in slopes:
-            whole = added(shine, period, max(2 * round(reach / period) + 1, 5), slope)
+            # Painters are not that exact: after a dozen short strokes they are out of step.
+            whole = added(shine, period, min(max(2 * round(reach / period) + 1, 5), 13), slope)
             for k, middle in enumerate(row):
                 broken[k] = np.maximum(broken[k], whole[max(middle - half, 0):middle + half + 1].max(axis=0))
     block = round(2 / ALONG)
@@ -147,9 +148,10 @@ def lines(both, least, names, at, reach=24.0, slopes=(0.0,)):
     return broken, solid[row]
 
 
-def lying(broken, solid, away, every, stiff=5.0, pull=0.8):
-    """The course of a line through all places where `lines` looked, `every` metres apart: the offset at each of them. It may leave the place that the rules want only for good reasons, and bends hardly."""
-    value = np.maximum(np.clip(broken, 0, None), 0.6 * np.clip(solid, 0, None)) - pull * np.abs(away)
+def lying(broken, solid, away, every, against=0.0, stiff=5.0, pull=0.8):
+    """The course of a line through all places where `lines` looked, `every` metres apart: the offset at each of them. It may leave the place that the rules want only for good reasons, and bends hardly. `against`
+    is what else speaks against an offset."""
+    value = np.maximum(np.clip(broken, 0, None), 0.6 * np.clip(solid, 0, None)) - pull * np.abs(away) - against
     cost = stiff * np.abs(away[:, None] - away[None]) * 10 / every
     best, back = [value[0]], []
     for row in value[1:]:

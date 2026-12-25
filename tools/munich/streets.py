@@ -428,7 +428,7 @@ def markings(pack, G, noise, ARROWS):
         end = length if free[1] else length - (edge['stop'][1] if waits[1] else edge['clear'][1] + 0.8)
         first = edge['stop'][0] if waits[0] else start
         # What the photo shows, lies where it was seen.
-        for low, high, style, places, offsets, begin in [span for spans in known.values() for span in spans if span[2] not in (None, 'seen')] + [(low, high, style, *rest) for style, low, high, *rest in beyond]:
+        for low, high, style, places, offsets, begin in [span for spans in known.values() for span in spans if span[2] not in (None, 'seen', 'course')] + [(low, high, style, *rest) for style, low, high, *rest in beyond]:
             drawn = beside(line, Course(places, offsets), max(begin, 0.0), high)
             if drawn is not None:
                 pack.stroke(style, shapely.simplify(drawn, 0.03), level)
@@ -457,14 +457,21 @@ def markings(pack, G, noise, ARROWS):
                         pieces.append((solid, first, first + long_))
                         a = first + long_
                     pieces.append((name, a, b))
+                spans = known.get(number, [])
                 course = matched(G, index, name, what, offset)
+                on = [span for span in spans if span[2] in ('course', 'seen')]
+                if on and what in ('left', 'right', 'cycle'):
+                    course = Course(on[0][3], on[0][4])
                 if what == 'cycle':
                     if level > 0:
                         painted(pack, G, edge, offset, course, start, end)
                     riders(pack, edge, offset, start, end, real, ARROWS.index('bicycle'))
-                spans = known.get(number, [])
-                course = led(spans, course)
-                for style, low, high in without(pieces, spans):
+                if on and what in ('left', 'right'):
+                    # The photo says where it lies, but no line runs across the mouth of a big street.
+                    pieces = [(name, low, high) for low, high, style, *_ in on if style == 'course']
+                else:
+                    pieces, course = without(pieces, spans), led(spans, course)
+                for style, low, high in pieces:
                     drawn = beside(line, course, low, high)
                     if drawn is None:
                         continue

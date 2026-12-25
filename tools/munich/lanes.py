@@ -2,7 +2,7 @@
 
 strokes.py found the strokes. Here every road is cut into windows of two periods of a lane line. For each window and each distance from the mapped line one number says which share of the window has paint
 there: nearly all of it for a solid line, a third for a broken one. A second one says how much speaks for a broken line by its rhythm (comb.py): old paint that no eye can see still has one, while arrows, which also
-fill a third of a window, have none. The lanes go where solid lines lie at their edges and broken ones between them, as the rules want it (RMS), and where that changes least from window to window. So a crash
+fill a third of a window, have none. Arrows lie in the middle of lanes (arrows.py). The lanes go where solid lines lie at their edges and broken ones between them, as the rules want it (RMS), and where that changes least from window to window. So a crash
 barrier is not taken for the line at the edge, nor that line for the one between two lanes, even where one of them is worn off, yellow or hidden."""
 import math
 import os
@@ -47,7 +47,7 @@ W = {}
 
 def matters(edge):
     lanes = edge['fore'] + edge['back']
-    return edge['rank'] >= (3 if lanes > 2 else 5) and edge['level'] >= 0 and not edge['tunnel'] and not edge['round'] and (edge['rank'] >= 7 or not edge['town'] or lanes > 1)
+    return edge['rank'] >= (3 if max(edge['fore'], edge['back']) > 1 else 5) and edge['level'] >= 0 and not edge['tunnel'] and not edge['round'] and (edge['rank'] >= 7 or not edge['town'] or lanes > 1)
 
 
 def search_of(edge):
@@ -159,8 +159,26 @@ def denied(number, edge, at, offsets):
     return result
 
 
-def wishes(edge, offsets, cover, seen, beat, count=None, no=None):
-    """How well the paint of every window fits, for each shift of the lanes and each width: windows x shifts x widths, at best 1 for a window that is wholly open to view. `beat` is what `rhythm` found."""
+# So many metres beside the middle of a lane an arrow says neither yes nor no.
+BESIDE_MIDDLE = 0.5
+
+
+def pointing(edge, at):
+    """The arrows painted on a road: [(window, offset, whether it points along the line, how sure it is)]."""
+    arrows = W['arrows']
+    if arrows is None or not len(arrows):
+        return []
+    near = arrows[W['arrow_tree'].query(edge['line'], predicate='dwithin', distance=(edge['fore'] + edge['back']) * 2.0 + search_of(edge) + abs(edge['shift']))]
+    s = shapely.line_locate_point(edge['line'], shapely.points(near[:, :2]))
+    foot, normal = kerb.frame(edge['line'], s)
+    offset, along = ((near[:, :2] - foot) * normal).sum(axis=1), near[:, 2] * normal[:, 1] - near[:, 3] * normal[:, 0]
+    good = (s > 0.3) & (s < edge['line'].length - 0.3) & (np.abs(along) > 0.95) & ((near[:, 6] > 0) == (edge['level'] > 0))
+    return [(int(np.abs(at - s[k]).argmin()), offset[k], along[k] > 0, min((near[k, 5] - 0.7) / 0.12, 1.0)) for k in np.flatnonzero(good)]
+
+
+def wishes(edge, offsets, cover, seen, beat, count=None, no=None, arrows=()):
+    """How well the paint of every window fits, for each shift of the lanes and each width: windows x shifts x widths, at best 1 for a window that is wholly open to view, and 1 more if arrows lie in the middle of
+    its lanes. `beat` is what `rhythm` found."""
     count, back = count or edge['fore'] + edge['back'], edge['back']
     search = search_of(edge)
     shifts = np.arange(-round(search / FINE), round(search / FINE) + 1) * FINE
@@ -201,7 +219,16 @@ def wishes(edge, offsets, cover, seen, beat, count=None, no=None):
             score -= no[:, middle]
     score /= max(most, 1)
     score -= (0.04 * np.abs(shifts)[:, None] + (0.12 if ramp else 0.3) * np.abs(widths - edge['lane'])[None])[None]
-    return shifts, widths, score * seen[:, None, None]
+    score *= seen[:, None, None]
+    votes = defaultdict(list)
+    for window, offset, along, sure in arrows:
+        lanes = count - back if along else back
+        if lanes:
+            place = (offset - left - back * widths[None]) * (1 if along else -1) / widths[None] - 0.5
+            votes[window].append(sure * (1 - np.minimum((np.abs(place - np.clip(np.round(place), 0, lanes - 1)) * widths[None] / BESIDE_MIDDLE) ** 2, 2)))
+    for window, own in votes.items():
+        score[window] += np.mean(own, axis=0)
+    return shifts, widths, score
 
 
 def spread(value, cost, axis):
@@ -256,7 +283,7 @@ def follow(run):
     for (number, turned), (at, offsets, cover), beat in zip(run, painted, beats):
         edge = W['edges'][number]
         seen = open_to_view(edge, at)
-        shifts, widths, score = wishes(edge, offsets, cover, seen, beat, no=denied(number, edge, at, offsets) if number in W['bands'] else None)
+        shifts, widths, score = wishes(edge, offsets, cover, seen, beat, no=denied(number, edge, at, offsets) if number in W['bands'] else None, arrows=pointing(edge, at))
         scores.append(score[::-1, ::-1] if turned else score)
         marks.append((number, turned, at, seen))
     whole = np.concatenate(scores)
@@ -372,7 +399,14 @@ def ready(edges, found, photo):
     # A line without gaps is a single stroke that may be longer than the road that it lies on.
     parts = marking.short(parts[parts[:, 4] > 0.06])
     decks = [edge['line'].buffer((edge['fore'] + edge['back']) * edge['lane'] / 2 + edge['shoulder'] + 2, cap_style='flat') for edge in edges if edge['level'] > 0]
-    W.update(edges=edges, bands={}, strokes=parts, tree=STRtree(shapely.linestrings(parts[:, :4].reshape(-1, 2, 2).astype(float))), photo=photo, decks=STRtree(decks) if decks else None)
+    W.update(edges=edges, bands={}, strokes=parts, tree=STRtree(shapely.linestrings(parts[:, :4].reshape(-1, 2, 2).astype(float))), photo=photo, decks=STRtree(decks) if decks else None, arrows=None)
+    file = os.path.join(CACHE, 'arrows.pickle')
+    if os.path.exists(file):
+        with open(file, 'rb') as source:
+            W['arrows'] = pickle.load(source)
+        W['arrow_tree'] = STRtree(shapely.points(W['arrows'][:, :2]))
+    else:
+        print('nobody has looked for arrows yet: arrows.py', flush=True)
 
 
 def moved(edges, places, found):
