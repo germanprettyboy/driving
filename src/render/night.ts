@@ -320,9 +320,13 @@ export class NightLights {
     });
     // Two beams of others are hard to tell apart, so one has to do.
     if (!isPlayer && works.includes(true)) this.cone('other').shine(...at(halfLength - 3, 0), angle, reach, power * (works.includes(false) ? 0.6 : 1), shapes);
+    const { trailer } = vehicle;
+    const end = trailer && { ...between(trailer, blend), half: trailer.halfLength };
+    if (spec.lit) for (const part of [body, trailer]) if (part) this.glowOf(part, blend, glow);
     for (const side of [-1, 1]) {
       if (depthOf(damage, side < 0 ? 'rear_left' : 'rear_right') > BROKEN) continue;
-      const [tx, ty] = at(-halfLength + 1, side * halfWidth * 0.68);
+      const aside = side * halfWidth * 0.68;
+      const [tx, ty] = end ? [end.x - Math.cos(end.angle) * end.half - Math.sin(end.angle) * aside, end.y - Math.sin(end.angle) * end.half + Math.cos(end.angle) * aside] : at(-halfLength + 1, aside);
       this.pool.add(spot, tx, ty, vehicle.braking ? 105 : 48, TAIL, (vehicle.braking ? 1 : 0.62) * glow);
     }
     if (vehicle.gear < 0) this.pool.add(spot, ...at(-halfLength - 26, 0), 90, HEADLIGHT, 0.7 * glow);
@@ -339,9 +343,7 @@ export class NightLights {
     bodies.forEach((body, i) => {
       if (!isNear(body.x, body.y, OTHERS_REACH) || shown?.[i].length === 0 || (world.map.city?.ground.isInTube(body) ?? false) !== inside) return;
       const { x, y, angle } = between(body, blend);
-      const view = this.pool.add(this.art.spot, x, y, 1, TRAM, 0.75 * glow);
-      view.scale.set((body.halfLength * 2.7) / view.texture.width, (body.halfWidth * 2 + 130) / view.texture.height);
-      view.rotation = angle;
+      this.glowOf(body, blend, glow);
       const heading = turned ? angle + Math.PI : angle;
       const [cos, sin] = [Math.cos(heading), Math.sin(heading)];
       if (i === last) {
@@ -351,6 +353,14 @@ export class NightLights {
       const [lx, ly] = [x + cos * (body.halfLength - 3), y + sin * (body.halfLength - 3)];
       this.cone('other').shine(lx, ly, heading, OTHERS_REACH, 0.95 * glow, this.inTheWay(world, body, x + cos * 260, y + sin * 260, 320));
     });
+  }
+
+  /** Light from the windows on both sides of something long. */
+  private glowOf(body: Body, blend: number, glow: number): void {
+    const { x, y, angle } = between(body, blend);
+    const view = this.pool.add(this.art.spot, x, y, 1, TRAM, 0.75 * glow);
+    view.scale.set((body.halfLength * 2.7) / view.texture.width, (body.halfWidth * 2 + 130) / view.texture.height);
+    view.rotation = angle;
   }
 
   private cone(kind: 'own' | 'other'): Cone {

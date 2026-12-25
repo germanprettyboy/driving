@@ -44,6 +44,10 @@ export interface Axle {
 export interface Vehicle {
   body: Body;
   spec: VehicleSpec;
+  /** The part behind a joint, see `trailer.ts`. */
+  trailer: Body | null;
+  /** How far the doors of a bus are open, 0 to 1. */
+  doors: number;
   damage: Damage;
   driven: boolean;
   /** Blue lights and siren are on. */
@@ -112,6 +116,8 @@ export function createVehicle(id: number, spec: VehicleSpec, x: number, y: numbe
   return {
     body,
     spec,
+    trailer: null,
+    doors: 0,
     damage: createDamage(body),
     driven: false,
     alarm: false,

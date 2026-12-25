@@ -1,6 +1,6 @@
 import { CityLink } from './city/link.ts';
 import { CITIES, START_MAP, TITLE } from './config.ts';
-import { CATALOG, GARAGE, timetableOf, trafficOf, trainsOf } from './data.ts';
+import { busesOf, CATALOG, GARAGE, timetableOf, trafficOf, trainsOf } from './data.ts';
 import { Game } from './game.ts';
 import { openMap } from './map/catalogue.ts';
 import { GameRenderer } from './render/game-renderer.ts';
@@ -22,7 +22,7 @@ async function start(): Promise<void> {
   const wanted = known[0] ?? known.slice(1).find((id) => id && id in CITIES) ?? START_MAP;
   const renderer = new GameRenderer();
   if (wanted in CITIES) {
-    const [link, sprites] = await Promise.all([CityLink.open(wanted, CATALOG, trafficOf(isDrawn), { trams: timetableOf, trains: trainsOf }), SpriteLibrary.load(GARAGE, Promise.resolve(new Set())), renderer.start(host)]);
+    const [link, sprites] = await Promise.all([CityLink.open(wanted, CATALOG, trafficOf(isDrawn), { trams: timetableOf, trains: trainsOf, buses: busesOf }), SpriteLibrary.load(GARAGE, Promise.resolve(new Set())), renderer.start(host)]);
     sprites.city = await link.art;
     begin(new Game(renderer, link.map, sprites, link));
     return;

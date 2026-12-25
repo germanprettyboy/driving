@@ -78,8 +78,7 @@ export class RoofPen {
 }
 
 /** The bellows between two cars, folds across, longer than the gap, so that no hole opens in a bend. */
-export function drawBellows(high: number): Texture {
-  const long = 18;
+export function drawBellows(high: number, long = 18): Texture {
   const pixels = new Uint32Array(long * high);
   for (let y = 0; y < high; y++) {
     for (let x = 0; x < long; x++) {

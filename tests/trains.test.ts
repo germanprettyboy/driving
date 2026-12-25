@@ -278,7 +278,7 @@ describe('level crossings', () => {
     const s = 0;
     const from = { x: 2000 * M, y: away * M };
     const motorist = {
-      vehicle: { body: createBody({ id: 1, ...from, angle: -Math.PI / 2, length: 90, width: 36, mass: 1400 }) }, speed, s, leader: null, next: null, rail: null,
+      vehicle: { body: createBody({ id: 1, ...from, angle: -Math.PI / 2, length: 90, width: 36, mass: 1400 }) }, tail: 45, speed, s, leader: null, next: null, rail: null,
       ahead: (reach: number) => Array.from({ length: Math.ceil(reach / 2) + 1 }, (_, i) => ({ x: from.x, y: from.y - i * 2 * M, s: i * 2 * M, raised: false })),
       to: (at: number) => (at - 45) / M,
     } as unknown as Motorist;

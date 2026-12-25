@@ -5,8 +5,10 @@ import { onOtherLevel, type Body } from '../physics/body.ts';
 import type { Point } from '../physics/polygon.ts';
 import type { Impact } from '../physics/solver.ts';
 import { settleVehicle, type DriveInput, type Vehicle } from '../physics/vehicle.ts';
+import type { VehicleSpec } from '../physics/vehicle-spec.ts';
 import type { World } from '../sim/world.ts';
 import { FLAG } from './build.ts';
+import { Buses } from './buses.ts';
 import { pickCar, pickPaint } from './fleet.ts';
 import type { City } from './city.ts';
 import { Motorist } from './motorist.ts';
@@ -60,6 +62,8 @@ export class Traffic {
   enabled = true;
   /** The hour of the day: at night the streets are empty. */
   hour = 13;
+  /** Those of the timetable; null in a city without one. */
+  readonly buses: Buses | null;
   private readonly city: City;
   private readonly world: World;
   private readonly random: Rng;
@@ -74,6 +78,7 @@ export class Traffic {
     this.world = world;
     this.city = city;
     this.random = createRng(seed);
+    this.buses = city.buses ? new Buses(world, city, this, city.buses, seed * 7) : null;
   }
 
   update(dt: number): void {
@@ -84,8 +89,10 @@ export class Traffic {
     if (this.enabled) {
       if (this.step % 30 === 1) this.supply = this.measure();
       // A place that was just reached fills quickly.
-      const tries = this.supply - this.motorists.length > 10 ? 8 : 2;
-      for (let i = 0; i < tries && this.motorists.length < this.supply; i++) this.send();
+      const cars = (): number => this.motorists.length - (this.buses?.buses.length ?? 0);
+      const tries = this.supply - cars() > 10 ? 8 : 2;
+      for (let i = 0; i < tries && cars() < this.supply; i++) this.send();
+      this.buses?.update(dt);
     }
     for (const motorist of this.motorists) {
       const { route } = motorist;
@@ -154,7 +161,7 @@ export class Traffic {
   private measure(): number {
     const [town, fast] = [rush(this.hour), rush(this.hour, true)];
     let sum = 0;
-    for (const { road: { edge } } of this.city.ways.spots) sum += Math.min(likes(edge.kind) / 5, 1) * Math.min((edge.lanes[0] + edge.lanes[1]) / 2, 3) * (edge.speed >= FAST ? fast : town);
+    for (const { road: { edge } } of this.city.ways.spots) sum += Math.min(likes(edge) / 5, 1) * Math.min((edge.lanes[0] + edge.lanes[1]) / 2, 3) * (edge.speed >= FAST ? fast : town);
     return Math.round(Math.min((sum * 8 * 2) / SPACING, MOST * clamp(town, 1, CROWDED)));
   }
 
@@ -175,7 +182,7 @@ export class Traffic {
       const spot = spots[Math.floor(random() * spots.length)];
       const { road, s } = spot;
       const away = this.distance(spot);
-      if (away < OUT_OF_VIEW || away > farthest || random() > likes(road.edge.kind) / 6) continue;
+      if (away < OUT_OF_VIEW || away > farthest || random() > likes(road.edge) / 6) continue;
       // Fast players find their traffic in front of them.
       if (pace > 15 && (spot.x - body.x) * body.vx + (spot.y - body.y) * body.vy < 0 && random() < 0.8) continue;
       const deck = (city.ground.flagsAt(spot.x, spot.y) & FLAG.deck) !== 0;
@@ -186,44 +193,49 @@ export class Traffic {
       if (blind[direction > 0 ? 0 : 1]) continue;
       const count = lanesOf(road.edge, direction);
       if (count === 0) continue;
-      const main = likes(road.edge.kind) >= 2;
+      const main = likes(road.edge) >= 2;
       const fast = road.edge.speed >= FAST;
       const heavy = main ? (fast ? 2 : 1) * freight(this.hour) : 0;
-      const car = pickCar(city.fleet, random(), (each) => each.share * (each.main ? heavy : 1));
+      const car = pickCar(city.fleet, random(), (each) => (each.scheduled && this.buses ? 0 : each.share * (each.main ? heavy : 1)));
       // Trucks keep to the right.
       const lane = car.main && fast ? count - 1 : Math.min(count - 1, Math.floor((1 - random() * (fast ? 1 : random())) * count));
       const haste = fast ? 0.93 + random() * 0.14 : 0.88 + random() * 0.25;
       const route = new Route(city.ways, random, { road, s, direction }, lane, haste, { main: car.main });
-      route.grow(90 * M);
-      const [first, second] = route.points;
-      if (!second || !this.isFree(first, Math.max(road.edge.speed / 5, car.main ? 14 : 9) * M)) continue;
-      const spec = world.specOf(car.id);
-      const angle = Math.atan2(second.y - first.y, second.x - first.x);
-      const vehicle = world.addVehicle(spec, first.x, first.y, angle);
-      const speed = Math.min(first.pace * 0.85, road.edge.speed / 3.6) * M;
-      Object.assign(vehicle.body, { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed });
-      settleVehicle(vehicle);
-      vehicle.driven = true;
-      vehicle.paint = pickPaint(random());
-      const motorist = new Motorist(vehicle, route, random, this.count++);
-      this.motorists.push(motorist);
-      this.byBody.set(vehicle.body, motorist);
-      this.follow(motorist);
-      this.look(motorist);
-      motorist.rail = waitForTram(motorist, this.outlooks);
-      // Nobody turns up at full speed behind a queue.
-      const room = Math.min(motorist.leader ? motorist.leader.gap - 4 : Infinity, motorist.held ? motorist.to(motorist.held.line) - 1 : Infinity, motorist.rail !== null ? motorist.to(motorist.rail) - 1 : Infinity);
-      const safe = Math.sqrt(4 * Math.max(room, 0)) + (motorist.leader?.speed ?? 0);
-      if (safe * M < speed) {
-        Object.assign(vehicle.body, { vx: Math.cos(angle) * safe * M, vy: Math.sin(angle) * safe * M });
-        settleVehicle(vehicle);
-      }
-      return;
+      if (this.launch(world.specOf(car.id), route, pickPaint(random()))) return;
     }
   }
 
+  /** Puts somebody who is on the move onto the start of a route, if there is room. */
+  launch(spec: VehicleSpec, route: Route, paint: number): Motorist | null {
+    const { world } = this;
+    const { limit } = route;
+    route.grow(90 * M);
+    const [first, second] = route.points;
+    const { trailer } = spec;
+    const rear = trailer ? spec.length / 2 + trailer.reach + trailer.gap + trailer.length + 3 * M : 0;
+    if (!second || !this.isFree(first, Math.max(limit * 0.72 * M, (route.main ? 14 : 9) * M, rear))) return null;
+    const angle = Math.atan2(second.y - first.y, second.x - first.x);
+    const vehicle = world.addVehicle(spec, first.x, first.y, angle);
+    const speed = Math.min(first.pace * 0.85, limit) * M;
+    Object.assign(vehicle.body, { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed });
+    settleVehicle(vehicle);
+    vehicle.driven = true;
+    vehicle.paint = paint;
+    const motorist = new Motorist(vehicle, route, this.random, this.count++);
+    this.motorists.push(motorist);
+    this.byBody.set(vehicle.body, motorist);
+    if (vehicle.trailer) this.byBody.set(vehicle.trailer, motorist);
+    this.follow(motorist);
+    this.look(motorist);
+    motorist.rail = waitForTram(motorist, this.outlooks);
+    // Nobody turns up at full speed behind a queue.
+    const room = Math.min(motorist.leader ? motorist.leader.gap - 4 : Infinity, motorist.held ? motorist.to(motorist.held.line) - 1 : Infinity, motorist.rail !== null ? motorist.to(motorist.rail) - 1 : Infinity);
+    motorist.slowTo(Math.sqrt(4 * Math.max(room, 0)) + (motorist.leader?.speed ?? 0));
+    return motorist;
+  }
+
   private isFree({ x, y }: Point, reach: number): boolean {
-    let free = !this.motorists.some(({ vehicle: { body } }) => Math.hypot(body.x - x, body.y - y) < reach + body.halfLength);
+    let free = !this.motorists.some(({ tail, vehicle: { body } }) => Math.hypot(body.x - x, body.y - y) < reach + tail);
     const near = 3 * M;
     this.world.physics.queryBodies(x - near, y - near, x + near, y + near, ({ mass }) => {
       if (mass > LIGHT) free = false;
@@ -237,10 +249,11 @@ export class Traffic {
     for (let i = this.motorists.length - 1; i >= 0; i--) {
       const motorist = this.motorists[i];
       const away = this.distance(motorist.vehicle.body);
-      const useless = motorist.gone || motorist.stuck > 14 || motorist.waited > 40 || (motorist.route.ended && motorist.to(motorist.route.length) < 6);
+      const useless = motorist.gone || motorist.stuck > 14 || motorist.waited > 40 || (motorist.route.ended && motorist.to(motorist.route.length) < 6) || this.buses?.isDone(motorist);
       if (this.enabled && away < KEPT && !(useless && away > (slow ? OUT_OF_SIGHT : OUT_OF_VIEW))) continue;
       this.motorists.splice(i, 1);
       this.byBody.delete(motorist.vehicle.body);
+      if (motorist.vehicle.trailer) this.byBody.delete(motorist.vehicle.trailer);
       this.world.removeVehicle(motorist.vehicle);
     }
   }
@@ -249,8 +262,9 @@ export class Traffic {
   private *users(x: number, y: number, reach: number): Iterable<RoadUser> {
     const isNear = (body: Body): boolean => Math.hypot(body.x - x, body.y - y) < reach;
     for (const motorist of this.motorists) {
-      const { body } = motorist.vehicle;
+      const { body, trailer } = motorist.vehicle;
       if (isNear(body)) yield this.user(body, motorist);
+      if (trailer && isNear(trailer)) yield this.user(trailer, null);
     }
     const { player, police } = this.world;
     if (isNear(player.body)) yield this.user(player.body, null);
@@ -327,14 +341,14 @@ export class Traffic {
     const { leader } = motorist;
     if (leader && leader.speed < 1.5 && !patience) {
       const space = leader.gap - motorist.to(crossing.leave);
-      if (motorist.to(crossing.leave) < leader.gap + 3 && space < body.halfLength * 2 / M + 1.5 && crossing.control !== 'through') return true;
+      if (motorist.to(crossing.leave) < leader.gap + 3 && space < (body.halfLength + motorist.tail) / M + 1.5 && crossing.control !== 'through') return true;
     }
     const seconds = (px: number): number => {
       const metres = Math.max(px / M, 0);
       return (Math.sqrt(speed * speed + 2 * AWAY * metres) - speed) / AWAY;
     };
     for (const other of this.users(middle.x, middle.y, 62 * M)) {
-      if (other.body === body || onOtherLevel(other.body, body)) continue;
+      if (other.body === body || other.body.tow === body || onOtherLevel(other.body, body)) continue;
       const them = other.motorist?.next ?? null;
       const inside = other.motorist ? !them || them.passed || other.motorist.to(them.line) < -0.5 : true;
       if (!inside && them && !this.yields(crossing, them, other.motorist as Motorist)) continue;
@@ -344,7 +358,7 @@ export class Traffic {
       const [own, their] = meeting;
       // Same direction: that is for keeping distance.
       if (Math.abs(angleDelta(own.angle, their.angle)) < 0.4) continue;
-      const [first, last] = [seconds(own.s - start - body.halfLength * 2), seconds(own.s - start + body.halfLength + other.width * 2 + M)];
+      const [first, last] = [seconds(own.s - start - body.halfLength * 2), seconds(own.s - start + motorist.tail + other.width * 2 + M)];
       const pace = Math.max(other.speed, other.motorist && !inside ? 3 : 0.5) * M;
       const [from, to] = [(their.s - other.half) / pace, (their.s + other.half + body.halfWidth) / pace];
       if (their.s < 0 && to < 0) continue;
@@ -380,7 +394,7 @@ export class Traffic {
     const [minY, maxY] = [Math.min(body.y, last.y, line[line.length >> 1].y) - 6 * M, Math.max(body.y, last.y, line[line.length >> 1].y) + 6 * M];
     let siren = false;
     physics.queryBodies(minX, minY, maxX, maxY, (other) => {
-      if (other === body || other.mass < LIGHT || (onOtherLevel(body, other) && crosses(body, other))) return;
+      if (other === body || other.tow === body || other.mass < LIGHT || (onOtherLevel(body, other) && crosses(body, other))) return;
       const [dx, dy] = [other.x - body.x, other.y - body.y];
       const [cos, sin] = [Math.cos(body.angle), Math.sin(body.angle)];
       if (dx * cos + dy * sin < 0) return;
@@ -490,10 +504,12 @@ export class Traffic {
     if (motorist.quiet > 7 && stuck > 3.5 && !waits && this.random() < 0.3) this.honk(motorist);
     // A queue is no obstacle, but two who face each other have to sort it out.
     const facing = Math.cos(motorist.vehicle.body.angle - leader.body.angle) < -0.6;
-    if (waits && stuck < (facing ? 4 + (motorist.turn % 5) : 25)) return;
-    if (leader.gap > 12 || leader.body.railed) return;
+    // Whoever is patient waits behind a bus at its stop, others pass it.
+    if (waits && stuck < (facing ? 4 + (motorist.turn % 5) : own.serves ? 4 + (motorist.turn % 9) : 25)) return;
+    if (leader.gap > 12 || (leader.body.railed && !own)) return;
     const { body } = motorist.vehicle;
-    const length = leader.gap + this.widthAcross(leader.body, body.angle + Math.PI / 2) * 2 / M + body.halfLength / M + 1.5;
+    const long = own ? own.vehicle.body.halfLength + own.tail : this.widthAcross(leader.body, body.angle + Math.PI / 2) * 2;
+    const length = leader.gap + long / M + body.halfLength / M + 1.5;
     const need = body.halfWidth + this.widthAcross(leader.body, body.angle) + 0.35 * M;
     const beside = (leader.body.y - body.y) * Math.cos(body.angle) - (leader.body.x - body.x) * Math.sin(body.angle);
     for (const shift of facing ? [beside + need, beside - need] : [beside - need, beside + need]) {
@@ -509,6 +525,7 @@ export class Traffic {
     const { body } = motorist.vehicle;
     const { physics } = this.world;
     const wide = body.halfWidth + 0.2 * M;
+    const passed = motorist.leader && this.byBody.get(motorist.leader.body);
     let open = true;
     const line = motorist.ahead(metres + 4);
     for (let i = 2; i < line.length - 1 && open; i++) {
@@ -520,12 +537,12 @@ export class Traffic {
         if (shape.level === undefined && isIn(shape)) open = false;
       });
       physics.queryBodies(x - wide, y - wide, x + wide, y + wide, (other) => {
-        if (other !== body && other.mass > LIGHT && other !== motorist.leader?.body && isIn(other.shape)) open = false;
+        if (other !== body && other.tow !== body && other.mass > LIGHT && other !== motorist.leader?.body && this.byBody.get(other) !== passed && isIn(other.shape)) open = false;
       });
     }
     const [cos, sin] = [Math.cos(body.angle), Math.sin(body.angle)];
     for (const { body: other, speed } of this.users(body.x, body.y, 55 * M)) {
-      if (other === body || speed < 1.5) continue;
+      if (other === body || other.tow === body || speed < 1.5) continue;
       if ((other.x - body.x) * cos + (other.y - body.y) * sin > 0 && other.vx * cos + other.vy * sin < 0) return false;
     }
     return open;

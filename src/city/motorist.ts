@@ -4,7 +4,7 @@ import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { Body } from '../physics/body.ts';
 import { WHEELBASE } from '../physics/handling.ts';
 import type { Point } from '../physics/polygon.ts';
-import { steerFor, type DriveInput, type Vehicle } from '../physics/vehicle.ts';
+import { settleVehicle, steerFor, type DriveInput, type Vehicle } from '../physics/vehicle.ts';
 import type { Crossing, Route, RoutePoint } from './route.ts';
 
 /** Something ahead on the line: room to it in m, its speed along the line in m/s. */
@@ -36,6 +36,9 @@ export class Motorist {
   held: Crossing | null = null;
   /** Where on the route to wait for a tram, null if none comes. */
   rail: number | null = null;
+  /** Where on the route a bus has to stop next, and for how many seconds it still shows that it pulls out. */
+  stop: number | null = null;
+  pullsOut = 0;
   /** Seconds spent standing although the way should be free, and at a line. */
   stuck = 0;
   waited = 0;
@@ -81,15 +84,26 @@ export class Motorist {
     return point.s + clamp(along, -step, step);
   }
 
+  /** Px from the middle of the car to its very end, with everything that it pulls. */
+  get tail(): number {
+    const { body, spec: { trailer } } = this.vehicle;
+    return body.halfLength + (trailer ? trailer.reach + trailer.gap + trailer.length : 0);
+  }
+
   /** Metres from the bumper to a place on the route. */
   to(s: number): number {
     return (s - this.s - this.vehicle.body.halfLength) / M;
   }
 
+  /** Whether it stands at a stop. */
+  get serves(): boolean {
+    return this.stop !== null && Math.abs(this.speed) < 0.6 && this.to(this.stop) < 3;
+  }
+
   /** The next junction on the way, null if none is near. */
   get next(): Crossing | null {
-    const { s } = this;
-    return this.route.crossings.find(({ leave }) => leave > s - this.vehicle.body.halfLength) ?? null;
+    const { s, tail } = this;
+    return this.route.crossings.find(({ leave }) => leave > s - tail) ?? null;
   }
 
   /** Points ahead, from the car on. */
@@ -101,10 +115,21 @@ export class Motorist {
     return points.slice(this.index, end);
   }
 
+  /** For somebody who has only just turned up: not faster than this, in m/s. */
+  slowTo(most: number): void {
+    const { body } = this.vehicle;
+    const speed = Math.hypot(body.vx, body.vy);
+    if (speed <= most * M) return;
+    const share = (Math.max(most, 0) * M) / speed;
+    Object.assign(body, { vx: body.vx * share, vy: body.vy * share });
+    settleVehicle(this.vehicle);
+  }
+
   drive(dt: number): DriveInput {
     const { vehicle, input, route } = this;
     const { body, spec } = vehicle;
     this.quiet += dt;
+    this.pullsOut = Math.max(this.pullsOut - dt, 0);
     if (this.shock > 0 || this.gone) {
       this.shock = Math.max(this.shock - dt, 0);
       vehicle.signal = 2;
@@ -126,6 +151,7 @@ export class Motorist {
     let wish = clamp((pace - speed) * 0.9, -HARD_BRAKE, this.pull);
     if (this.held) wish = Math.min(wish, this.stopAt(this.held.line, speed));
     if (this.rail !== null) wish = Math.min(wish, this.stopAt(this.rail, speed));
+    if (this.stop !== null) wish = Math.min(wish, this.stopAt(this.stop, speed));
     if (this.leader) {
       const { leader } = this;
       leader.gap -= (speed - leader.speed) * dt;
@@ -158,7 +184,7 @@ export class Motorist {
     this.blink();
     const standing = speed < 0.6 && wish <= 0.2;
     const waits = this.held !== null || this.rail !== null;
-    this.stuck = standing && !waits ? this.stuck + dt : Math.max(this.stuck - dt * 3, 0);
+    this.stuck = standing && !waits && !this.serves ? this.stuck + dt : Math.max(this.stuck - dt * 3, 0);
     this.waited = standing && waits ? this.waited + dt : 0;
     return input;
   }
@@ -205,7 +231,9 @@ export class Motorist {
 
   private blink(): void {
     const { next, s } = this;
-    if (next && Math.abs(next.turn) > 0.5 && this.to(next.line) < 32) this.vehicle.signal = next.turn < 0 ? -1 : 1;
+    if (this.pullsOut > 0) this.vehicle.signal = -1;
+    else if (this.stop !== null && this.to(this.stop) < 28) this.vehicle.signal = 1;
+    else if (next && Math.abs(next.turn) > 0.5 && this.to(next.line) < 32) this.vehicle.signal = next.turn < 0 ? -1 : 1;
     else this.vehicle.signal = this.route.joins.find(({ side, start, end }) => side !== 0 && start < s && end > s)?.side ?? 0;
   }
 

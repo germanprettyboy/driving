@@ -324,7 +324,7 @@ export class Physics {
         // Two active bodies find each other twice; keep one of the two hits.
         if ((active.has(other) && other.id < body.id) || onOtherLevel(body, other)) return;
         // The parts of a tram would push each other along in every bend, and signals keep trams apart.
-        if (body.railed && other.railed) return;
+        if ((body.railed && other.railed) || body.tow === other || other.tow === body) return;
         const manifold = collide(body.shape, other.shape);
         if (manifold) contacts.push(prepare(body, other, other.shape, manifold));
       });

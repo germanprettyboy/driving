@@ -11,6 +11,8 @@ interface TrafficClass {
   parks: number;
   /** Long ones stay on main streets. */
   streets?: 'main';
+  /** Only where nobody knows the real timetable. */
+  scheduled?: boolean;
   power_hp: number;
   mass_kg: number;
   zero_to_100_s: number;
@@ -33,6 +35,8 @@ export interface TrafficCar {
   share: number;
   parks: number;
   main: boolean;
+  /** Whether it only turns up by the timetable where there is one. */
+  scheduled: boolean;
 }
 
 const FIRST_NUMBER = 1000;
@@ -65,10 +69,10 @@ export function trafficMix(rules: TrafficRules, props: Catalog['props'], cars: r
   const everyday = cars.filter(isDrawn).map(({ id, group }) => ({ id, weight: rules.rare.groups.includes(group) ? rules.rare.share : 1 }));
   const sum = everyday.reduce((total, { weight }) => total + weight, 0);
   return [
-    ...everyday.map(({ id, weight }) => ({ id, share: (rules.cars.share * weight) / sum, parks: (rules.cars.parks * weight) / sum, main: false })),
+    ...everyday.map(({ id, weight }) => ({ id, share: (rules.cars.share * weight) / sum, parks: (rules.cars.parks * weight) / sum, main: false, scheduled: false })),
     ...rules.classes.flatMap((sheet) => {
       const kinds = kindsOf(sheet, props);
-      return kinds.map((name) => ({ id: `traffic_${name}`, share: sheet.share / kinds.length, parks: sheet.parks / kinds.length, main: sheet.streets === 'main' }));
+      return kinds.map((name) => ({ id: `traffic_${name}`, share: sheet.share / kinds.length, parks: sheet.parks / kinds.length, main: sheet.streets === 'main', scheduled: sheet.scheduled ?? false }));
     }),
   ];
 }

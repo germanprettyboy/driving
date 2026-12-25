@@ -127,6 +127,8 @@ export interface LaneEdge {
   parking: boolean;
   /** Whether it leads nowhere, along the line and against it: whoever drives in there can only turn around. */
   blind: [boolean, boolean];
+  /** Whether only buses may drive there. */
+  busway: boolean;
   level: number;
   /** Lanes along the line and against it. */
   lanes: [number, number];
@@ -329,7 +331,7 @@ function readTile(bytes: Uint8Array, index: CityIndex, column: number, row: numb
   const edges = from.list((): LaneEdge => {
     const [id, a, b, kind, flags, level] = [from.number(), from.number(), from.number(), index.roads[from.number()], from.number(), from.number()];
     return {
-      id, a, b, kind, level, oneway: (flags & 1) > 0, link: (flags & 2) > 0, roundabout: (flags & 4) > 0, parking: (flags & 8) > 0, town: (flags & 16) > 0, blind: [(flags & 32) > 0, (flags & 64) > 0],
+      id, a, b, kind, level, oneway: (flags & 1) > 0, link: (flags & 2) > 0, roundabout: (flags & 4) > 0, parking: (flags & 8) > 0, town: (flags & 16) > 0, blind: [(flags & 32) > 0, (flags & 64) > 0], busway: (flags & 128) > 0,
       lanes: pair(), laneWidth: from.number(), half: from.number(), off: from.number(), middle: from.number(), speed: from.number(), control: pair(), stop: pair(), clear: pair(),
       group: pair().map((group) => group - 1) as [number, number], phase: pair(), turns: [from.list(() => from.number()), from.list(() => from.number())], heights: from.steps(), points: from.points(left, top),
     };

@@ -96,8 +96,8 @@ export function waitForTram(motorist: Motorist, outlooks: readonly Outlook[]): n
       // Behind the tail of one that goes the same way there is only distance to keep.
       const follows = along && entered < 0 && first.s < -outlook.length + 2 * M;
       const { leader } = motorist;
-      const queue = leader !== null && leader.speed < 2 && !along && leader.gap * M + nose < leave + body.halfLength * 2 + M;
-      const needed = along ? seconds(enter - start + body.halfLength) + AHEAD : seconds(leave - start + body.halfLength + M) + EARLY;
+      const queue = leader !== null && leader.speed < 2 && !along && leader.gap * M + nose < leave + body.halfLength + motorist.tail + M;
+      const needed = along ? seconds(enter - start + body.halfLength) + AHEAD : seconds(leave - start + motorist.tail + M) + EARLY;
       if (!follows && (queue || needed > soonest)) {
         const stop = enter - (CLEAR + (outlook.clear ?? 0)) * M;
         const room = motorist.to(stop);

@@ -3,6 +3,8 @@ import { CITIES, CITY_ART } from '../config.ts';
 import type { Catalog, GameMap } from '../map/types.ts';
 import { WeatherLog, type WeatherData } from '../sim/weather-log.ts';
 import { ArtBundle } from './bundle.ts';
+import type { BusesData } from './bus-plan.ts';
+import type { BusService } from './buses.ts';
 import type { City } from './city.ts';
 import { cityMap } from './city.ts';
 import type { TrafficCar } from './fleet.ts';
@@ -18,6 +20,7 @@ const TILES_AT_ONCE = 3;
 export interface Timetables {
   trams: (city: string, data: TimetableData) => Timetable;
   trains: (data: TrainsData) => TrainPlan;
+  buses: (city: string, data: BusesData) => BusService;
 }
 
 type OrderBody = Order extends infer O ? (O extends Order ? Omit<O, 'id'> : never) : never;
@@ -64,9 +67,9 @@ export class CityLink {
     const { name: title, start: spawn } = CITIES[id];
     const at = (path: string): string => new URL(`${import.meta.env.BASE_URL}${path}`, location.href).href;
     const base = at(`${id}/`);
-    const names = ['index', 'map', 'trams', 'trains', 'weather'];
-    const [index, gazetteer, trams, trains, weather] = (await Promise.all(names.map(async (name) => (await fetch(`${base}${name}.json`)).json()))) as [CityIndex, Gazetteer, TimetableData, TrainsData, WeatherData];
-    const map = cityMap({ id, name: title, index, catalog, spawn, fleet, timetable: timetables.trams(id, trams), trains: timetables.trains(trains) });
+    const names = ['index', 'map', 'trams', 'trains', 'buses', 'weather'];
+    const [index, gazetteer, trams, trains, buses, weather] = (await Promise.all(names.map(async (name) => (await fetch(`${base}${name}.json`)).json()))) as [CityIndex, Gazetteer, TimetableData, TrainsData, BusesData, WeatherData];
+    const map = cityMap({ id, name: title, index, catalog, spawn, fleet, timetable: timetables.trams(id, trams), trains: timetables.trains(trains), buses: timetables.buses(id, buses) });
     const link = new CityLink(map, { type: 'setup', base, art: at(CITY_ART), index, surfaces: catalog.surfaces, props: catalog.props }, gazetteer, new WeatherLog(weather));
     await Promise.all(link.city.wanted(spawn.x, spawn.y, 7000).map(({ column, row }) => link.load(column, row)));
     return link;

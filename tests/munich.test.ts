@@ -104,7 +104,7 @@ describe('the city from map data', () => {
       // A road on the ground that leads there.
       const leads = [...nodes.values()].flatMap(({ arms }) => {
         const there = arms.find(({ way, end }) => Math.sign(way.edge.level) === level && way.edge.lanes[0] > 1 && (end === 0 || !way.oneway));
-        return there ? arms.filter(({ way, end }) => way.edge.level === 0 && end === 1 && way.path.length > 15 * M && likes(way.edge.kind) >= 3) : [];
+        return there ? arms.filter(({ way, end }) => way.edge.level === 0 && end === 1 && way.path.length > 15 * M && likes(way.edge) >= 3) : [];
       });
       expect(leads.length).toBeGreaterThan(0);
       const { body } = lab.world.player;

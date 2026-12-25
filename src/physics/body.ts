@@ -34,6 +34,8 @@ export interface Body {
   railed: boolean;
   /** Nothing meets it and nobody finds it, as it is in a tunnel of its own. */
   ghost: boolean;
+  /** The body that pulls this one. The two never push each other. */
+  tow: Body | null;
   /** Corners seen from the middle of the body, x forward and y to the right. */
   outline: readonly Point[];
   /** The same corners where they are right now. */
@@ -84,6 +86,7 @@ export function createBody(options: BodyOptions): Body {
     under: false,
     railed: false,
     ghost: false,
+    tow: null,
     outline,
     shape: createPolygon(outline),
   };

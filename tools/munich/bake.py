@@ -1744,7 +1744,7 @@ def write(pack):
             out.put(len(lanes))
             for index in lanes:
                 edge = G['edges'][index]
-                flags = int(edge['oneway']) + 2 * int(edge['link']) + 4 * int(edge['round']) + 8 * int(any(deep > 0.9 for deep in edge['bays'])) + 16 * int(edge['town']) + 32 * int(G['blind'][index, 0]) + 64 * int(G['blind'][index, 1])
+                flags = int(edge['oneway']) + 2 * int(edge['link']) + 4 * int(edge['round']) + 8 * int(any(deep > 0.9 for deep in edge['bays'])) + 16 * int(edge['town']) + 32 * int(G['blind'][index, 0]) + 64 * int(G['blind'][index, 1]) + 128 * int(bool(edge['bus']))
                 out.put(int(index), int(edge['a']), int(edge['b']), NAMES.index(edge['kind']), flags, edge['level'], edge['fore'], edge['back'], *(round(edge[name] * PIXELS) for name in ('lane', 'half', 'off', 'mid')),
                         int(edge['speed']), *edge['control'], *(round(v * PIXELS) for v in edge['stop']), *(round(v * PIXELS) for v in edge['clear']), *(v + 1 for v in edge['group']), *edge['phase'])
                 for turns in edge['turns']:

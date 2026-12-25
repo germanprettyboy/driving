@@ -1,5 +1,6 @@
 import type { Drivetrain } from './drivetrain.ts';
 import type { Point } from './polygon.ts';
+import type { TrailerSpec } from './trailer.ts';
 
 /** How one car looks and drives. Real units: metres, seconds, kilograms, degrees. */
 export interface VehicleSpec {
@@ -21,6 +22,11 @@ export interface VehicleSpec {
   engineBehind: boolean;
   /** Where blue lights sit on the roof, in px in front of the middle; null for cars without. */
   beacon: number | null;
+  /** What it pulls, null for most. */
+  trailer: TrailerSpec | null;
+  /** Doors on the right side, in px in front of the middle, and whether light falls out of its windows at night. */
+  doors: readonly number[];
+  lit: boolean;
   drivetrain: Drivetrain;
 
   mass: number;

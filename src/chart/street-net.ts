@@ -43,6 +43,9 @@ function simpler(points: readonly Point[]): Point[] {
   return points.filter((_, i) => keep[i] === 1);
 }
 
+/** In km/h: nobody is sent through a lane for buses who can go another way. */
+const BUSWAY = 10;
+
 /** Packs all streets of a city: their ends, speeds, waits and lines in metres. `npm run ways` writes the file, `StreetNet` reads it. */
 export function packStreets(edges: readonly LaneEdge[]): Uint8Array {
   const bytes: number[] = [];
@@ -63,12 +66,12 @@ export function packStreets(edges: readonly LaneEdge[]): Uint8Array {
   const wait = (control: number): number => (control === CONTROL.signals ? 2 : control === CONTROL.giveWay || control === CONTROL.stop ? 1 : 0);
   number(edges.length);
   let [x, y] = [0, 0];
-  for (const { a, b, oneway, level, speed, control, points } of edges) {
+  for (const { a, b, oneway, level, speed, busway, control, points } of edges) {
     const known = names.size;
     number(known - nameOf(a));
     number(known - nameOf(b));
     number((oneway ? 1 : 0) + (level + 1) * 2 + wait(control[0]) * 6 + wait(control[1]) * 18);
-    number(Math.round(speed / 5));
+    number(Math.round((busway ? Math.min(speed, BUSWAY) : speed) / 5));
     const line = simpler(points);
     number(line.length);
     for (const point of line) {

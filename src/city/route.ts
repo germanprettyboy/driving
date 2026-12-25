@@ -4,6 +4,7 @@ import type { Rng } from '../core/rng.ts';
 import { PIXELS_PER_METRE as M } from '../core/units.ts';
 import type { RoadPath } from '../map/road-path.ts';
 import type { Point } from '../physics/polygon.ts';
+import type { BusStop, Itinerary } from './bus-plan.ts';
 import type { LaneEdge } from './tile.ts';
 import { turnInto, type Arm, type CityWay, type CityWays } from './ways.ts';
 
@@ -40,6 +41,12 @@ export interface Join extends Point {
   side: -1 | 0 | 1;
 }
 
+/** A stop of a bus: where on the route its nose has to stand. */
+export interface Halt {
+  s: number;
+  stop: BusStop;
+}
+
 /** A way out of a junction with the lanes that lead there, counted from the left. */
 interface Exit {
   arm: Arm;
@@ -65,13 +72,13 @@ const FAST = 60;
 const HEAVY = 23.5;
 /** Bits of `LaneEdge.turns`. */
 const [LEFT, AHEAD, RIGHT, MERGES] = [1, 2, 4, 24];
-/** How much people like a street. */
+/** How much people like a kind of street. */
 const LIKED: Record<string, number> = { motorway: 6, motorway_link: 3, trunk: 6, primary: 5, secondary: 4, tertiary: 3, unclassified: 1.5, residential: 1, living_street: 0.25, service: 0.05, driveway: 0.01, parking_aisle: 0.01, pedestrian: 0, track: 0 };
 /** How likely somebody takes an exit for which they have to cross so many lanes, on fast roads and on others. */
 const REACHES = [[1, 0.35, 0.05, 0.01], [1, 0.8, 0.5, 0.3]];
 
-export function likes(kind: string): number {
-  return LIKED[kind] ?? 0.5;
+export function likes({ kind, busway }: Pick<LaneEdge, 'kind' | 'busway'>): number {
+  return busway ? 0 : LIKED[kind] ?? 0.5;
 }
 
 /** How many lanes a street has for those who drive in a direction. */
@@ -100,6 +107,7 @@ export class Route {
   points: RoutePoint[] = [];
   crossings: Crossing[] = [];
   joins: Join[] = [];
+  halts: Halt[] = [];
   /** Whether nothing leads on from its end. */
   ended = false;
   /** Whether the vehicle is too long for back streets. */
@@ -113,9 +121,14 @@ export class Route {
   private at: number;
   /** Share of the speed limit that this driver keeps. */
   private readonly haste: number;
+  /** The streets that a bus has to take, and which of them `way` is. Whoever has none goes where they like. */
+  plan: Itinerary | null;
+  step: number;
 
-  constructor(ways: CityWays, random: Rng, start: { road: CityWay; s: number; direction: 1 | -1 }, lane: number, haste: number, { main = false, from }: { main?: boolean; from?: Point } = {}) {
+  constructor(ways: CityWays, random: Rng, start: { road: CityWay; s: number; direction: 1 | -1 }, lane: number, haste: number, { main = false, from, plan = null, step = 0 }: { main?: boolean; from?: Point; plan?: Itinerary | null; step?: number } = {}) {
     this.main = main;
+    this.plan = plan;
+    this.step = step;
     this.ways = ways;
     this.random = random;
     this.way = start.road;
@@ -130,9 +143,20 @@ export class Route {
     return this.points[this.points.length - 1]?.s ?? 0;
   }
 
+  /** Speed limit in m/s on the way that is added next: at the start that is the first one. */
+  get limit(): number {
+    return this.way.edge.speed / 3.6;
+  }
+
   /** Adds streets until the route reaches as far as `s`. */
   grow(s: number): void {
-    for (let i = 0; i < 12 && !this.ended && this.length < s; i++) this.extend();
+    for (let i = 0; i < 12 && !this.ended && this.length < s && this.sees(); i++) this.extend();
+  }
+
+  /** Whether the next street of the plan is there already. Those who go where they like take what there is. */
+  private sees(): boolean {
+    const next = this.plan?.streets[this.step + 1];
+    return next === undefined || this.ways.ways.has(Math.abs(next) - 1);
   }
 
   /** Forgets what lies behind. Returns how many points that were. */
@@ -142,6 +166,7 @@ export class Route {
     this.points.splice(0, count);
     this.crossings = this.crossings.filter(({ leave }) => leave > this.points[0].s);
     this.joins = this.joins.filter(({ end }) => end > this.points[0].s);
+    this.halts = this.halts.filter(({ s }) => s > this.points[0].s);
     return count;
   }
 
@@ -161,7 +186,7 @@ export class Route {
     const found = ways.exits(way.nodes[end], { way, end }).map((arm) => ({ arm, turn: turnInto(heading.dx * direction, heading.dy * direction, arm), wide: lanesOf(arm.way.edge, arm.end === 0 ? 1 : -1) }));
     const flat = found.filter(({ turn }) => Math.abs(turn) < STRAIGHT);
     const main = flat.reduce<(typeof flat)[number] | null>((best, exit) => {
-      const better = best ? likes(exit.arm.way.edge.kind) - likes(best.arm.way.edge.kind) || Math.abs(best.turn) - Math.abs(exit.turn) : 1;
+      const better = best ? likes(exit.arm.way.edge) - likes(best.arm.way.edge) || Math.abs(best.turn) - Math.abs(exit.turn) : 1;
       return better > 0 ? exit : best;
     }, null);
     return found.map((exit) => {
@@ -180,6 +205,18 @@ export class Route {
     });
   }
 
+  /** The exit that the plan wants. Where it has ended, or the way there does not exist, a bus goes on as it likes. */
+  private choose(exits: readonly Exit[]): Exit | null {
+    const wanted = this.plan?.streets[this.step + 1];
+    const planned = wanted === undefined ? undefined : exits.find(({ arm }) => arm.way.id === Math.abs(wanted) - 1 && arm.end === (wanted > 0 ? 0 : 1));
+    if (planned) {
+      this.step++;
+      return planned;
+    }
+    this.plan = null;
+    return this.pick(exits);
+  }
+
   private pick(exits: readonly Exit[]): Exit | null {
     const { way } = this;
     const reaches = REACHES[way.edge.speed >= 80 ? 0 : 1];
@@ -187,10 +224,10 @@ export class Route {
       const { arm, turn, lanes } = exit;
       const leads = !arm.way.edge.blind[arm.end];
       const width = Math.abs(turn);
-      let score = likes(arm.way.edge.kind) * (width < STRAIGHT ? 2.4 : width > 2.3 ? 0.02 : 1);
+      let score = likes(arm.way.edge) * (width < STRAIGHT ? 2.4 : width > 2.3 ? 0.02 : 1);
       score *= reaches[Math.min(...lanes.map((lane) => Math.abs(lane - this.lane)), reaches.length - 1)];
       if (!leads) score *= 0.001;
-      if (this.main && likes(arm.way.edge.kind) < 2) score *= 0.02;
+      if (this.main && likes(arm.way.edge) < 2) score *= 0.02;
       return { exit, score };
     });
     let left = this.random() * choices.reduce((sum, { score }) => sum + score, 0);
@@ -271,8 +308,10 @@ export class Route {
       return;
     }
     const from = this.lane = clamp(this.lane, 0, offsets.length - 1);
-    const next = this.pick(this.exits(end));
-    if (next) this.lane = next.lanes.reduce((best, lane) => (Math.abs(lane - from) < Math.abs(best - from) ? lane : best));
+    const stops = this.plan?.stops.filter(({ step, served }) => step === this.step && !served) ?? [];
+    const next = this.choose(this.exits(end));
+    // Buses keep to the right, as that is where their stops are.
+    if (next) this.lane = this.plan ? Math.max(...next.lanes) : next.lanes.reduce((best, lane) => (Math.abs(lane - from) < Math.abs(best - from) ? lane : best));
     const lane = this.lane;
     const speedOn = (each: LaneEdge, at: number, count: number): number => Math.min((each.speed / 3.6) * this.haste * tempo(each, at, count), this.main && each.speed > 80 ? HEAVY : Infinity);
     const top = speedOn(edge, lane, offsets.length);
@@ -283,7 +322,7 @@ export class Route {
     let skip = Math.min(flows ? 0 : edge.clear[end], path.length * 0.5, left);
     const first = this.points.length;
     if (!next) {
-      this.follow(way, left - skip, from, lane, offsets, top);
+      this.serve(way, left - skip, from, lane, offsets, top, stops);
       this.ended = true;
       this.smooth(first);
       return;
@@ -303,7 +342,7 @@ export class Route {
       skip += out;
       into += more;
     }
-    this.follow(way, left - skip, from, lane, offsets, top);
+    this.serve(way, left - skip, from, lane, offsets, top, stops);
     const control = ways.control(way, end);
     const line = this.length - Math.max(edge.stop[end] - skip, 0);
     const before = this.points[this.points.length - 1];
@@ -324,6 +363,20 @@ export class Route {
       this.join(this.points.length - 1, before.s - 60 * M, side);
     }
     this.smooth(first);
+  }
+
+  /** Lays the line along a way. Buses stop in the outer lane and change over afterwards. */
+  private serve(way: CityWay, room: number, from: number, to: number, offsets: readonly number[], top: number, stops: readonly BusStop[]): void {
+    let [lane, gone] = [from, 0];
+    const start = this.at;
+    for (const stop of stops) {
+      const far = clamp((this.direction > 0 ? stop.at - start : way.path.length - stop.at - start) * this.direction, gone, room);
+      this.follow(way, far - gone, lane, offsets.length - 1, offsets, top);
+      [lane, gone] = [offsets.length - 1, far];
+      this.at = start + this.direction * far;
+      this.halts.push({ s: this.length, stop });
+    }
+    this.follow(way, room - gone, lane, to, offsets, top);
   }
 
   /** Lays the line along a way, from one of its lanes to another one if need be. */

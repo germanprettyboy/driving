@@ -10,6 +10,7 @@ import { CityGround, CityTerrain } from './ground.ts';
 import { riseAt, SlopeSense } from './hills.ts';
 import type { CityIndex } from './tile.ts';
 import { Rails } from './rails.ts';
+import type { BusService } from './buses.ts';
 import type { Timetable } from './timetable.ts';
 import type { TrainPlan } from './train-plan.ts';
 import { CityWays } from './ways.ts';
@@ -45,8 +46,9 @@ export interface CityOptions {
   fleet: readonly TrafficCar[];
   /** When which tram goes where; null for a city without any. */
   timetable: Timetable | null;
-  /** The same for trains. */
+  /** The same for trains and buses. */
   trains?: TrainPlan | null;
+  buses?: BusService | null;
 }
 
 /** A whole city of which only the surroundings of the player exist. Somebody else brings the tiles, see `link.ts`. */
@@ -66,17 +68,19 @@ export class City {
   readonly fleet: readonly TrafficCar[];
   readonly timetable: Timetable | null;
   readonly trains: TrainPlan | null;
+  readonly buses: BusService | null;
   private readonly chunks = new Map<number, Chunk>();
   private strays: Body[] = [];
   private place = '';
   private due: { column: number; row: number; away: number }[] = [];
 
-  constructor({ index, catalog, fleet, timetable, trains = null }: CityOptions) {
+  constructor({ index, catalog, fleet, timetable, trains = null, buses = null }: CityOptions) {
     this.index = index;
     this.catalog = catalog;
     this.fleet = fleet;
     this.timetable = timetable;
     this.trains = trains;
+    this.buses = buses;
     this.size = index.tile * M;
     this.columns = (index.right - index.left) / index.tile;
     this.rows = (index.bottom - index.top) / index.tile;

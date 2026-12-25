@@ -11,6 +11,7 @@ import type { Vehicle } from '../physics/vehicle.ts';
 import type { Prop, World } from '../sim/world.ts';
 import { pixelTexture, repaint } from './pixel-texture.ts';
 import type { SpriteLibrary } from './sprites.ts';
+import { drawBusDoor, drawBusJoint } from './bus-art.ts';
 import { drawBellows, drawCoupling } from './roof-pen.ts';
 import { doorPlaces, drawCar, drawTrainDoor } from './train-art.ts';
 import { doorsOf, drawJoint, drawPart, drawTramDoor } from './tram-art.ts';
@@ -43,6 +44,16 @@ export function blinks({ body }: Vehicle, time: number): boolean {
   return (time * 1.45 + body.id * 0.37) % 1 < 0.5;
 }
 
+/** People get on and off a bus on the right. */
+function doorsOfBus(vehicle: Vehicle): Pick<OnRails, 'doors' | 'side'> {
+  return {
+    get doors() {
+      return vehicle.doors;
+    },
+    side: 1,
+  };
+}
+
 interface Actor {
   body: Body;
   shadow: Sprite;
@@ -72,8 +83,10 @@ interface Actor {
   tilt: number;
   /** The bellows between this part of a tram or train and the one in front of it. */
   joint: { view: Sprite; front: Body } | null;
-  /** Doors of a tram or train, which show while it stands at a stop. */
-  doors: { of: OnRails; view: Container } | null;
+  /** Doors of a tram, train or bus, which show while it stands at a stop. */
+  doors: { of: Pick<OnRails, 'doors' | 'side'>; view: Container } | null;
+  /** What pulls it. */
+  puller: Vehicle | null;
   /** What tunnels leave of a car of a train: its place in the train, the whole picture and what is on show of it. */
   cut: { of: OnRails; i: number; whole: Texture; pieces: [Sprite, Sprite]; shown: Shown | null } | null;
   /** What is left of burst tyres, in the order of `Damage.flats`. Made when the first one bursts. */
@@ -144,8 +157,9 @@ export class Actors {
         doors.scale.y = of.side;
         for (const door of doors.children) door.scale.x = 0.35 + 0.65 * of.doors;
       }
-      if (vehicle && (vehicle.signal !== 0 || actor.blinkers)) this.blink(actor, vehicle, world.time);
-      if (brake && vehicle) brake.visible = vehicle.braking;
+      const driver = vehicle ?? actor.puller;
+      if (driver && (driver.signal !== 0 || actor.blinkers)) this.blink(actor, driver, world.time);
+      if (brake && driver) brake.visible = driver.braking;
       if (actor.beacon && vehicle) this.flash(actor.beacon, vehicle, world.time);
     }
   }
@@ -226,10 +240,11 @@ export class Actors {
   }
 
   private blink(actor: Actor, vehicle: Vehicle, time: number): void {
-    const { signal, body } = vehicle;
+    const { signal } = vehicle;
+    const { body } = actor;
     if (!actor.blinkers) {
       const side = (across: number): Container => {
-        const lamps = [0.86, -0.92].map((along) => {
+        const lamps = (actor.puller ? [-0.96] : [0.86, -0.92]).map((along) => {
           const lamp = new Sprite({ texture: this.blinker, anchor: 0.5 });
           lamp.position.set(Math.round(along * body.halfLength), across * (body.halfWidth - 3));
           return lamp;
@@ -296,8 +311,9 @@ export class Actors {
     const rolling = new Map(onRails.flatMap((of) => of.bodies.map((body, i) => [body, { of, i }] as const)));
     const things = new Map(props.map((prop) => [prop.body, prop]));
     const present = new Set(vehicles);
+    const towed = new Map(vehicles.flatMap((vehicle) => (vehicle.trailer ? [[vehicle.trailer, vehicle] as const] : [])));
     this.actors = this.actors.filter(({ body, vehicle, view, shadow, own, joint }) => {
-      if (vehicle ? present.delete(vehicle) : body.railed ? rolling.delete(body) : things.delete(body)) return true;
+      if (vehicle ? present.delete(vehicle) : body.tow ? towed.delete(body) : body.railed ? rolling.delete(body) : things.delete(body)) return true;
       joint?.view.destroy();
       view.destroy({ children: true });
       shadow.destroy();
@@ -310,6 +326,7 @@ export class Actors {
       else if (of instanceof Train) this.addCar(body, of, i);
     }
     for (const vehicle of present) this.addVehicle(vehicle);
+    for (const [body, vehicle] of towed) this.addTrailer(body, vehicle);
   }
 
   private addProp({ body, spec }: Prop): void {
@@ -372,6 +389,24 @@ export class Actors {
     this.actors.push(actor);
   }
 
+  /** The rear part of a bus with the bellows in front of it. */
+  private addTrailer(body: Body, vehicle: Vehicle): void {
+    const { trailer } = vehicle.spec;
+    if (!trailer) return;
+    const { sprite, width, reach, gap } = trailer;
+    const brake = this.part(`${sprite}_brake`);
+    const doors = this.busDoors(trailer.doors, width, sprite);
+    const joint = this.railPicture(`${sprite} joint`, () => drawBusJoint(sprite, width, reach + gap));
+    this.actors.push({
+      ...this.actor(body, new Container({ children: [doors, this.part(sprite), brake] }), sprite, 8),
+      brake, puller: vehicle, doors: { of: doorsOfBus(vehicle), view: doors }, joint: { view: new Sprite({ texture: joint, anchor: 0.5 }), front: vehicle.body },
+    });
+  }
+
+  private busDoors(places: readonly number[], width: number, sprite: string): Container {
+    return this.leaves(places, width, this.railPicture(`${sprite} door`, () => drawBusDoor(sprite)));
+  }
+
   private addVehicle(vehicle: Vehicle): void {
     const { spec, body } = vehicle;
     const sprite = this.sprites.painted(spec.sprite, vehicle.paint);
@@ -392,9 +427,11 @@ export class Actors {
       beacon.shine.x = spec.beacon;
       view.addChild(beacon.shine);
     }
+    const leaves = spec.doors.length > 0 ? this.busDoors(spec.doors, spec.width, sprite) : null;
+    if (leaves) view.addChild(leaves);
     view.addChild(...flames, car, brake);
     if (beacon) view.addChild(beacon.left, beacon.right);
-    this.actors.push({ ...this.actor(body, view, sprite, 7), car, brake, vehicle, flames, beacon, shifts: vehicle.shifts });
+    this.actors.push({ ...this.actor(body, view, sprite, spec.lit ? 8 : 7), car, brake, vehicle, flames, beacon, shifts: vehicle.shifts, doors: leaves && { of: doorsOfBus(vehicle), view: leaves } });
   }
 
   private part(name: string): Sprite {
@@ -405,6 +442,6 @@ export class Actors {
     const shadow = silhouette ? this.part(silhouette) : new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
     shadow.tint = 0x000000;
     shadow.alpha = SHADOW_ALPHA;
-    return { body, shadow, shadowOffset, view, shown: false, below: false, car: null, brake: null, vehicle: null, flames: [], burning: Infinity, shifts: 0, version: 0, own: null, beacon: null, blinkers: null, tilt: 0, joint: null, doors: null, cut: null, flats: [] };
+    return { body, shadow, shadowOffset, view, shown: false, below: false, car: null, brake: null, vehicle: null, flames: [], burning: Infinity, shifts: 0, version: 0, own: null, beacon: null, blinkers: null, tilt: 0, joint: null, doors: null, puller: null, cut: null, flats: [] };
   }
 }

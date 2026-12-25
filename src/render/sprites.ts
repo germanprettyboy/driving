@@ -4,7 +4,8 @@ import type { Car } from '../physics/cars.ts';
 import { spriteOf } from '../physics/handling.ts';
 import type { Garage } from '../physics/garage.ts';
 import type { Point } from '../physics/polygon.ts';
-import { blankCar, brakeLights, exhaustTips, repaintCar, turnRight, withoutShadow, type Pixels } from './car-art.ts';
+import { drawBus, isBusArt } from './bus-art.ts';
+import { blankCar, brakeLights, exhaustTips, repaintCar, turnRight, unlit, withoutShadow, type Pixels } from './car-art.ts';
 import { pixelTexture } from './pixel-texture.ts';
 import font from '../../assets/sprites/ui/font.json';
 
@@ -163,17 +164,25 @@ export class SpriteLibrary {
   /** Turns car pictures to the right, adds brake lights and fills in for missing ones. */
   private drawCars(garage: Garage, art: ReadonlyMap<string, HTMLImageElement>): Picture[] {
     const groups = [...new Set(garage.fleet.map(({ group }) => group))];
+    const bus = (name: string, wide: number): Pixels => {
+      const { width, height, pixels } = drawBus(name, wide);
+      return { width, height, rgba: new Uint8ClampedArray(pixels.buffer) };
+    };
     return garage.fleet.flatMap((car) => {
-      const { sprite } = garage.spec(car.id);
+      const { sprite, trailer } = garage.spec(car.id);
       const image = art.get(sprite);
-      if (!image) this.standIns.add(sprite);
-      const pixels = image ? (car.sprite ? withoutShadow(readPixels(image)) : turnRight(readPixels(image))) : blankCar(car.length, car.width, groups.indexOf(car.group));
+      const isBus = isBusArt(sprite);
+      if (!image && !isBus) this.standIns.add(sprite);
+      const pixels = isBus ? bus(sprite, car.width) : image ? (car.sprite ? withoutShadow(readPixels(image)) : turnRight(readPixels(image))) : blankCar(car.length, car.width, groups.indexOf(car.group));
       this.tips.set(sprite, exhaustTips(pixels).map(({ x, y }) => ({ x: x - pixels.width / 2, y: y + 0.5 - pixels.height / 2 })));
-      const lights = brakeLights(pixels);
+      // Only the last part of a bus has lamps at its end.
+      const lights = trailer ? unlit(pixels) : brakeLights(pixels);
       this.drawn.set(sprite, { car: pixels, lights });
+      const rear = trailer && bus(trailer.sprite, trailer.width);
       return [
         { name: sprite, image: toCanvas(pixels) },
         { name: `${sprite}_brake`, image: toCanvas(lights) },
+        ...(rear ? [{ name: trailer.sprite, image: toCanvas(rear) }, { name: `${trailer.sprite}_brake`, image: toCanvas(brakeLights(rear)) }] : []),
       ];
     });
   }

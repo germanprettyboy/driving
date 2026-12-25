@@ -119,6 +119,11 @@ export function brakeLights(car: Pixels): Pixels {
   return lights;
 }
 
+/** The same size as brake lights, but dark. */
+export function unlit({ width, height }: Pixels): Pixels {
+  return blank(width + GLOW * 2, height + GLOW * 2);
+}
+
 /** Stands in for missing art: a plain box, facing right, with a bright nose and red lamps. */
 export function blankCar(length: number, width: number, group: number): Pixels {
   const car = blank(Math.round(length), Math.round(width));

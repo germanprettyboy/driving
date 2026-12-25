@@ -8,6 +8,7 @@ import { createBody, placeBody, updateShape, type Body } from '../physics/body.t
 import { crumple, puncture, repair, shiftAt, stiffnessAgainst, toughness } from '../physics/damage.ts';
 import type { Point } from '../physics/polygon.ts';
 import { applyGroundDrag, Physics, type Impact } from '../physics/solver.ts';
+import { createTrailer, holdTrailer, pullTrailer } from '../physics/trailer.ts';
 import type { VehicleSpec } from '../physics/vehicle-spec.ts';
 import { createVehicle, driveVehicle, NO_INPUT, settleVehicle, type DriveInput, type Ground, type Vehicle } from '../physics/vehicle.ts';
 import { Traffic } from '../city/traffic.ts';
@@ -166,6 +167,7 @@ export class World {
     this.vehicles.push(vehicle);
     this.bodies.push(vehicle.body);
     this.byBody.set(vehicle.body, vehicle);
+    if (spec.trailer) this.bodies.push(createTrailer(this.nextId++, vehicle, spec.trailer));
     this.fleetVersion++;
     return vehicle;
   }
@@ -174,6 +176,7 @@ export class World {
     if (!this.byBody.has(vehicle.body)) return;
     this.vehicles.splice(this.vehicles.indexOf(vehicle), 1);
     this.bodies.splice(this.bodies.indexOf(vehicle.body), 1);
+    if (vehicle.trailer) this.bodies.splice(this.bodies.indexOf(vehicle.trailer), 1);
     this.byBody.delete(vehicle.body);
     this.fleetVersion++;
   }
@@ -278,7 +281,12 @@ export class World {
     }
     for (const { body } of this.props) applyGroundDrag(body, dt);
     for (const body of this.bodies) if (!body.resting && !body.railed) this.levels.update(body);
-    for (const impact of this.physics.step(this.bodies, dt)) {
+    const pulling = this.vehicles.filter(({ trailer }) => trailer);
+    for (const vehicle of pulling) pullTrailer(vehicle, dt);
+    const before = pulling.map(({ trailer }) => ({ vx: trailer?.vx ?? 0, vy: trailer?.vy ?? 0 }));
+    const impacts = this.physics.step(this.bodies, dt);
+    pulling.forEach((vehicle, i) => holdTrailer(vehicle, dt, before[i]));
+    for (const impact of impacts) {
       const { a, b, speed } = impact;
       const jolt = Math.max(impact.impulse * a.inverseMass, b ? impact.impulse * b.inverseMass : 0);
       this.shake(a, impact.impulse);
