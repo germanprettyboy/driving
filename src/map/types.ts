@@ -75,6 +75,8 @@ export interface PropSpec {
   fixed?: boolean;
   /** Lies on the ground: cars drive over it. */
   flat?: boolean;
+  /** Stands on a roof, out of reach. */
+  roof?: boolean;
   /** Sprite drawn above everything, such as a tree crown. */
   canopy?: string;
 }

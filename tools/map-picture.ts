@@ -115,6 +115,10 @@ export function drawMap(map: GameMap, scale: number, [left, top, wide, high]: re
     const { canopy } = CATALOG.props[kind];
     if (canopy) thing(canopy, x, y);
   }
+  // Lamps and signs are too small to matter here; crowns come last.
+  const drawn = map.props.map(({ kind, x, y }) => ({ spec: CATALOG.props[kind], x, y }));
+  for (const { spec, x, y } of drawn) if (!spec.canopy && existsSync(`${root}assets/${spec.sprite}.png`)) stamp(spec.sprite, x, y);
+  for (const { spec, x, y } of drawn) if (spec.canopy) stamp(spec.canopy, x, y);
   for (const { x, y } of [map.playerSpawn, ...map.vehicleSpawns]) {
     for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) put(Math.floor((x - offsetX) / step) + dx, Math.floor((y - offsetY) / step) + dy, [210, 40, 60]);
   }

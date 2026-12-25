@@ -72,7 +72,8 @@ that file directly also changes the running game.
 
 **Adding a car:** add a line to `data/cars.json`. Its picture is `assets/cars/car_<id with three digits>.png`, seen from above with the nose
 up, 20 pixels per metre. Brake lights are found by their red. Until the picture exists, a plain box in the colour of the class drives
-instead; 86 of the 100 cars still wait for theirs. Prompts for them are in `docs/art/PIXEL_ART_HANDOFF.md`.
+instead. All 100 cars have pictures: 14 were drawn one by one, `docs/art/cars/kit.py` builds the other 86 from parts of those. To replace
+one, put a new picture of the same size in its place; prompts are in `docs/art/PIXEL_ART_HANDOFF.md`.
 
 ## Crashes
 

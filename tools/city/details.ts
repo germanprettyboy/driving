@@ -1,6 +1,7 @@
 import { PIXELS_PER_METRE as M } from '../../src/core/units.ts';
 import { openingAt } from '../../src/map/flare.ts';
 import type { GameMap, Road } from '../../src/map/types.ts';
+import { treeAt } from './furnish.ts';
 import { parkedCar } from './landmarks.ts';
 import type { Block, Box, Site } from './site.ts';
 
@@ -57,7 +58,7 @@ export function plantIslands(site: Site, map: GameMap): void {
         return map.surfaces.at(x, y) !== 'grass';
       }))) continue;
       const { x, y } = road.path.at(s);
-      site.point('props', 'tree', x / M, y / M);
+      site.point('props', treeAt(x / M, y / M), x / M, y / M);
     }
   }
 }
@@ -84,7 +85,7 @@ function plantTree(site: Site, x: number, y: number, apart: number, isFree = isO
   for (let dy = -near; dy <= near; dy++) {
     for (let dx = -near; dx <= near; dx++) if (Math.hypot(dx, dy) < apart && site.at(x + dx, y + dy) === 'tree') return false;
   }
-  site.point('props', 'tree', x, y);
+  site.point('props', treeAt(x, y), x, y);
   site.take({ x0: Math.floor(x), y0: Math.floor(y), x1: Math.floor(x) + 1, y1: Math.floor(y) + 1 }, 'tree');
   return true;
 }

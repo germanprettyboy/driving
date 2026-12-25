@@ -1,3 +1,5 @@
+import carList from '../../data/cars.json' with { type: 'json' };
+import { carId } from '../../src/physics/cars.ts';
 import { grow } from './districts.ts';
 import { type Box, roofSpec, type Site, sizeOf } from './site.ts';
 import { BOULEVARD, HARBOUR, LOWER, NORTH, SOUTH, UPPER } from './streets.ts';
@@ -112,7 +114,11 @@ export function placeLandmarks(site: Site): string[] {
 
 const BAY = { width: 2.5, depth: 5.5 };
 const AISLE = 6.5;
-const CARS = ['aal', 'tern', 'sommer', 'wasp', 'vesper', 'libelle', 'brise', 'falter', 'zephyr', 'ferro', 'kaiser', 'flitzer', 'flitzer', 'ferro', 'kaiser', 'comet', 'stier'];
+/** How often a car of a class is parked: everyday cars fill the streets, a hypercar is a find. Race cars stay away. */
+const PARKED: Readonly<Record<string, number>> = {
+  'Hot hatch': 10, 'Sports sedan': 10, Coupe: 6, Roadster: 4, 'Grand tourer': 4, Muscle: 4, Classic: 3, Supercar: 2, Hypercar: 1,
+};
+const CARS = (carList as { name: string; class: string }[]).flatMap((car) => Array<string>(PARKED[car.class] ?? 0).fill(carId(car.name)));
 
 export function parkedCar(site: Site): { vehicle: string } {
   return { vehicle: CARS[Math.floor(site.random() * CARS.length)] };

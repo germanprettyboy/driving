@@ -99,6 +99,9 @@ export class Scenery {
     for (const { kind, x, y, angle, raised } of map.props) {
       const { flat, sprite } = catalog.props[kind];
       if (flat && !raised) this.addSprite(this.standing, sprite, x, y).rotation = angle;
+    for (const { kind, x, y, angle } of map.props) {
+      const { flat, roof, sprite } = catalog.props[kind];
+      if (flat && !roof) this.addSprite(this.standing, sprite, x, y).rotation = angle;
     }
 
     for (const { kind, points, level } of map.barriers) {
@@ -117,13 +120,10 @@ export class Scenery {
     for (const bridge of map.bridges) this.addBridgeShade(bridge);
     map.mountains.forEach((mountain, index) => this.addMountain(mountain, index));
     map.buildings.forEach((building, index) => this.addBuilding(building, index));
-    for (const { kind, x, y, angle, raised } of map.props) {
-      const { fixed, sprite, canopy } = catalog.props[kind];
-      if (raised) {
-        this.addSprite(this.roofs, sprite, x, y).rotation = fixed ? 0 : angle;
-        continue;
-      }
-      if (fixed) this.addSprite(this.standing, sprite, x, y);
+    for (const { kind, x, y } of map.props) {
+      const { fixed, roof, sprite, canopy } = catalog.props[kind];
+      if (roof) this.addSprite(this.roofs, sprite, x, y);
+      else if (fixed) this.addSprite(this.standing, sprite, x, y);
       if (!canopy) continue;
       const shadow = this.addSprite(this.shade, canopy, x + TREE_HEIGHT * SHADOW_X, y + TREE_HEIGHT * SHADOW_Y);
       shadow.tint = 0x000000;

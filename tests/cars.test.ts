@@ -81,8 +81,10 @@ describe('the hundred cars', () => {
 
   it.each(ids)('%s stops at a wall', (id) => {
     const track = new TestTrack(id, [wall(3000, -1500, 30, 3000)]).run(9, { throttle: 1 });
-    // Half its width: some come to rest alongside.
-    expect(track.vehicle.body.x).toBeLessThan(3000 - 17);
+    // Some come to rest alongside, half their width from the wall. Contacts may overlap by a fraction of a pixel.
+    const { outline, width } = GARAGE.spec(id);
+    const half = outline ? Math.max(...outline.map(({ y }) => y)) : width / 2;
+    expect(track.vehicle.body.x).toBeLessThan(3000 - half + 0.5);
   });
 
   it.each(heavy)('%s, seen in traffic, gets going, takes a bend and stops', (id) => {
